@@ -1,10 +1,10 @@
-# 选烟盒的货架：胡桃木开架，只有层板、藏在层板底下的暖光和烟盒。Blender 的 Cycles 光线追踪渲染（pip install bpy）
-#   python3 shop.py <输出目录> <empty 或 主题名=印张目录 或 card:主题名=印张目录> [采样数] [缩放]。印张目录是 tools/prints.mjs 的输出
-#   每一层单独一张图，上边是上一层板的下沿，下边是这一层板的下沿，叠起来就是一面墙；card 是透明底的单独一盒。单位：1 = 1 厘米，x 往右、y 往里、z 往上
+# 选烟盒的货架：胡桃木开架，只有层板、藏在层板底下的暖光，一款放一盒，一层两盒。Blender 的 Cycles 光线追踪渲染（pip install bpy）
+#   python3 shop.py <输出目录> <level | shade | 主题名=印张目录> [采样数] [缩放]。印张目录是 tools/prints.mjs 的输出
+#   level：空的一层，上下边是层板下沿，叠起来就是一面墙；shade：一盒烟落在架子上的影子（半层宽，透明底，每款通用）；主题：架子灯光下的单独一盒，透明底。单位：1 = 1 厘米，x 往右、y 往里、z 往上
 import bpy, sys, math
 from mathutils import Vector
 OUT,WHAT=sys.argv[1],sys.argv[2]; SPP=int(sys.argv[3]) if len(sys.argv)>3 else 160; K=float(sys.argv[4]) if len(sys.argv)>4 else 1
-RW,RH,TH=31.0,12.4,1.1 # 一层的宽、高，层板厚
+RW,RH,TH=17.0,12.6,1.1 # 一层的宽、高，层板厚
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; r=sc.render; r.engine='CYCLES'; c=sc.cycles; c.device='CPU'; c.samples=SPP; c.use_denoising=True; c.max_bounces=7; c.glossy_bounces=4; c.sample_clamp_indirect=6; c.caustics_reflective=False; sc.view_settings.view_transform='Khronos PBR Neutral'; sc.view_settings.exposure=2.45
 w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(.030,.024,.020,1); w.node_tree.nodes['Background'].inputs[1].default_value=.6
 WARM=(1,.78,.54); PACKS=bpy.data.collections.new('packs')
@@ -36,19 +36,19 @@ def pack_mesh(m):
         for l,(u,q) in zip(p.loop_indices,[(0,1),(1,1),(1,0),(0,0)]): uv.data[l].uv=((x+u*ww)/SW,1-(y+q*hh)/SH)
     me.materials.append(m); return me
 def put(me,x,y,z,lean=0): o=bpy.data.objects.new('pack',me); sc.collection.objects.link(o); PACKS.objects.link(o); o.location=(x,y,z); o.rotation_euler=(-lean,0,0); d=o.modifiers.new('b','BEVEL'); d.width=.05; d.segments=2
-def shoot(n,wd,h,z,px,alpha=False):
-    ca=bpy.data.cameras.new('c'); o=bpy.data.objects.new('c',ca); sc.collection.objects.link(o); sc.camera=o; D=135; o.location=(0,-D,z); o.rotation_euler=(math.pi/2,0,0); ca.sensor_width=36; ca.sensor_fit='HORIZONTAL'; ca.lens=36*D/wd; ca.clip_end=1000; r.resolution_x=round(px*K); r.resolution_y=round(px*K*h/wd); r.film_transparent=alpha; r.image_settings.file_format='PNG'; r.image_settings.color_mode='RGBA' if alpha else 'RGB'; r.filepath=f'{OUT}/{n}.png'; bpy.ops.render.render(write_still=True)
+def shoot(n,wd,h,z,px,alpha=False,y0=0): # y0：画面宽高按哪个深度算
+    ca=bpy.data.cameras.new('c'); o=bpy.data.objects.new('c',ca); sc.collection.objects.link(o); sc.camera=o; D=135; o.location=(0,y0-D,z); o.rotation_euler=(math.pi/2,0,0); ca.sensor_width=36; ca.sensor_fit='HORIZONTAL' if wd>=h else 'VERTICAL'; ca.sensor_height=36; ca.lens=36*D/(wd if wd>=h else h); ca.clip_end=1000; r.resolution_x=round(px*K); r.resolution_y=round(px*K*h/wd); r.film_transparent=alpha; r.image_settings.file_format='PNG'; r.image_settings.color_mode='RGBA' if alpha else 'RGB'; r.filepath=f'{OUT}/{n}.png'; bpy.ops.render.render(write_still=True)
 
-CARD=WHAT.startswith('card:')
 for a in ((0,-44,62,90,30,3900,(.97,.975,1),(0,0,6)),(0,-120,35,130,13,5200,(1,.96,.92),(0,0,8))): lamp(*a,PACKS) # 烟盒单独补中性光；高处一条灯正好反在盒盖上，烫银才亮
 lamp(-74,-46,20,9,70,2300,(1,.84,.66),(0,0,6)); lamp(80,-40,16,6,70,1300,(.84,.90,1),(0,0,6)); lamp(0,-70,95,60,30,1500,(1,.86,.70),(0,0,5)); lamp(0,-150,4,90,2.2,900,(1,.84,.66),(0,0,4)) # 两侧窄条柔光，一点点顶光
-if CARD: n,d=WHAT[5:].split('='); put(pack_mesh(pack_mat(d)),0,0,0,.06); shoot('pick-'+n,5.8,9.1,4.4,560,True)
+W1,W2=wood(1),wood(2); shelf=[box(-45,45,13,14.4,-2,RH+2,W2,0)]+[box(-45,45,0,13.4,z,z+TH,W1,.07) for z in (0,RH)]
+lamp(0,1.0,RH-.02,62,.7,760,WARM,(0,2.8,3)); lamp(0,12.2,RH-.02,62,.5,420,WARM,(0,13,4))
+if WHAT=='level': shoot('shelf',RW,RH,RH/2,1240)
+elif WHAT=='shade':
+    m,_,_=mat('p'); put(pack_mesh(m),0,1.2,TH+.01,.05); PACKS.objects[0].visible_camera=False
+    for o in shelf: o.is_shadow_catcher=True
+    shoot('shade',RW/2,RH,RH/2,400,True)
 else:
-    W1,W2=wood(1),wood(2); box(-45,45,13,14.4,-2,RH+2,W2,0)
-    for z in (0,RH): box(-45,45,0,13.4,z,z+TH,W1,.07)
-    lamp(0,1.0,RH-.02,62,.7,760,WARM,(0,2.8,3)); lamp(0,12.2,RH-.02,62,.5,420,WARM,(0,13,4))
-    if WHAT!='empty':
-        n,d=WHAT.split('='); me=pack_mesh(pack_mat(d))
-        for i in range(-3,4):
-            for k in range(3): put(me,i*6.2,1.2+k*2.62,TH+.01,.06)
-    shoot('row-'+(WHAT if WHAT=='empty' else n),RW,RH,RH/2,1240)
+    n,d=WHAT.split('='); put(pack_mesh(pack_mat(d)),0,1.2,TH+.01,.05)
+    for o in shelf: o.visible_camera=False
+    shoot('pack-'+n,5.8,9.1,TH+4.4,560,True,1.2)

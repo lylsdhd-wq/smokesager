@@ -12,10 +12,15 @@ button, input { font: inherit; color: inherit; }
 #stage canvas:active { cursor: grabbing; }
 #ui { position: absolute; left: 0; right: 0; top: 0; height: 100svh; height: 100dvh; display: flex; flex-direction: column; justify-content: space-between; max-width: 560px; margin: 0 auto; pointer-events: none; }
 #ui > * { pointer-events: auto; }
-#top { min-height: calc(env(safe-area-inset-top) + 58px); display: flex; align-items: center; gap: 6px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px 20px; }
-#top h1 { margin: 0; font: 700 17px var(--sans); letter-spacing: 0.02em; }
-#count { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
-#top i { flex: 1; }
+#top { min-height: calc(env(safe-area-inset-top) + 60px); display: flex; align-items: center; justify-content: space-between; padding: calc(env(safe-area-inset-top) + 8px) 16px 8px; }
+/* 玻璃胶囊：右上角的工具、左上角的剩余根数 */
+#tools, #left, .btn.glass { background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.10); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); border-radius: 99px; transition: opacity 0.25s var(--ease); }
+#tools { display: flex; padding: 2px; }
+#left { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 18px; font: 600 16px var(--sans); font-variant-numeric: tabular-nums; }
+#left h1 { margin: 0; font: inherit; }
+#count { color: var(--accent); }
+#count:empty { display: none; }
+#tools:not(:has(.btn:not([hidden]))) { opacity: 0; pointer-events: none; }
 #bar { display: flex; gap: 10px; min-height: 52px; margin: 0 20px calc(14px + env(safe-area-inset-bottom)); }
 #top, #bar { transition: opacity 0.4s var(--ease); }
 .loading #top, .loading #bar { opacity: 0; pointer-events: none; }
@@ -32,7 +37,7 @@ button, input { font: inherit; color: inherit; }
 .btn:disabled { opacity: 0.45; }
 .btn[hidden] { display: none; }
 .btn.icon { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 50%; background: transparent; border-color: transparent; }
-.btn.icon.on { color: var(--accent); }
+.btn.icon.on { color: var(--on-accent); background: var(--cta); }
 .btn.primary { border: 0; color: var(--on-accent); font-weight: 700; background: var(--cta); }
 .btn.sm { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 10px; }
 #bar .btn { min-height: 52px; padding: 0 18px; border-radius: 16px; }
@@ -71,18 +76,24 @@ button, input { font: inherit; color: inherit; }
 .cols button.on { outline: 2px solid var(--accent); outline-offset: 3px; }
 #fps { position: fixed; left: 12px; top: calc(env(safe-area-inset-top) + 52px); font: 600 12px ui-monospace, monospace; color: var(--accent); pointer-events: none; }
 /* 货架 */
-.shelf { position: fixed; inset: 0; z-index: 30; background: #0b0503; opacity: 0; transition: opacity 0.4s var(--ease); --w: min(100vw, 560px); --cell: calc(var(--w) * 0.4); }
-.shelf.on { opacity: 1; }
-.shelf .wall { position: absolute; inset: 0; width: var(--w); margin: 0 auto; padding: var(--cell) 0 calc(var(--cell) + env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain; background-size: 100% var(--cell); background-attachment: local; transition: filter 0.45s var(--ease); }
-.shelf::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 70% at 50% 36%, transparent 40%, rgba(4, 1, 0, 0.72)); }
-.shelf.busy .wall { filter: brightness(0.3); }
-.shelf .row { display: block; width: 100%; height: var(--cell); padding: 0; border: 0; background: none; cursor: pointer; }
-.shelf .row img { display: block; width: 100%; height: 100%; }
-.shelf .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.shelf > .btn { position: absolute; z-index: 3; right: 12px; top: calc(env(safe-area-inset-top) + 8px); }
-.shelf.busy > .btn { opacity: 0; }
-.taken { --p: 0%; position: absolute; z-index: 2; pointer-events: none; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.55)); }
-.taken img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.taken.wait img:first-child { filter: grayscale(1) brightness(0.42); }
-.taken.wait img:last-child { clip-path: inset(calc(100% - var(--p)) 0 0 0); transition: clip-path 0.25s linear; }
+.shelf { position: fixed; inset: 0; z-index: 30; overflow: hidden; opacity: 0; background: #0b0503; will-change: opacity; }
+.shelf .wall { position: absolute; inset: 0; margin: 0 auto; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.shelf .wall::-webkit-scrollbar { display: none; }
+.wood { position: absolute; left: 0; right: 0; top: 0; background-repeat: repeat-y; }
+.wood::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(5, 1, 0, 0.62), transparent 34%, transparent 62%, rgba(5, 1, 0, 0.7)); }
+.slot { position: absolute; width: 50%; padding: 0; border: 0; background: none; cursor: pointer; transition: filter 0.35s var(--ease); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.slot .shade { position: absolute; inset: 0; width: 100%; height: 100%; }
+.slot .pack { --p: 100%; position: absolute; transition: transform 0.3s var(--ease); }
+.slot .pack img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.slot .pack b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--sans); font-weight: 700; letter-spacing: -0.02em; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), 0 2px 18px rgba(0, 0, 0, 0.75); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 0.25s; }
+.slot:active .pack { transform: scale(0.97); }
+.slot:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: 12px; }
+.slot.wait .pack img:first-child { filter: grayscale(1) brightness(0.36); }
+.slot.wait .pack img:nth-child(2) { clip-path: inset(calc(100% - var(--p)) 0 0 0); }
+.slot.wait .pack b { opacity: 1; }
+.shelf.pull .slot:not(.wait) { filter: brightness(0.35); }
+.wood { transition: filter 0.35s var(--ease); }
+.shelf.pull .wood { filter: brightness(0.55); }
+.shelf > .btn { position: absolute; z-index: 3; right: 16px; top: calc(env(safe-area-inset-top) + 8px); width: 46px; height: 46px; }
+.shelf.pull > .btn { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .sheet, .btn { transition-duration: 0.01s; } }
