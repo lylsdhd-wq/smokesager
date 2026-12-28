@@ -5,7 +5,7 @@ const CELL = 12.6 / 17, BOX = { w: 0.3207, h: 0.6911, y: 0.2172 }, PAD = [5.8 / 
 export const preload = () => Promise.all(["shelf", "shade", ...Object.keys(THEMES).map((i) => "pack-" + i)].map(src)); // 开场后先备好，点开就能淡入
 let shut = null; addEventListener("popstate", () => shut?.());
 export async function openShelf(scene) {
-  if (shut) return; let busy = true; shut = () => {}; await preload(); const ids = Object.keys(THEMES), o = el("div", "shelf"), wall = el("div", "wall"), wood = el("div", "wood"), x = key("big l", "back", "返回");
+  if (shut) return; let busy = true; shut = () => {}; await preload(); const ids = Object.keys(THEMES), o = el("div", "shelf"), wall = el("div", "wall"), wood = el("div", "wood"), x = key("small a", "back", "返回");
   const W = Math.min(innerWidth, 560), cell = Math.round(W * CELL), rows = Math.ceil(ids.length / 2), pad = Math.max(Math.round(cell * 0.32), Math.round((innerHeight - rows * cell) * 0.46)), slots = {}; // 盒子少的时候放在屏幕中间那一层
   o.setAttribute("role", "dialog"); o.setAttribute("aria-modal", "true"); o.setAttribute("aria-label", "选烟盒"); wall.style.width = W + "px"; Object.assign(wood.style, { height: Math.max(innerHeight, pad * 2 + rows * cell) + "px", backgroundImage: `url(${await src("shelf")})`, backgroundSize: `${W}px ${cell}px`, backgroundPositionY: pad + "px" }); wall.append(wood);
   for (const [i, id] of ids.entries()) {
