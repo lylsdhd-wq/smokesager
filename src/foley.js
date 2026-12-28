@@ -187,32 +187,48 @@ export const FOLEY = {
     layer("crease", 0, .42, 1.06, random()*30);
     layer("rub", 22, .32, .8, random()*620, 230, pulse);
   }],
-  zipLift: [3, 163, .065, .36, ({layer,random}) => {
-    layer("hinge", 0, .85);
-    layer("scrape", 0, .14, 1.04, 85, 125, pulse);
-    layer("spring", 12+random()*12, .22, .85);
+  // 铰链先脱扣，撞停的那一帧才响盖子。裁掉原素材开头的空白。
+  zipLift: [3, 135, .062, .36, ({layer,ring,random}) => {
+    layer("hinge", 0, .77, 1.04, 28);
+    layer("spring", 4+random()*3, .29, 1.02, 39);
+    layer("tooth", 9, .12, .97, 15);
+    ring(5, 1720, .083, 6);
+    ring(6, 3940, .069, 4);
   }],
-  zipStop: [3, 418, .083, .46, ({layer,random}, i) => {
-    layer("open", 0, .48, .96);
-    layer("knock", 4+random()*5, .21, .94);
-    layer("chime"+i, 15, .67);
+  zipStop: [3, 418, .092, .46, ({layer,ring,random}, i) => {
+    layer("open", 0, .54, 1, 10);
+    layer("knock", 0, .11, 1, 7);
+    layer("chime"+i, 3, .61);
+    // 薄金属盖有两个接近的共振频率。高次泛音先消退，留下轻微拍频。
+    const pitch = 1 + (random()-.5)*.008;
+    ring(4, 2420*pitch, .135, 65);
+    ring(5, 2433*pitch, .062, 51);
+    ring(3, 3025*pitch, .094, 43);
+    ring(4, 4230*pitch, .105, 26);
+    ring(3, 5560*pitch, .066, 10);
   }],
-  zipShut: [3, 270, .078, .46, ({layer,ring,random}) => {
-    layer("close", 0, .7, .94);
-    layer("spring", 6+random()*7, .37);
-    layer("knock", 5, .38, .81);
-    ring(14, 635, .27, 13);
-    ring(15, 1030, .09, 8);
+  zipShut: [3, 220, .071, .45, ({layer,ring,random}) => {
+    layer("close", 0, .52, 1, 11);
+    layer("spring", 7+random()*3, .32, 1, 40);
+    layer("hinge", 9, .29, 1.02, 28, 27);
+    layer("knock", 0, .31, .92, 6);
+    // 合盖后被机身压住，金属声收得比开盖快。
+    ring(5, 760, .192, 12);
+    ring(6, 1370, .139, 12);
+    ring(4, 2270, .17, 16);
+    ring(3, 3780, .133, 9);
+    ring(10, 3150, .078, 8);
   }],
   zipGlide: [2, 730, .057, .30, glide("hinge", 620, .86)],
   packGlide: [2, 730, .051, .28, glide("flick", 620, .71)],
   dish_glass: [2, 1040, .049, .25, glide("glass", 900, .79)],
   dish_brass: [2, 1110, .048, .25, glide("brass", 900, .74)],
   dish_china: [2, 1040, .049, .25, glide("china", 900, .68)],
-  flint: [4, 230, .069, .33, ({layer,random}, i) => {
+  flint: [4, 230, .061, .30, ({layer,ring,random}, i) => {
     layer(i%2 ? "wheel" : "wheel2", 0, .69, i%2 ? 1.06 : 1.19, i%2 ? 12 : 40);
-    layer("scrape", 0, .31, 1.05, 75, 155, pulse);
-    for (let i=0; i<6; i++) layer("tooth", i*13+random()*3, .062+i*.012, .92+random()*.16);
+    layer("scrape", 0, .24, 1.05, 75, 147, pulse);
+    for (let j=0; j<7; j++) layer("tooth", 15*j-j*j*.6+random()*2, .09+j*.012, .96+random()*.12, 13);
+    ring(i%2 ? 135 : 139, 3290, .068, 6);
   }],
   whoomp: [3, 350, .063, .3, ({air,layer}) => {
     air(790, .48, u => ease(u*13)*Math.exp(-u*3.4)*(1-u));

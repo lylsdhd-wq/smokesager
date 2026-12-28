@@ -40,11 +40,13 @@ function buffer(ctx, key) {
   return buffers.get(key);
 }
 
+const metalSounds = new Set(["zipLift", "zipStop", "zipShut", "flint"]);
 const vary = amount => 1+(Math.random()*2-1)*amount;
 function play(name, vol = 1, pan = 0) {
   const h = host();
   if (!h || !clips || vol <= 0) return;
-  const {ctx,out} = h, t = ctx.currentTime;
+  const {ctx} = h, t = ctx.currentTime;
+  const out = metalSounds.has(name) ? h.metal : h.out;
   // 同一帧的重复碰撞仅响一次。不同材料和动作仍然可以重叠。
   if (ctx === context && t-(starts.get(name) ?? -1) < .035) return;
   const [count] = FOLEY[name];
@@ -54,7 +56,7 @@ function play(name, vol = 1, pan = 0) {
   const source = ctx.createBufferSource(), gain = ctx.createGain();
   source.buffer = buffer(ctx,name+i);
   starts.set(name,t);
-  source.playbackRate.value = vary(.018);
+  source.playbackRate.value = vary(name === "zipStop" ? .006 : .018);
   gain.gain.value = vol*vary(.05);
   source.connect(gain);
   const panner = ctx.createStereoPanner?.();
