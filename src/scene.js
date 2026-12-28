@@ -15,7 +15,7 @@ import { sfx, loop, link, warm } from "./sound.js";
 import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
 import { buildLive, foiled, ashLump, Sparks, Crumbs, CL, CR, MAX } from "./cig.js";
-import { el, btn, icon, sheet as openSheet, sGroup, sPad, sSeg, sSwitch } from "./ui.js";
+import { el, key, face as dress, row, words, dots, slider, sheet as openSheet } from "./ui.js";
 import { url, own, asset, grab, use } from "./store.js";
 
 const pick = (s) => s[(Math.random() * s.length) | 0], AZ = "ABCDEFGHJKLMNPQRSTUVWXYZ", N9 = "0123456789";
@@ -105,11 +105,11 @@ export async function mount(kit) {
   async function fill() { // 跟着主题走的：盒子里面、烟支、打火机、烟灰缸
     const [m, metal, inC, inF] = await Promise.all([light(renderer, P, U, "env-m"), loadLighter(U, th), color("inside-c"), U.mask("inside-f"), stock(), loadLogo(at)]);
     zip?.drop(); metalEnv?.dispose(); metalEnv = m; foilM.envMap = flapM.envMap = m.texture; drop_(inner, "map"); drop_(inner, "metalnessMap"); inner.map = inC; inner.metalnessMap = inner.roughnessMap = inF; drop_(endA, "map"); endA.map = fromCanvas(endTexture("filter", th.hollow), { up: false }); for (const x of [inner, foilM, flapM, endA]) x.needsUpdate = true;
-    zip = buildLighter(metal, m.texture); zip.hit = (open, v) => { if (open) return sfx.zipStop(v); if (cg.flameGo) { douse(); sfx.snuff(); } sfx.zipShut(v); }; zip.group.visible = false; world.add(zip.group); tray.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); const n = buildTray(th, m.texture); tray.clear(); tray.add(n); Object.assign(tray.userData, n.userData); haze.u.uTint.value.fromArray(th.set.smoke || [1, 1, 1]); for (const x of [metal.map, metal.crown, inC, cigSide.map]) if (x) { await frame(); renderer.initTexture(x); }
+    zip = buildLighter(metal, m.texture); zip.hit = (open, v) => { if (open) return sfx.zipStop(v); if (cg.flameGo) { douse(); cg.flame = 0; sfx.snuff(); paint(); } sfx.zipShut(v); }; zip.group.visible = false; world.add(zip.group); tray.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); const n = buildTray(th, m.texture); tray.clear(); tray.add(n); Object.assign(tray.userData, n.userData); haze.u.uTint.value.fromArray(th.set.smoke || [1, 1, 1]); for (const x of [metal.map, metal.crown, inC, cigSide.map]) if (x) { await frame(); renderer.initTexture(x); }
   }
   // 换一款：图都在手机里了才会调用。货架挡在前面，慢慢换不会闪
   async function change(id) {
-    if (id === th.id || !THEMES[id]) return; await rest(); acting = true; paint(); keep(); if (held) { guts.attach(held); held = null; } th = THEMES[id]; use(id); art = null; wear(); print.custom = cigSide.custom = true;
+    if (id === th.id) return stage === 3 && !acting && !held ? fresh() : undefined; if (!THEMES[id]) return; await rest(); acting = true; paint(); keep(); if (held) { guts.attach(held); held = null; } th = THEMES[id]; use(id); art = null; wear(); print.custom = cigSide.custom = true;
     const [e, sky] = await Promise.all([light(renderer, P, U), color("cave", { mips: false }), ink(), fill()]); env.dispose(); env = e; scene.environment = e.texture; set.dress(th.set, sky); face_();
     for (const c of cigs) { guts.attach(c); c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.scale.set(1, 1, 1); c.geometry = cigIn; } const n = mine(), st = n.stage || 0; cigs.forEach((c, i) => { c.gone = st === 3 && i < (n.gone || 0); c.visible = !c.gone; });
     setStage(st); mood(0); dim = 0; Object.assign(vel, { yaw: 0, pitch: 0 }); Object.assign(goal, { yaw: -0.42, pitch: st >= 2 ? 0.42 : 0.13, zoom: 1 }); Object.assign(view, goal); lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * lidAt); guts.visible = lidGuts.visible = lidAt > 0; Object.assign(shot, want()); renderer.setRenderTarget(set.full); const done = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await done; acting = false; keep(); paint(); wake();
@@ -165,7 +165,8 @@ export async function mount(kit) {
     set.last.uniforms.uT.value = now(); haze.u.uGlow.value = cg.lit ? live.S.heat : cg.flame * 0.5;
     set.U.uFire.value.set(fire.position.x, fire.position.y - GROUND, fire.position.z, cg.flame * 5); set.U.uEmber.value.set(ember.position.x, ember.position.y - GROUND, ember.position.z, cg.lit ? live.S.heat * 0.5 : 0); set.render(cam, view.pitch, GROUND, { mirror, hide: [hand, haze.line, haze.cloud, crumbs.o, sparks.o, ...live.fluff], fog: haze.cloud });
   }
-  const fitRoom = () => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || dead) return; room = { w, h }; const r = host.getBoundingClientRect(); pad.t = Math.max(0, kit.top.getBoundingClientRect().bottom - r.top); pad.b = Math.max(0, r.bottom - bar.getBoundingClientRect().top) + 6; const cleared = set.size(w, h, top); cam.aspect = w / h; cam.updateProjectionMatrix(); if (cleared && canvas.classList.contains("on")) draw(); wake(); };
+  let panel = 0; const under = () => panel || Math.max(0, host.getBoundingClientRect().bottom - bar.getBoundingClientRect().top) + 6, makeRoom = (h) => { panel = h; const a = pad.b, b = under(); run(calm ? 1 : 460, (t) => { pad.b = a + (b - a) * ease(t); }); }; // 面板开着的时候，烟盒往上让
+  const fitRoom = () => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || dead) return; room = { w, h }; const r = host.getBoundingClientRect(); pad.t = Math.max(0, kit.top.getBoundingClientRect().bottom - r.top); pad.b = under(); const cleared = set.size(w, h, top); cam.aspect = w / h; cam.updateProjectionMatrix(); if (cleared && canvas.classList.contains("on")) draw(); wake(); };
   const eyes = new ResizeObserver(fitRoom); eyes.observe(host); eyes.observe(bar);
 
   /* 烧着的烟：吸一口变亮、松手吐出来，烟灰自己长、太长会掉 */
@@ -173,7 +174,7 @@ export async function mount(kit) {
   const hum = (k, kind, v, tone) => { if (!cg[k] || cg[k].dead) { cg[k]?.stop(); cg[k] = loop(kind); } cg[k].set(v, tone); }, quiet = (...ks) => { for (const k of ks) { cg[k]?.stop(); cg[k] = null; } };
   function smoulder(dt, s) {
     let on = false; const t = now(); if (cg.flameGo) hum("flameS", "flame", cg.flame);
-    cg.flame += (cg.flameGo - cg.flame) * (1 - Math.exp(-dt / (cg.flameGo ? 90 : 45))); if (cg.flameGo || cg.flame > 0.01) { on = true; flame.visible = true; local(zip.wick(tmp)); flame.position.copy(tmp); flame.position.y -= 0.42; const u = flame.material.uniforms; u.uT.value = t; u.uOn.value = cg.flame; fire.position.set(tmp.x, tmp.y + 1.5, tmp.z + 0.12); fire.intensity = cg.flame * (15 + 2.6 * Math.sin(t * 13) + 1.9 * Math.sin(t * 29)); } else { flame.visible = false; fire.intensity = 0; }
+    cg.flame += (cg.flameGo - cg.flame) * (1 - Math.exp(-dt / (cg.flameGo ? 90 : 45))); if (cg.flameGo || cg.flame > 0.01) { on = true; flame.visible = true; local(zip.wick(tmp)); flame.position.copy(tmp); flame.position.y -= 0.42; const u = flame.material.uniforms; u.uT.value = t; u.uOn.value = cg.flame * (zip.open ? 1 : clamp((zip.gap - 0.1) / 0.3, 0, 1)); /* 盖子压下来，火苗跟着矮，不会从盖顶上穿出来 */ fire.position.set(tmp.x, tmp.y + 1.5, tmp.z + 0.12); fire.intensity = cg.flame * (15 + 2.6 * Math.sin(t * 13) + 1.9 * Math.sin(t * 29)); } else { flame.visible = false; fire.intensity = 0; }
     if (sparks.step(dt)) on = true; if (crumbs.step(dt)) on = true;
     const S = live.S;
     if (live.group.visible) {
@@ -245,7 +246,7 @@ export async function mount(kit) {
   async function toSmoke() {
     acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; g.visible = true; c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0 }); cg.dust = cg.last = 0; Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();
     const a = g.position.clone(), q = g.quaternion.clone(), at = V(-1.02, -0.2, -1.5); run(620, (t) => { away = ease(t); }); run(760, (t) => { const e = ease(t); g.position.lerpVectors(a, LIGHTING.p, e); g.quaternion.slerpQuaternions(q, LIGHTING.q, e); });
-    zip.group.visible = true; zip.snap(0); zip.group.position.set(9, -1.5, 0); await slideZip(V(9, -1.5, 0), at, 820, -0.35, 0); if (dead) return; cap(true); await wait(330); acting = false; paint("strike");
+    zip.group.visible = true; zip.snap(0); zip.group.position.set(9, -1.5, 0); await slideZip(V(9, -1.5, 0), at, 820, -0.35, 0); if (dead) return; cap(true); await wait(430); if (!dead) return lightUp(); // 点烟是一件事，点一次就够
   }
   async function lightUp() {
     acting = true; paint("light"); await ignite(); await wait(420); if (dead) return; const S = live.S, u = flame.material.uniforms; sfx.catchFire(); S.lit = true; const br = loop("in");
@@ -282,62 +283,63 @@ export async function mount(kit) {
     const go = [tray, g, soot, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; crumbs.dx = 11 * e; crumbs.step(0, 1); live.settle(floor); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; goal.pitch = 0.42; acting = false; paint(); keep();
   }
 
-  /* 底下那排按钮 */
-  const act = (label, fn, cls = "") => { const b = btn(label, null, cls, fn); return b; };
-  function holdB() { const b = act("按住吸", null, "primary main"); b.addEventListener("pointerdown", (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} draw_(true); }); for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(n, () => draw_(false)); b.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) draw_(true); }); b.addEventListener("keyup", () => draw_(false)); b.addEventListener("contextmenu", (e) => e.preventDefault()); return b; }
+  /* 按键：左下是退，右下是往下走，位置不变，只换图标。东西就在手边、直接碰就行的不给键：按住烟就是吸，点烟盒就合上 */
+  const { backB, goB } = kit; let sparking = false;
   const draw_ = (v) => { if (v && (acting || !cg.lit)) return; cg.hold = v; wake(); };
-  function next() { if (acting) return; if (stage === 0) return unwrap(); if (stage === 1 || lidGo < 0.5) return flip(true); if (stage === 2) return rip(); const c = cigs.find((x) => !x.gone); c ? pull(c) : fresh(); }
-  function paint(step) {
-    const left = cigs.filter((c) => !c.gone).length, P = "primary main"; let row;
-    if (mode === "lighter") row = zip.open ? [act("合上", () => cap(false)), act(cg.flameGo ? "熄火" : "打火", () => { if (cg.flameGo) { douse(); sfx.snuff(); paint(); wake(); } else ignite().then(() => paint()); }, P)] : [act("开盖", () => cap(true), P)];
-    else if (mode === "smoke") row = step === "strike" ? [act("打火", () => { if (!acting) lightUp(); }, P)] : step === "light" || !cg.lit ? [act(step === "stub" ? "掐灭" : "点烟", null, P)] : [act("弹灰", flick), holdB(), act("掐灭", () => { if (!acting) stub(); })];
-    else if (held) row = [act("放回", () => { if (!acting) putBack(); }), act("点烟", () => { if (!acting) toSmoke(); }, P)];
-    else row = [lidGo > 0.5 && act("合上", () => { if (!acting) flip(false); }), act(stage === 0 ? "拆塑封" : lidGo < 0.5 ? "开盖" : stage === 2 ? "撕锡纸" : left ? "来一根" : "换一包", next, P), stage > 0 && left > 0 && act("换一包", () => { if (!acting) fresh(); })];
-    bar.replaceChildren(...row.filter(Boolean)); const busy = acting && !(mode === "smoke" && cg.lit); for (const b of bar.children) b.disabled = busy; title.textContent = mode === "lighter" ? "打火机" : mode === "smoke" || held ? "香烟" : "烟盒"; count.textContent = stage === 3 && mode === "pack" && !held ? left : ""; lighterB.hidden = setB.hidden = mode === "smoke"; lighterB.disabled = setB.disabled = packB.disabled = acting; setB.hidden ||= !!held; { const z = mode === "lighter"; if (lighterB.z !== z) { lighterB.z = z; lighterB.replaceChildren(icon(z ? "close" : "lighter")); lighterB.setAttribute("aria-label", z ? "关上" : "打火机"); } } setB.hidden ||= mode === "lighter"; packB.hidden = setB.hidden;
+  function next() { // 盖子还在掀的时候点了不算
+    if (acting || (lidGo > 0.5 && lidAt < 0.8)) return; if (stage === 0) return unwrap(); if (stage === 1 || lidGo < 0.5) return flip(true); if (stage === 2) return rip(); const c = cigs.find((x) => !x.gone); c ? pull(c) : fresh();
   }
-  lighterB.onclick = () => toLighter(mode !== "lighter");
+  async function spark() { if (cg.flameGo) return cap(false); if (sparking) return; sparking = true; if (!zip.open) { cap(true); await wait(260); } if (zip.open && !dead) await ignite(); sparking = false; paint(); }
+  for (const b of [backB, goB]) b.addEventListener("click", () => !acting && b.go?.()); // 动画没演完，点了没反应
+  const put = (b, v) => { b.go = v?.[2]; b.disabled = !v; b.classList.toggle("off", !v); if (v) dress(b, v[0], v[1]); };
+  function paint(step) {
+    const left = cigs.some((c) => !c.gone); let l, r;
+    if (mode === "lighter") { l = ["back", "返回", () => toLighter(false)]; r = ["lighter", cg.flameGo ? "熄火" : "打火", spark]; }
+    else if (mode === "smoke") { if (cg.lit && step !== "stub") { l = ["off", "灭烟", () => stub()]; r = ["ash", "弹灰", flick]; } }
+    else if (held) { l = ["back", "放回", putBack]; r = ["lighter", "点烟", toSmoke]; }
+    else r = ["cig", stage === 3 && !left ? "换一包" : "来一根", next];
+    put(backB, l); put(goB, r); const home = mode === "pack" && !held; kit.top.classList.toggle("off", !home); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting;
+  }
+  lighterB.onclick = () => toLighter(true);
 
   /* 手指：盒子、打火机、拿在手里的烟都能转、能捏大；抽烟时按住是吸，拖着走是拿着烟晃 */
-  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(), ptr = new Map(); let down = null, pinch = null; const hit = (e, list) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
+  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(), ptr = new Map(); let down = null, pinch = null; const near = (e, o) => { const r = canvas.getBoundingClientRect(), v = o.getWorldPosition(V()).project(cam); return Math.hypot(((v.x + 1) / 2) * r.width - (e.clientX - r.left), ((1 - v.y) / 2) * r.height - (e.clientY - r.top)); }, hit = (e, list) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
+  // 只有两根手指都真的在动才算捏合。握手机的手掌碰到屏幕边、系统漏报了抬手，都会多出一个不动的点，不能当成第二根手指
+  const grip = (p, moved = 0) => ({ id: p.id, lx: p.x, ly: p.y, x: p.x, y: p.y, t: performance.now(), moved }), still = (p) => { vel.yaw = vel.pitch = cg.spin.x = cg.spin.y = 0; return p; }, drop0 = () => { ptr.clear(); pinch = null; if (down) { clearTimeout(down.timer); if (mode === "smoke") { cg.offGo.set(0, 0, 0); draw_(false); } } down = null; dragging = false; };
   canvas.addEventListener("pointerdown", (e) => {
-    try { canvas.setPointerCapture(e.pointerId); } catch {} ptr.set(e.pointerId, e); if (ptr.size === 2 && mode !== "smoke") { const [a, b] = [...ptr.values()]; down = null; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom: goal.zoom }; return; }
-    down = { lx: e.clientX, ly: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 }; dragging = true; vel.yaw = vel.pitch = cg.spin.x = cg.spin.y = 0; if (mode === "smoke") { const d = down; d.o = cg.off.clone(); d.timer = setTimeout(() => { if (down === d && d.moved < 10) draw_(true); }, 170); } wake();
+    try { canvas.setPointerCapture(e.pointerId); } catch {} if (e.isPrimary) drop0(); if (ptr.size > 1 || (mode === "smoke" && down)) return; const p = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, far: 0, edge: e.clientX < 22 || e.clientX > innerWidth - 22 }; ptr.set(p.id, p);
+    if (ptr.size === 2) { for (const q of ptr.values()) { q.x0 = q.x; q.y0 = q.y; q.far = 0; } down = null; still(); pinch = { on: false }; return; }
+    down = still(grip(p)); dragging = true; if (mode === "smoke") { const d = down; d.o = cg.off.clone(); d.timer = setTimeout(() => { if (down === d && d.moved < 10) draw_(true); }, 170); } wake();
   });
   canvas.addEventListener("pointermove", (e) => {
-    if (!ptr.has(e.pointerId)) return; ptr.set(e.pointerId, e); if (pinch && ptr.size === 2) { const [a, b] = [...ptr.values()]; goal.zoom = clamp((pinch.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) / pinch.d, 0.7, held ? 5 : 4); return wake(); } if (!down) return;
+    const p = ptr.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; p.far = Math.max(p.far, Math.hypot(p.x - p.x0, p.y - p.y0));
+    if (pinch) { const [a, b] = [...ptr.values()], o = a === p ? b : a, d = Math.hypot(a.x - b.x, a.y - b.y); if (!pinch.on) { if (a.far > 3 && b.far > 3 && !a.edge && !b.edge) Object.assign(pinch, { on: true, d, zoom: goal.zoom }); else if (p.far > 12 && !p.edge) { ptr.delete(o.id); pinch = null; down = grip(p, 99); dragging = true; } return; } goal.zoom = clamp((pinch.zoom * d) / pinch.d, 0.7, held ? 5 : 4); return wake(); } if (!down || down.id !== p.id) return;
     const dx = e.clientX - down.lx, dy = e.clientY - down.ly, t = performance.now(), g = Math.max(8, t - (down.pt || down.t)); down.moved += Math.abs(dx) + Math.abs(dy); down.lx = e.clientX; down.ly = e.clientY; down.pt = t;
     if (mode === "smoke") { if (cg.hold || down.moved < 10 || acting) return; cg.offGo.set(clamp(down.o.x + (e.clientX - down.x) * cg.cm, -3.2, 4.2), clamp(down.o.y - (e.clientY - down.y) * cg.cm, -2.2, 6.5), 0); return; }
     if (held) { if (acting) return; const k = 0.0115 / Math.sqrt(view.zoom); spin(dx * k, dy * k); cg.spin.x = cg.spin.x * 0.6 + ((dx * k) / g) * 0.4; cg.spin.y = cg.spin.y * 0.6 + ((dy * k) / g) * 0.4; return; }
     goal.yaw += dx * 0.0095; goal.pitch += dy * 0.0075; vel.yaw = vel.yaw * 0.6 + ((dx * 0.0095) / g) * 0.4; vel.pitch = vel.pitch * 0.6 + ((dy * 0.0075) / g) * 0.4;
   });
-  const lift = (e) => { ptr.delete(e.pointerId); if (pinch) { if (ptr.size < 2) { pinch = down = null; dragging = false; } return; } if (!down) return; const d = down; down = null; dragging = false; if (mode === "smoke") { clearTimeout(d.timer); cg.offGo.set(0, 0, 0); return draw_(false); } if (performance.now() - (d.pt || 0) > 80) vel.yaw = vel.pitch = cg.spin.x = cg.spin.y = 0; if (d.moved < 8 && performance.now() - d.t < 500 && e.type === "pointerup") tap(e); wake(); };
+  const lift = (e) => { ptr.delete(e.pointerId); if (pinch) { pinch = null; const p = [...ptr.values()][0]; if (p) { down = grip(p, 99); dragging = true; } else dragging = false; return; } if (!down || down.id !== e.pointerId) return; const d = down; down = null; dragging = false; if (mode === "smoke") { clearTimeout(d.timer); cg.offGo.set(0, 0, 0); return draw_(false); } if (performance.now() - (d.pt || 0) > 80) still(); if (d.moved < 8 && performance.now() - d.t < 500 && e.type === "pointerup") tap(e); wake(); };
   canvas.addEventListener("pointerup", lift); canvas.addEventListener("pointercancel", lift); canvas.addEventListener("wheel", (e) => { e.preventDefault(); goal.zoom = clamp(goal.zoom * Math.exp(-e.deltaY * 0.0012), 0.7, held ? 5 : 4); wake(); }, { passive: false });
   function tap(e) {
-    if (acting || held) return; if (mode === "lighter") { const h = hit(e, zip.parts); if (!h) return; if (h.object === zip.wheel && zip.open && !cg.flameGo) return ignite().then(() => paint()); return cap(!zip.open); }
+    if (acting || held) return; if (mode === "lighter") { if (zip.open && !cg.flameGo && near(e, zip.wheel) < 30) return spark(); return hit(e, zip.parts) && cap(!zip.open); } // 火石轮很小，点到旁边一点也算
     const h = hit(e, [body, lidOut, ...(guts.visible ? cigs.filter((c) => !c.gone) : [])]); if (!h) return; if (stage < 3 || lidGo < 0.5) return next(); cigs.includes(h.object) ? pull(h.object) : flip(false);
   }
 
-  /* 外观面板 */
+  /* 外观面板：一屏放完，不用滚。颜色用色点，膜用名字 */
   function settings() {
-    const look = (k) => (v) => { cfg[k] = v; stock(); keep(); }, seg = (k, list) => sSeg(list, () => cfg[k], look(k)), turn = (yaw) => { goal.yaw = yaw - 0.2; goal.pitch = 0; vel.yaw = vel.pitch = 0; wake(); };
-    const chips = el("div", "chips"); for (const [v, n] of FILMS) { const b = btn(n, null, "chip" + (cfg.film === v ? " on" : ""), () => { cfg.film = v; for (const x of chips.children) x.classList.toggle("on", x === b); bare(); PU.uFilm.value = FILMS.findIndex((f) => f[0] === v); const y = goal.yaw; if (!calm) run(900, (t) => { goal.yaw = y + Math.sin(t * Math.PI * 2) * 0.3 * (1 - t); }, () => { goal.yaw = y; }); wake(); keep(); }); chips.append(b); }
-    const amt = Object.assign(el("input", "range no-drag"), { type: "range", min: 0, max: 1, step: 0.01, value: cfg.amt }); amt.setAttribute("aria-label", "覆膜强度"); const bare = () => (amt.hidden = cfg.film === "matte" || cfg.film === "gloss"); bare(); amt.oninput = () => { cfg.amt = +amt.value; PU.uAmt.value = cfg.amt * 1.5; wake(); keep(); };
-    const cols = el("div", "cols"); for (const [c, n] of th.COLORS) { const b = el("button", cfg.base === c ? "on" : ""); b.type = "button"; b.style.background = c; b.setAttribute("aria-label", n); b.onclick = () => { cfg.base = c; for (const x of cols.children) x.classList.toggle("on", x === b); ink(); stock(); keep(); }; cols.append(b); }
-    const warn = (label, k, n, yaw) => { const more = btn("换一句", null, "sm", (e) => { e.preventDefault(); cfg[n] = (cfg[n] + 1) % 5; ink(); turn(yaw); keep(); }), r = sSwitch(label, () => cfg[k], (v) => { cfg[k] = v; more.hidden = !v; ink(); turn(yaw); keep(); }); more.hidden = !cfg[k]; r.insertBefore(more, r.lastChild); return r; };
-    const volume = Object.assign(el("input", "range no-drag"), {
-      type: "range", min: 0, max: 100, step: 1, value: getVolume(), disabled: !isOn()
-    });
-    volume.setAttribute("aria-label", "音效音量");
-    const amount = el("span", null, volume.value + "%"), row = el("label", "set-row volume");
-    row.append(el("span", null, "音量"), volume, amount);
-    volume.oninput = () => {
-      setVolume(volume.valueAsNumber);
-      amount.textContent = volume.value + "%";
-    };
-    volume.onchange = () => { if (getVolume()) sfx.zipStop(6); };
-    const toggle = sSwitch("音效", isOn, on => { setSound(on); volume.disabled = !on; });
-    const parts = [sGroup("覆膜", [sPad(chips, amt)]), sGroup("盒色", [sPad(cols)]), sGroup("警示文", [warn("正面", "warnF", "nf", 0), warn("背面", "warnB", "nb", Math.PI)]), sGroup("烟嘴", [sPad(seg("tip", [["theme", "主题"], ["cork", "软木"], ["white", "白"], ["black", "黑"]]))]), sGroup("锡纸", [sPad(seg("liner", [["silver", "银"], ["gold", "金"]]))]), sGroup("拆封带", [sPad(seg("tape", [["silver", "银"], ["gold", "金"], ["red", "红"]]))]), sGroup(null, [toggle, row])];
-    openSheet((s, p) => { s.append(...parts); requestAnimationFrame(() => { pad.b = p.offsetHeight + 8; wake(); }); }, () => fitRoom());
+    const set = (k, after) => (v) => { cfg[k] = v; after?.(); stock(); keep(); }, turn = (yaw) => { goal.yaw = yaw - 0.2; goal.pitch = 0; vel.yaw = vel.pitch = 0; wake(); }, at = (k) => () => cfg[k];
+    const amt = slider("覆膜强度", 1, cfg.amt, (v) => { cfg.amt = v; PU.uAmt.value = v * 1.5; wake(); keep(); }), bare = () => { const no = cfg.film === "matte" || cfg.film === "gloss"; if (amt.classList.contains("none") === no) return; amt.classList.toggle("none", no); setTimeout(() => sheetH?.(), 260); }; let sheetH = null; bare();
+    const film = words(FILMS, at("film"), (v) => { cfg.film = v; bare(); PU.uFilm.value = FILMS.findIndex((f) => f[0] === v); const y = goal.yaw; if (!calm) run(900, (t) => { goal.yaw = y + Math.sin(t * Math.PI * 2) * 0.3 * (1 - t); }, () => { goal.yaw = y; }); wake(); keep(); }); film.classList.add("grid");
+    const silver = ["silver", "银", "#cdd3db"], gold = ["gold", "金", "#d9ad50"];
+    // 警示文：正面、背面各自开关，换一句换的是正对着你的那面
+    const side = [["warnF", "正面", "nf", 0], ["warnB", "背面", "nb", Math.PI]], warn = el("div", "words"), more = key("mini", "swap", "换一句", () => { const back = Math.cos(goal.yaw + 0.2) < 0, s = side.find((x, i) => cfg[x[0]] && i === +back) || side.find((x) => cfg[x[0]]); if (!s) return; cfg[s[2]] = (cfg[s[2]] + 1) % 5; ink(); turn(s[3]); keep(); }), seen = () => { side.forEach(([k], i) => { warn.children[i].classList.toggle("on", cfg[k]); warn.children[i].setAttribute("aria-pressed", String(cfg[k])); }); more.disabled = !cfg.warnF && !cfg.warnB; };
+    for (const [k, n, , yaw] of side) { const b = el("button", null, n); b.type = "button"; b.onclick = () => { cfg[k] = !cfg[k]; seen(); ink(); turn(yaw); keep(); }; warn.append(b); } seen(); warn.append(more);
+    // 音量拉到底就是静音，点喇叭也是
+    const vol = slider("音量", 100, isOn() ? getVolume() : 0, (v) => { if (v) setVolume(v); if (isOn() !== v > 0) setSound(v > 0); mark(); }), mute = key("mini", "sound", "静音", () => { setSound(!isOn()); if (isOn() && !getVolume()) setVolume(60); vol.put(isOn() ? getVolume() : 0); mark(); }), mark = () => dress(mute, isOn() ? "sound" : "mute", isOn() ? "静音" : "开声音"); mark(); vol.onchange = () => { if (isOn()) sfx.zipStop(6); };
+    const pair = el("div", "pair"); pair.append(row("锡纸", dots([silver, gold], at("liner"), set("liner"))), row("封条", dots([silver, gold, ["red", "红", "#c23a40"]], at("tape"), set("tape")))); const volume = el("div", "row"); volume.append(mute, vol);
+    const parts = [film, amt, row("盒色", dots(th.COLORS, at("base"), set("base", ink))), row("烟嘴", dots([["theme", "主题", th.COLORS[0][0]], ["cork", "软木", "#d98f45"], ["white", "白", "#fdfcf8"], ["black", "黑", "#16161a"]], at("tip"), set("tip"))), pair, row("警示", warn), volume];
+    openSheet((s, p) => { s.append(...parts); sheetH = () => makeRoom(p.offsetHeight + 22); requestAnimationFrame(sheetH); }, () => { sheetH = null; makeRoom(0); });
   }
   setB.onclick = () => { if (!acting) settings(); };
 
@@ -345,7 +347,7 @@ export async function mount(kit) {
   await ink(); const gone = Math.min(20, mine().gone || 0); if (stage === 3) for (const c of cigs.slice(0, gone)) { c.gone = true; c.visible = false; } setStage(stage); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on"); setTimeout(() => !dead && document.documentElement.classList.add("live"), 1200); // 画面出来以后撤掉垫底的封面图，万一哪帧没跟上，露出来的是暗底
   requestAnimationFrame(() => requestAnimationFrame(() => rest().then(() => { if (stage >= 2 && !lidGo && !acting) { pop(true); goal.pitch = 0.42; paint(); wake(); } })));
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dead = true; document.documentElement.classList.remove("live"); kit.lost(); });
-  const hush = () => { draw_(false); if (document.hidden) { quiet("inS", "outS"); if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
+  const hush = () => { drop0(); draw_(false); if (document.hidden) { quiet("inS", "outS"); if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
   // 改过外观的，架子上也摆他改的样子：转到正面截一张，再原样转回来，屏幕上看不出来
   function look() {
     if (plain() && cfg.film === th.LOOK.film) return null; const was = [{ ...view }, { ...shot }, lid.rotation.x, guts.visible, lidGuts.visible, root.position.y]; Object.assign(view, { yaw: 0, pitch: 0.02, zoom: 1 }); lid.rotation.x = 0; guts.visible = lidGuts.visible = false; Object.assign(shot, { h: H * 1.24, w: 7.2, x: 0, y: 0 }); draw(false);

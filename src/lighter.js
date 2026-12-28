@@ -75,7 +75,7 @@ export function buildLighter(T, env) { // env：金属专用的灯
   const turn = () => { lid.rotation.z = lidAt * 2.2; cam(Math.min(1, Math.max(0, lidAt * 1.6 - 0.25))); }; turn();
   const me = {
     hit: null, // 盖子真正撞上的那一下：(开还是合, 多快)
-    group, body, lidOut, wheel, parts: [body, lidOut, wheel], get open() { return lidGo > 0.5; },
+    group, body, lidOut, wheel, parts: [body, lidOut, wheel], get open() { return lidGo > 0.5; }, get gap() { return lidAt; },
     drop() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose(); for (const k of ["map", "bumpMap"]) if (o.material?.[k]?.isCanvasTexture) o.material[k].dispose(); o.material?.dispose(); }); for (const t of Object.values(T)) t?.isTexture && free(t); },
     lit(k) { for (const [m, v] of own) m.envMapIntensity = v * k; },
     set(v) { lidGo = v; lidV = v ? 6 : -5; }, snap(v) { lidGo = lidAt = v; lidV = 0; turn(); },
