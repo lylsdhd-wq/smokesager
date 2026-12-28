@@ -45,9 +45,9 @@ export function ringOf(W, D, inset, r, fine) {
 }
 
 export class Mesher {
-  constructor() { this.p = []; this.n = []; this.uv = []; this.t = []; this.c = []; this.i = []; }
-  v(x, y, z, nx, ny, nz, u, v, tx, ty, tz, c = 1) {
-    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v); this.t.push(tx, ty, tz); this.c.push(c, c, c);
+  constructor() { this.p = []; this.n = []; this.uv = []; this.t = []; this.c = []; this.e = []; this.i = []; }
+  v(x, y, z, nx, ny, nz, u, v, tx, ty, tz, c = 1, e = 0) {
+    this.p.push(x, y, z); this.n.push(nx, ny, nz); this.uv.push(u, v); this.t.push(tx, ty, tz); this.c.push(c, c, c); this.e.push(e);
     return this.p.length / 3 - 1;
   }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
@@ -59,6 +59,7 @@ export class Mesher {
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
     g.setAttribute("aT", new THREE.Float32BufferAttribute(this.t, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
+    if (this.e.some(Boolean)) g.setAttribute("aE", new THREE.Float32BufferAttribute(this.e, 1));
     g.setIndex(this.i);
     return g;
   }
@@ -106,6 +107,32 @@ export function wall({ inset = 0, y0, y1, capTop = false, capBottom = false, ins
   };
   if (capTop) cap(true);
   if (capBottom) cap(false);
+  return M.build();
+}
+
+// 印刷的外壳。真的纸盒不是平面直接接圆角：离棱还有两毫米，纸板就开始往外弯一点点（三度，再大就像塑料枕头），反光才会慢慢收掉，不会一刀切断。
+//   法线从平面一路连着弯到下一面；aE 记着弯得多厉害，折痕上的膜没那么镜面；切口旁边压一道细暗影
+const NEAR = [0, 0.02, 0.045, 0.08, 0.125, 0.18, 0.25], LEAN = 0.05, RAD = 0.085, lean = (d) => LEAN * Math.max(0, 1 - d / 0.25) ** 2, crease = (d) => 0.3 * Math.max(0, 1 - d / 0.06);
+function softRing() {
+  const hw = W / 2, hd = D / 2, r = RAD, out = [], N = 9, faces = [[[-1, 0], [0, 1], D, 0], [[0, 1], [1, 0], W, D], [[1, 0], [0, -1], D, D + W], [[0, -1], [-1, 0], W, 2 * D + W]]; // 面朝哪、往哪走、多宽、印张上从哪开始
+  const push = (x, z, n, d, a, b, u, e) => out.push({ x, z, bx: n[0] * Math.cos(b) + d[0] * Math.sin(b), bz: n[1] * Math.cos(b) + d[1] * Math.sin(b), nx: n[0] * Math.cos(a) + d[0] * Math.sin(a), nz: n[1] * Math.cos(a) + d[1] * Math.sin(a), u, e });
+  for (const [n, d, L, u0] of faces) {
+    const ox = n[0] * (n[0] ? hw : 0) - d[0] * (L / 2), oz = n[1] * (n[1] ? hd : 0) - d[1] * (L / 2), len = L - 2 * r;
+    for (const q of [...NEAR, len / 2, ...[...NEAR].reverse().map((v) => len - v)]) { const k = Math.min(q, len - q), s = q < len / 2 ? -1 : 1; push(ox + d[0] * (r + q), oz + d[1] * (r + q), n, d, s * lean(k), 0, u0 + r + q, crease(k)); }
+    const cx = ox + d[0] * (L - r) - n[0] * r, cz = oz + d[1] * (L - r) - n[1] * r;
+    for (let i = 1; i < N; i++) { const t = i / N, b = (Math.PI / 2) * t; push(cx + r * (n[0] * Math.cos(b) + d[0] * Math.sin(b)), cz + r * (n[1] * Math.cos(b) + d[1] * Math.sin(b)), n, d, LEAN + (Math.PI / 2 - 2 * LEAN) * t, b, u0 + L - r + 2 * r * t, 0.3 + 0.7 * Math.sin(Math.PI * t)); }
+  }
+  const a = out[0]; out.push({ ...a, u: P + r }); return out;
+}
+export function shell({ y0, y1, top = false }) { // top：盖子（上口封住，下口是切口）；不然是盒身（底封住，上口是切口）
+  const M = new Mesher(), pts = softRing(), B = 0.07, dir = top ? 1 : -1, end = top ? y1 : y0, cutAt = top ? y0 : y1, base = end(pts[0]), rows = [];
+  const put = (p, x, y, z, b, u, v, c, e) => M.v(x, y, z, p.nx * Math.cos(b), dir * Math.sin(b), p.nz * Math.cos(b), u, v, p.nz, 0, -p.nx, c, e), side = (y, b, c, e, off = 0) => pts.map((p) => put(p, p.x - p.bx * off, y(p), p.z - p.bz * off, b, ...UV(p.u, H - y(p)), c, Math.max(p.e, e)));
+  for (const [d, c] of [[0, 0.1], [0.008, 0.3], [0.02, 0.74], [0.045, 0.94], [0.09, 1]]) rows.push(side((p) => cutAt(p) + dir * d, 0, c, 0));
+  for (const d of [...NEAR].reverse()) rows.push(side(() => base - dir * (B + d), lean(d), 1, crease(d)));
+  for (let i = 1; i <= 8; i++) { const t = i / 8, a = (Math.PI / 2) * t; rows.push(side(() => base - dir * B * (1 - Math.sin(a)), LEAN + (Math.PI / 2 - 2 * LEAN) * t, 1, 0.3 + 0.7 * Math.sin(Math.PI * t), B * (1 - Math.cos(a)))); }
+  const strip = (a, b) => { for (let i = 0; i + 1 < pts.length; i++) top ? M.quad(a[i], a[i + 1], b[i + 1], b[i]) : M.quad(a[i], b[i], b[i + 1], a[i + 1]); }; for (let k = 0; k + 1 < rows.length; k++) strip(rows[k], rows[k + 1]);
+  const pan = top ? PANEL.top : PANEL.bottom, face = (d) => pts.map((p) => { const o = B + d, x = Math.max(-W / 2 + o, Math.min(W / 2 - o, p.x)), z = Math.max(-D / 2 + o, Math.min(D / 2 - o, p.z)), q = d ? { ...p, nx: p.nx, nz: p.nz } : p; return put(q, x, base, z, Math.PI / 2 - lean(d), ...UV(pan.x + x + W / 2, pan.y + (top ? z + D / 2 : D / 2 - z)), 1, crease(d)); });
+  let prev = null; for (const d of NEAR) { const cur = face(d); if (prev) strip(prev, cur); prev = cur; } const mid = M.v(0, base, 0, 0, dir, 0, ...UV(pan.x + W / 2, pan.y + D / 2), 1, 0, 0); for (let i = 0; i + 1 < prev.length; i++) top ? M.tri(mid, prev[i], prev[i + 1]) : M.tri(mid, prev[i + 1], prev[i]);
   return M.build();
 }
 

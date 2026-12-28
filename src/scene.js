@@ -2,7 +2,7 @@
 //   平时不画：有东西在动才画（wake → tick），停了就不占电。
 //   载入分两批：先把没拆的盒子画出来（印张、塑封、环境光、桌子），其余（烟支、锡纸、打火机、烟）在后台补，补好之前盖子里的东西看不到也不画。
 import * as THREE from "three";
-import { W, H, D, SHEET_W, SHEET_H, PANEL, cut, wall, rim, band, onBack, frameTop, tear, ring } from "./geo.js";
+import { W, H, D, SHEET_W, SHEET_H, PANEL, cut, wall, shell, rim, band, onBack, frameTop, tear, ring } from "./geo.js";
 import { Sheet, motifTile, cigTexture, endTexture } from "./print.js";
 import { printMaterial, FILMS, filmMaterials } from "./look.js";
 import { painter, noises, light, buildSet, KEY } from "./stage.js";
@@ -50,10 +50,10 @@ export async function mount(kit) {
 
   /* 烟盒 */
   const print = printMaterial(), PU = print.userData.u, inner = paper(0xffffff), edge = new THREE.MeshStandardMaterial({ color: 0x2a2a2a, roughness: 0.9 }), frameM = paper(0xffffff);
-  const T = 0.035, gap = 0.006, dark = (depth) => (p, y) => clamp(1 - (H - y - depth) * 0.16, 0.28, 1), low = (p) => cut(p.z) - gap, high = (p) => cut(p.z) + gap;
-  const body = mesh(wall({ y0: () => 0, y1: low, capBottom: true }), print); mesh(wall({ inset: T, y0: () => T, y1: low, inside: true, shade: dark(0.8) }), inner, guts); mesh(rim({ a: 0, b: T, y: low }), edge);
+  const T = 0.035, gap = -0.0006, dark = (depth) => (p, y) => clamp(1 - (H - y - depth) * 0.16, 0.28, 1), low = (p) => cut(p.z) - gap, high = (p) => cut(p.z) + gap;
+  const body = mesh(shell({ y0: () => 0, y1: low }), print); mesh(wall({ inset: T, y0: () => T, y1: low, inside: true, shade: dark(0.8) }), inner, guts); mesh(rim({ a: 0, b: T, y: low }), edge);
   const lid = new THREE.Group(), lidIn = new THREE.Group(); lid.position.set(0, cut(-D / 2), -D / 2); lidIn.position.copy(lid.position).negate(); lid.add(lidIn); pack.add(lid); const lidGuts = new THREE.Group(); lidIn.add(lidGuts);
-  const lidOut = mesh(wall({ y0: high, y1: () => H, capTop: true }), print, lidIn); mesh(wall({ inset: T, y0: high, y1: () => H - T, inside: true, capTop: true, shade: (p, y) => 1 - 0.12 * (y - cut(p.z)) }), inner, lidGuts); mesh(rim({ a: 0, b: T, y: high, up: false }), edge, lidIn);
+  const lidOut = mesh(shell({ y0: high, y1: () => H, top: true }), print, lidIn); mesh(wall({ inset: T, y0: high, y1: () => H - T, inside: true, capTop: true, shade: (p, y) => 1 - 0.12 * (y - cut(p.z)) }), inner, lidGuts); mesh(rim({ a: 0, b: T, y: high, up: false }), edge, lidIn);
   const fr = { fine: true, skip: onBack }; mesh(wall({ inset: 0.045, y0: () => 3, y1: frameTop, ...fr }), frameM, guts); mesh(wall({ inset: 0.075, y0: () => 3, y1: frameTop, inside: true, shade: dark(0.4), ...fr }), inner, guts); mesh(rim({ a: 0.045, b: 0.075, y: frameTop, ...fr }), edge, guts);
   // 锡纸：铝箔裱在薄纸上。折面来自贴图，细菱格压纹在着色器里直接算（不糊、不占体积）
   const emboss = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", `mapN.xy *= normalScale; { vec2 q = vNormalMapUv * vec2(${SHEET_W.toFixed(2)}, ${SHEET_H.toFixed(2)}) / .085; vec2 a = vec2(q.x + q.y, q.x - q.y) * 3.14159, g = cos(a) * pow(abs(sin(a)), vec2(5.)) * sign(sin(a)); float far = clamp(1.3 - length(fwidth(a)) * .45, 0., 1.); mapN.xy += vec2(g.x + g.y, g.x - g.y) * .34 * far; }`)); };
@@ -110,7 +110,7 @@ export async function mount(kit) {
     if (id === th.id || !THEMES[id]) return; await rest(); acting = true; paint(); keep(); if (held) { guts.attach(held); held = null; } th = THEMES[id]; use(id); art = null; wear(); print.custom = cigSide.custom = true;
     const [e, sky] = await Promise.all([light(renderer, P, U), color("cave", { mips: false }), ink(), fill()]); env.dispose(); env = e; scene.environment = e.texture; set.dress(th.set, sky); face_();
     for (const c of cigs) { guts.attach(c); c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.scale.set(1, 1, 1); c.geometry = cigIn; } const n = mine(), st = n.stage || 0; cigs.forEach((c, i) => { c.gone = st === 3 && i < (n.gone || 0); c.visible = !c.gone; });
-    setStage(st); mood(0); dim = 0; Object.assign(vel, { yaw: 0, pitch: 0 }); Object.assign(goal, { yaw: -0.42, pitch: st >= 2 ? 0.42 : 0.13, zoom: 1 }); Object.assign(view, goal); lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.16 + 0.8 * lidAt); guts.visible = lidGuts.visible = lidAt > 0; Object.assign(shot, want()); renderer.setRenderTarget(set.full); const done = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await done; acting = false; keep(); paint(); wake();
+    setStage(st); mood(0); dim = 0; Object.assign(vel, { yaw: 0, pitch: 0 }); Object.assign(goal, { yaw: -0.42, pitch: st >= 2 ? 0.42 : 0.13, zoom: 1 }); Object.assign(view, goal); lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * lidAt); guts.visible = lidGuts.visible = lidAt > 0; Object.assign(shot, want()); renderer.setRenderTarget(set.full); const done = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await done; acting = false; keep(); paint(); wake();
   }
 
   /* 镜头和动作 */
@@ -141,7 +141,7 @@ export async function mount(kit) {
     const k = 1 - Math.exp(-dt / (dragging ? 28 : 95)); for (const n in view) { const d = goal[n] - view[n]; if (Math.abs(d) > 0.0004) { view[n] += d * k; on = true; } else view[n] = goal[n]; }
     if (Math.abs(lidGo - lidAt) + Math.abs(lidV) > 0.006) { // 盒盖：约 0.2 秒掀开或合上，碰到的那一下才出声
       on = true; for (let n = Math.ceil(dt / 9), h = s / n; n--; ) { const was = lidAt; lidV += (lidGo ? (1 - lidAt) * 190 - lidV * 17 : -lidAt * 130 - lidV * 9) * h; lidAt += lidV * h; if (lidGo && was < 1 && lidAt >= 1 && lidV > 0.8) sfx.lidStop(lidV); if (lidAt < 0) { lidAt = 0; if (lidV < -0.8) sfx.lidShut(-lidV); lidV *= -0.16; } }
-    } else { lidAt = lidGo; lidV = 0; } lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.16 + 0.8 * Math.min(1, lidAt * 6)); guts.visible = lidGuts.visible = lidAt > 0.002 || lidGo > 0.5;
+    } else { lidAt = lidGo; lidV = 0; } lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * Math.min(1, lidAt * 6)); guts.visible = lidGuts.visible = lidAt > 0.002 || lidGo > 0.5;
     { const b = held ? 1 : 0; if (Math.abs(b - back) > 0.002) { back += (b - back) * (1 - Math.exp(-dt / 240)); on = true; } else back = b; }
     const g = want(), q = shot.h ? 1 - Math.exp(-dt / 260) : 1; for (const n in shot) { const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
     if (Math.abs(dimGo - dim) > 0.002) { dim += (dimGo - dim) * (1 - Math.exp(-dt / 320)); on = true; } else dim = dimGo;
