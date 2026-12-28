@@ -1,0 +1,4 @@
+gothic: BIZ UDPGothic; title: Cormorant Garamond; num: Jost; code: Share Tech Mono.
+Subsets of fonts published under the SIL Open Font License 1.1, https://openfontlicense.org
+
+assets/env.webp is based on a Poly Haven light capture (CC0).
