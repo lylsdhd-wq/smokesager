@@ -174,7 +174,7 @@ export async function mount(kit) {
       const pull = cg.lit && cg.hold && cg.breath < 1 && !cg.out && !cg.wait;
       if (cg.lit) {
         on = true; S.heat += ((pull ? 1.15 : 0.2 + 0.05 * Math.sin(t * 1.7)) - S.heat) * (1 - Math.exp(-dt / (pull ? 330 : 700))); const burn = (0.0075 + 0.115 * Math.max(0, S.heat - 0.25)) * s; S.burnt += burn; S.ash += burn * 0.96; if (S.ash > 2.5) drop(false);
-        if (pull) { cg.breath += s / 3.6; hum("inS", "in", 0.45 + 0.55 * cg.breath, 0.25 + 0.75 * cg.breath); } else if (cg.inS) quiet("inS"); hum("emS", "ember", clamp(S.heat * 1.6, 0.25, 0.9));
+        if (pull) { cg.breath += s / 3.6; hum("inS", "in", 0.45 + 0.55 * cg.breath, 0.25 + 0.75 * cg.breath); } else if (cg.inS) quiet("inS");
         if (!pull && cg.breath > 0.04 && !cg.out && !cg.wait) cg.wait = 0.45;
         if (S.burnt >= MAX && !acting) stub(true);
       }
@@ -250,7 +250,7 @@ export async function mount(kit) {
   async function stub(self) { // 掐进烟灰缸
     acting = true; cg.hold = false; cg.breath = 0; paint("stub"); const g = live.group, S = live.S, a = g.position.clone(), q = g.quaternion.clone(), aim = pose(V(TRAY.x + 0.2, TRAY.y + 0.42, TRAY.z + 0.1), V(-0.45, -0.82, -0.34), 1.2), long = S.ash, short = Math.min(long, 0.04), end = aim.p.clone().addScaledVector(V(0, 1, 0).applyQuaternion(aim.q), -(S.burnt - short)); g.position.copy(end); g.quaternion.copy(aim.q); S.ash = short; seat(g); end.copy(g.position); S.ash = long; g.position.copy(a); g.quaternion.copy(q); const up = end.clone().add(V(0.5, 1.6, 0));
     await run(560, (t) => { const e = ease(t); g.position.lerpVectors(a, up, e); g.quaternion.slerpQuaternions(q, aim.q, e); afloat(g); }); if (S.ash > 0.1) drop(true); up.copy(g.position); await run(200, (t) => g.position.lerpVectors(up, end, t * t)); sfx.stub(dish()); local(live.end(tmp)); const spot = tmp.clone(); whiff(spot, 5, 0.42, 0.3);
-    cg.lit = false; quiet("emS", "inS"); const h0 = S.heat, b0 = S.burnt; await run(620, (t) => { S.heat = h0 * (1 - t); S.burnt = b0 + 0.14 * t; g.position.copy(end); g.position.x += Math.sin(t * 17) * 0.09; seat(g); }); S.heat = 0; await wait(self ? 1300 : 900); if (dead) return; mood(0); sfx.packGlide();
+    cg.lit = false; quiet("inS"); const h0 = S.heat, b0 = S.burnt; await run(620, (t) => { S.heat = h0 * (1 - t); S.burnt = b0 + 0.14 * t; g.position.copy(end); g.position.x += Math.sin(t * 17) * 0.09; seat(g); }); S.heat = 0; await wait(self ? 1300 : 900); if (dead) return; mood(0); sfx.packGlide();
     const p = g.position.clone(); await run(620, (t) => { const e = ease(t); away = 1 - e; tray.position.x = TRAY.x - 11 * e; g.position.x = p.x - 11 * e; for (const b of bits) b.position.x -= 0.4 * e; }); g.visible = tray.visible = false; for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; goal.pitch = 0.42; acting = false; paint(); keep();
   }
 
@@ -317,7 +317,7 @@ export async function mount(kit) {
   await ink(); const gone = Math.min(20, mine().gone || 0); if (stage === 3) for (const c of cigs.slice(0, gone)) { c.gone = true; c.visible = false; } setStage(stage); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on");
   requestAnimationFrame(() => requestAnimationFrame(() => rest().then(() => { if (stage >= 2 && !lidGo && !acting) { pop(true); goal.pitch = 0.42; paint(); wake(); } })));
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dead = true; kit.lost(); });
-  const hush = () => { draw_(false); if (document.hidden) { quiet("inS", "outS", "emS"); if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
+  const hush = () => { draw_(false); if (document.hidden) { quiet("inS", "outS"); if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
   // 改过外观的，架子上也摆他改的样子：转到正面截一张，再原样转回来，屏幕上看不出来
   function look() {
     if (plain() && cfg.film === th.LOOK.film) return null; const was = [{ ...view }, { ...shot }, lid.rotation.x, guts.visible, lidGuts.visible, root.position.y]; Object.assign(view, { yaw: 0, pitch: 0.02, zoom: 1 }); lid.rotation.x = 0; guts.visible = lidGuts.visible = false; Object.assign(shot, { h: H * 1.24, w: 7.2, x: 0, y: 0 }); draw(false);

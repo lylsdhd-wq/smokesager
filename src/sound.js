@@ -54,7 +54,7 @@ function play(name, vol = 1, pan = 0) {
   const source = ctx.createBufferSource(), gain = ctx.createGain();
   source.buffer = buffer(ctx,name+i);
   starts.set(name,t);
-  source.playbackRate.value = vary(name === "ember" ? .14 : .018);
+  source.playbackRate.value = vary(.018);
   gain.gain.value = vol*vary(.05);
   source.connect(gain);
   const panner = ctx.createStereoPanner?.();
@@ -68,37 +68,28 @@ function play(name, vol = 1, pan = 0) {
 
 const LOOP = {
   flame: { key:"flame", vol:.23, lo:520, hi:1150 },
-  in: { key:"inhale", vol:.34, lo:1150, hi:2750, spark:7 },
+  in: { key:"inhale", vol:.34, lo:1150, hi:2750 },
   out: { key:"exhale", vol:.36, lo:720, hi:2150 },
-  ember: { spark:1.4 },
 };
 const silent = { set() {}, stop() {}, dead:true };
 export function loop(kind) {
   const h = host();
   if (!h || !clips) return silent;
   const {ctx,out} = h, c = LOOP[kind];
-  let source, filter, gain, timer, stopped = false, level = 0, bright = 0;
-  if (c.key) {
-    source = ctx.createBufferSource();
-    source.buffer = buffer(ctx,c.key);
-    source.loop = true;
-    source.playbackRate.value = vary(.028);
-    filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.Q.value = -3;
-    filter.frequency.value = c.lo;
-    gain = ctx.createGain();
-    gain.gain.value = 0;
-    source.connect(filter).connect(gain).connect(out);
-    source.onended = () => { filter.disconnect(); gain.disconnect(); };
-    source.start(0,Math.random()*source.buffer.duration);
-  }
-  // 只在当前时刻点火星，不预排到松手以后，也不在切回前台时补发。
-  if (c.spark) timer = setInterval(() => {
-    if (host()?.ctx !== ctx || ctx.state !== "running") return;
-    if (Math.random() < .065*c.spark*level**1.5)
-      play("ember", (.22+.55*Math.random())*level, Math.random()*.2-.1);
-  },65);
+  let stopped = false, level = 0, bright = 0;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer(ctx,c.key);
+  source.loop = true;
+  source.playbackRate.value = vary(.028);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.Q.value = -3;
+  filter.frequency.value = c.lo;
+  const gain = ctx.createGain();
+  gain.gain.value = 0;
+  source.connect(filter).connect(gain).connect(out);
+  source.onended = () => { filter.disconnect(); gain.disconnect(); };
+  source.start(0,Math.random()*source.buffer.duration);
   return {
     get dead() { return stopped || host()?.ctx !== ctx; },
     set(v,tone = v) {
@@ -108,15 +99,13 @@ export function loop(kind) {
       if (Math.abs(v-level)+Math.abs(tone-bright)<.01 && v !== 0) return;
       level = v;
       bright = tone;
-      if (!source) return;
       gain.gain.setTargetAtTime(v*c.vol,ctx.currentTime,.08);
       filter.frequency.setTargetAtTime(c.lo+(c.hi-c.lo)*tone,ctx.currentTime,.12);
     },
     stop() {
       if (stopped) return;
       stopped = true;
-      clearInterval(timer);
-      if (!source || ctx.state === "closed") return;
+      if (ctx.state === "closed") return;
       gain.gain.setTargetAtTime(0,ctx.currentTime,.045);
       source.stop(ctx.currentTime+.36);
     }

@@ -220,13 +220,8 @@ export const FOLEY = {
     layer("coal", 6, .054, .73);
   }],
   snuff: [2, 165, .035, .17, ({air}) => air(890, .43, u => pulse(u)*(1-u)**2)],
-  catchFire: [3, 1040, .045, .25, ({air,layer,random}) => {
-    air(1530, .072, u => pulse(u)**1.5);
-    for (let i=0; i<13; i++) {
-      const u = (i+random())/14;
-      layer(i%3 ? "coal" : "pop", 950*u, (.04+random()*.14)*pulse(u), .73+random()*.28);
-    }
-  }],
+  // 点着烟头时只留一小股气流，吸气和静置时都不播放火星声。
+  catchFire: [3, 1040, .028, .15, ({air}) => air(1530, .072, u => pulse(u)**1.5)],
   tap: [3, 302, .061, .32, ({layer,ring,random}) => {
     for (const [t,v] of [[0,1],[162,.68]]) {
       layer("flick", t, .65*v, .88+random()*.12);
@@ -239,10 +234,6 @@ export const FOLEY = {
   stub_glass: [2, 655, .055, .28, stub("glass")],
   stub_brass: [2, 655, .055, .28, stub("brass")],
   stub_china: [2, 655, .055, .28, stub("china")],
-  ember: [9, 120, .019, .11, ({layer,random}, i) => {
-    layer(["dust","coal","pop"][i%3], 0, .57, .72+random()*.26);
-    if (i%2) layer("dust", 23+random()*8, .16, 1);
-  }],
 };
 
 // 从气流素材的不同位置重叠取样，速度略有变化。最后 300ms 与开头等功率交叉淡化。
