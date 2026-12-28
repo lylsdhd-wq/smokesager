@@ -7,6 +7,8 @@ button, input { font: inherit; color: inherit; }
 #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg) url("__POSTER__") center / cover; }
 [data-theme="kirby"] { --accent: #ffb3c9; --hot: rgba(255, 160, 190, 0.16); --hot-line: rgba(255, 170, 198, 0.5); --cta: linear-gradient(125deg, #fff0f4, #f8bccd 42%, #ffffff 68%, #f3a3bb); --on-accent: #3a0f22; }
 [data-theme="kirby"] #stage { background-image: url("__POSTER_KIRBY__"); }
+[data-theme="snake"] { --accent: #c6d27a; --hot: rgba(166, 184, 86, 0.16); --hot-line: rgba(180, 198, 104, 0.5); --cta: linear-gradient(125deg, #eef0d2, #b3bf6c 42%, #f8f9e6 68%, #98a653); --on-accent: #1a200d; }
+[data-theme="snake"] #stage { background-image: url("__POSTER_SNAKE__"); }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s var(--ease); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #stage canvas.on { opacity: 1; }
 #stage canvas:active { cursor: grabbing; }

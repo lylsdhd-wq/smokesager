@@ -22,7 +22,7 @@ const pick = (s) => s[(Math.random() * s.length) | 0], AZ = "ABCDEFGHJKLMNPQRSTU
 const codes = () => { const d = new Date(); d.setMonth(d.getMonth() + 10, 1); return { code: Array.from({ length: 12 }, () => pick("23456789" + AZ)).join(""), lot: pick(AZ) + pick("123456789") + pick(N9) + pick(AZ) + pick(N9) + pick(N9) + pick(N9), best: d.getFullYear() + "." + String(d.getMonth() + 1).padStart(2, "0") }; };
 const once = (f) => { let p; return () => (p ||= f()); };
 const face = async (n, u) => { try { const ff = new FontFace(n, await (await grab(u)).arrayBuffer(), { weight: "100 900" }); await ff.load(); document.fonts.add(ff); } catch {} };
-const codeFonts = once(() => Promise.all([["Gothic", "gothic"], ["Title", "title"], ["Num", "num"], ["Code", "code"]].map(([n, f]) => face(n, url("fonts/" + f + ".woff2"))))), roundFont = once(() => face("Round", own("round.woff2", "kirby")));
+const codeFonts = once(() => Promise.all([["Gothic", "gothic"], ["Title", "title"], ["Num", "num"], ["Code", "code"]].map(([n, f]) => face(n, url("fonts/" + f + ".woff2"))))), titleFonts = new Map(), titleFont = ({ id, titleFile: [n, f] }) => titleFonts.get(id) || titleFonts.set(id, face(n, own(f, id))).get(id);
 const frame = () => new Promise(requestAnimationFrame);
 const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2), outQ = (x) => 1 - (1 - x) ** 3, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DOWN = V(0, -1, 0), UP = V(0, 1, 0);
 // 一根烟的姿势：t 是从过滤嘴指向烟头的方向，tip 是烟头在哪，roll 绕自己转多少
@@ -41,7 +41,7 @@ export async function mount(kit) {
 
   /* 场景：world 跟着镜头俯仰（桌子、背景、桌上的东西、主灯都在里面），root 是盒子自己转 */
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140), at = async (n) => URL.createObjectURL(await grab(asset(n))), fonts = () => Promise.all([codeFonts(), th.titleFile && roundFont()]); let art = null, artwork = () => (art ||= Promise.all([loadArt(th, at), fonts()]).then(([a]) => a));
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140), at = async (n) => URL.createObjectURL(await grab(asset(n))), fonts = () => Promise.all([codeFonts(), th.titleFile && titleFont(th)]); let art = null, artwork = () => (art ||= Promise.all([loadArt(th, at), fonts()]).then(([a]) => a));
   let [env, set, slopes, first] = await Promise.all([light(renderer, P, U), buildSet(renderer, scene, P, noise.stone), U.slopes("film-d"), plain() ? Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]) : artwork().then(() => null)]);
   host.append(canvas); const world = set.world, root = new THREE.Group(), pack = new THREE.Group(), guts = new THREE.Group(), hand = new THREE.Group(), GY = KEY.y - GROUND;
   scene.environment = env.texture; set.dress(th.set); scene.add(hand); world.add(root); root.add(pack); pack.add(guts); pack.position.y = -H / 2; set.U.uKey.value.y = GY;

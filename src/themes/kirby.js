@@ -5,7 +5,7 @@ import { NOTICE_FRONT, NOTICE_BACK, AGE, inkOn, hexA, logo, star } from "../prin
 export const LOOK = { film: "gloss", amt: 0.42, base: "#f7a8bf", warnF: true, warnB: true, nf: 0, nb: 0, tip: "theme", ring: "gold", liner: "silver", tape: "gold" };
 export const FIXED = { brand: "KIRBY", kana: "星のカービィ・クリーム・1", maker: "DREAM LAND TOBACCO", tar: 1, nic: 0.1, count: 20, jan: "2000220", brandFx: "gold" };
 export const COLORS = [["#f7a8bf", "粉"], ["#fbf0df", "奶油"], ["#e2506f", "草莓"], ["#9fd3f2", "天蓝"], ["#c3b1ee", "淡紫"], ["#1b1557", "夜蓝"]];
-export const sources = ["logo", "logo-c", "logo-fx", "face", "crowd"], title = '"Round","Hiragino Maru Gothic ProN",sans-serif', titleFile = "round.woff2";
+export const sources = ["logo", "logo-c", "logo-fx", "face", "crowd"], title = '"Round","Hiragino Maru Gothic ProN",sans-serif', titleFile = ["Round", "round.woff2"];
 export const motif = (o, x, y, r) => star(o, x, y, r, 0.15), frame = "#f0c458", liner = "#eab8c6", inside = "#e9bb55", hollow = true, faceOut = true, light = 0.72; // hollow：滤嘴中间是空心星星；faceOut：盒里的烟脸朝前；light：口轻，烟也淡一点
 export const label = "星之卡比", set = { smoke: [1.16, 1.03, 0.98], tray: 0xf89ab4, trayInk: "#ffe2a8", beam: [0.16, 0.085, 0.115], amb: [0.36, 0.22, 0.34], stone: [0.014, 0.0105, 0.016, 0.052, 0.04, 0.058, 0.058, 0.038, 0.056] };
 export const emblem = "star";
