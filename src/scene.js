@@ -10,7 +10,7 @@ import { color, fromCanvas, unpacker, free } from "./tex.js";
 import { Haze } from "./haze.js";
 import { loadArt, loadLogo } from "./art.js";
 import { THEMES } from "./themes.js";
-import { buildTray } from "./tray.js";
+import { buildTray } from "./tray.js"; import { calm as shine } from "./metal.js";
 import { sfx, loop, link, warm } from "./sound.js";
 import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
@@ -117,8 +117,9 @@ export async function mount(kit) {
 
   /* 镜头和动作 */
   const view = { yaw: -0.42, pitch: 0.13, zoom: 1 }, goal = { ...view }, vel = { yaw: 0, pitch: 0 }, shot = { h: 0, w: 0, x: 0, y: 0 }, pad = { t: 0, b: 0 };
-  let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, held = null, acting = false, dragging = false, raf = 0, last = 0, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), pr = top, pace = 16.7, steady = 0, tried = 0, fixed = false, rested = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
+  let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, held = null, acting = false, dragging = false, raf = 0, last = 0, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), pr = top, pace = 16.7, steady = 0, tried = 0, fixed = false, sharp = false, spun = 0, rested = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
   const cg = { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
+  const turned = { yaw: 0, pitch: 0 };
   const wake = () => { if (!raf && !dead) { clearTimeout(rested); last = 0; raf = requestAnimationFrame(tick); } };
   const run = (ms, fn, done, delay = 0) => new Promise((ok) => { runs.add({ t: -delay, ms: calm ? Math.min(ms, 120) : ms, fn, done: () => { done?.(); ok(); } }); wake(); }), wait = (ms) => run(ms, () => {});
   const want = () => { // 要把多大一块装进画面（厘米）、对准哪
@@ -141,6 +142,7 @@ export async function mount(kit) {
     for (const r of [...runs]) { r.t += dt; if (r.t >= 0) r.fn(Math.min(1, r.t / r.ms)); if (r.t >= r.ms) { runs.delete(r); r.done(); } on = true; }
     if (held && !acting) { const w = cg.spin; if (!dragging && Math.abs(w.x) + Math.abs(w.y) > 0.00002) { spin(w.x * dt, w.y * dt); const f = 0.9955 ** dt; w.x *= f; w.y *= f; on = true; } } else if (!dragging && mode !== "smoke") { goal.yaw += vel.yaw * dt; goal.pitch += vel.pitch * dt; const f = 0.994 ** dt; vel.yaw *= f; vel.pitch *= f; } goal.pitch = clamp(goal.pitch, -1.25, 1.42);
     const k = 1 - Math.exp(-dt / (dragging ? 28 : 95)); for (const n in view) { const d = goal[n] - view[n]; if (Math.abs(d) > 0.0004) { view[n] += d * k; on = true; } else view[n] = goal[n]; }
+    { const w = ((Math.abs(view.yaw - turned.yaw) + Math.abs(view.pitch - turned.pitch)) * 16.7) / Math.max(dt, 4); Object.assign(turned, { yaw: view.yaw, pitch: view.pitch }); spun = w > spun ? spun + (w - spun) * 0.7 : spun + (w - spun) * (1 - Math.exp(-dt / 150)); shine.value = 1 / (1 + (spun / 0.022) ** 2); if (shine.value < 0.995) on = true; else shine.value = 1; } // 转多快：反光跟着散开、收拢
     if (Math.abs(lidGo - lidAt) + Math.abs(lidV) > 0.006) { // 盒盖：约 0.2 秒掀开或合上，碰到的那一下才出声
       on = true; for (let n = Math.ceil(dt / 9), h = s / n; n--; ) { const was = lidAt; lidV += (lidGo ? (1 - lidAt) * 190 - lidV * 17 : -lidAt * 130 - lidV * 9) * h; lidAt += lidV * h; if (lidGo && was < 1 && lidAt >= 1 && lidV > 0.8) sfx.lidStop(lidV); if (lidAt < 0) { lidAt = 0; if (lidV < -0.8) sfx.lidShut(-lidV); lidV *= -0.16; } }
     } else { lidAt = lidGo; lidV = 0; } lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * Math.min(1, lidAt * 6)); guts.visible = lidGuts.visible = lidAt > 0.002 || lidGo > 0.5;
@@ -151,8 +153,8 @@ export async function mount(kit) {
     const more = on || dragging; tickN++; draw(!more || tickN % (mode === "smoke" && !acting ? 3 : 2) === 0); /* 倒影是糊的，动的时候隔一帧画一次，停下那一帧一定画 */ if (more) raf = requestAnimationFrame(tick); kit.beat?.(t);
     // 一直跟不上就在动的时候降一点清晰度，一停下来马上补回原来的
     //   看最近的平均帧时。降了还不见快，说明是省电模式锁了帧数，不是画不动，那就不降
-    pace += (dt - pace) * 0.1; if (++steady > 28) { if (tried) { if (pace > tried * 0.93) { fixed = true; pr = top; fitRoom(); } tried = 0; steady = 0; } else if (!fixed && pace > 20 && pr > top * 0.75) { tried = pace; pr = Math.max(top * 0.74, pr * 0.86); steady = 0; fitRoom(); } }
-     if (!raf && pr < top) rested = setTimeout(() => { if (raf || dead) return; set.size(room.w, room.h, top); draw(); set.size_ = true; }, 160); else if (raf && set.size_) { set.size_ = false; set.size(room.w, room.h, pr); }
+    pace += (dt - pace) * 0.1; if (++steady > 28) { if (tried) { if (pace > tried * 0.93) { fixed = true; pr = top; set.scale(1); } tried = 0; steady = 0; } else if (!fixed && pace > 20 && pr > top * 0.75) { tried = pace; pr = Math.max(top * 0.74, pr * 0.86); steady = 0; set.scale(pr / top); } }
+     if (!raf && pr < top) rested = setTimeout(() => { if (raf || dead) return; set.scale(1); draw(); sharp = true; }, 160); else if (raf && sharp) { sharp = false; set.scale(pr / top); }
   }
   const tmp = V(), tip = V(), qw = new THREE.Quaternion(), local = (v) => world.worldToLocal(v);
   function draw(mirror = true) {
@@ -163,7 +165,7 @@ export async function mount(kit) {
     set.last.uniforms.uT.value = now(); haze.u.uGlow.value = cg.lit ? live.S.heat : cg.flame * 0.5;
     set.U.uFire.value.set(fire.position.x, fire.position.y - GROUND, fire.position.z, cg.flame * 5); set.U.uEmber.value.set(ember.position.x, ember.position.y - GROUND, ember.position.z, cg.lit ? live.S.heat * 0.5 : 0); set.render(cam, view.pitch, GROUND, { mirror, hide: [hand, haze.line, haze.cloud, crumbs.o, sparks.o, ...live.fluff], fog: haze.cloud });
   }
-  const fitRoom = () => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || dead) return; room = { w, h }; const r = host.getBoundingClientRect(); pad.t = Math.max(0, kit.top.getBoundingClientRect().bottom - r.top); pad.b = Math.max(0, r.bottom - bar.getBoundingClientRect().top) + 6; set.size(w, h, pr); cam.aspect = w / h; cam.updateProjectionMatrix(); wake(); };
+  const fitRoom = () => { const w = host.clientWidth, h = host.clientHeight; if (!w || !h || dead) return; room = { w, h }; const r = host.getBoundingClientRect(); pad.t = Math.max(0, kit.top.getBoundingClientRect().bottom - r.top); pad.b = Math.max(0, r.bottom - bar.getBoundingClientRect().top) + 6; const cleared = set.size(w, h, top); cam.aspect = w / h; cam.updateProjectionMatrix(); if (cleared && canvas.classList.contains("on")) draw(); wake(); };
   const eyes = new ResizeObserver(fitRoom); eyes.observe(host); eyes.observe(bar);
 
   /* 烧着的烟：吸一口变亮、松手吐出来，烟灰自己长、太长会掉 */
@@ -340,9 +342,9 @@ export async function mount(kit) {
   setB.onclick = () => { if (!acting) settings(); };
 
   /* 开始：先画没拆开的样子（或合着盖的样子），内容补好了再开盖 */
-  await ink(); const gone = Math.min(20, mine().gone || 0); if (stage === 3) for (const c of cigs.slice(0, gone)) { c.gone = true; c.visible = false; } setStage(stage); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on");
+  await ink(); const gone = Math.min(20, mine().gone || 0); if (stage === 3) for (const c of cigs.slice(0, gone)) { c.gone = true; c.visible = false; } setStage(stage); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on"); setTimeout(() => !dead && document.documentElement.classList.add("live"), 1200); // 画面出来以后撤掉垫底的封面图，万一哪帧没跟上，露出来的是暗底
   requestAnimationFrame(() => requestAnimationFrame(() => rest().then(() => { if (stage >= 2 && !lidGo && !acting) { pop(true); goal.pitch = 0.42; paint(); wake(); } })));
-  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dead = true; kit.lost(); });
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dead = true; document.documentElement.classList.remove("live"); kit.lost(); });
   const hush = () => { draw_(false); if (document.hidden) { quiet("inS", "outS"); if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
   // 改过外观的，架子上也摆他改的样子：转到正面截一张，再原样转回来，屏幕上看不出来
   function look() {

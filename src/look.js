@@ -1,6 +1,6 @@
 // Materials: one shader paints print, hot-stamped foil, embossing and laminate in a single pass.
 import * as THREE from "three";
-import { GRIT, SAND, grit } from "./metal.js";
+import { GRIT, SAND, grit, calm } from "./metal.js";
 
 export const FILMS = [["matte", "哑光"], ["gloss", "亮膜"], ["pearl", "珠光"], ["rainbow", "极光"], ["ice", "碎冰"], ["wave", "水波"], ["star", "星尘"], ["prism", "棱镜"]];
 
@@ -14,7 +14,7 @@ export function printMaterial() {
   const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, vertexColors: true });
   m.userData.u = u; m.onBeforeRender = () => { if (u.uFilm.value === 4 && !u.uCell.value) u.uCell.value = cells(); }; // 选了碎冰膜才算
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u, { uGrit: grit, });
+    Object.assign(s.uniforms, u, { uCalm: calm, uGrit: grit, });
     const inside = (c) => c.replace("varying vec3 vNormal", "centroid varying vec3 vNormal"); // 棱上的像素只取盒子里面的法线，不往外多算
     s.vertexShader = s.vertexShader.replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex)).replace("#include <common>", "#include <common>\nattribute vec3 aT; attribute float aE; centroid varying vec3 vT; centroid varying float vE;")
       .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n vT = normalMatrix * aT; vE = aE;");
@@ -62,7 +62,7 @@ vec4 laminate(vec2 q, float a, float b){ // colour, strength
  material.clearcoat = max(uFilm < .5 ? 0. : uFilm < 1.5 ? 1. : .55, up); material.clearcoatRoughness = mix(uFilm < 1.5 ? .05 : .12, .04, up); material.clearcoat *= 1. - .8 * paleK; /* 烫银压在膜外面，沙沙的，不罩亮膜 */
  { float bend = clamp(vE, 0., 1.); material.clearcoat *= 1. - .45 * bend; material.clearcoatRoughness = mix(material.clearcoatRoughness, .36, bend); /* 折痕上的膜散一点 */
    vec3 nx = dFdx(normal), ny = dFdy(normal); float vary = min(.5 * (dot(nx, nx) + dot(ny, ny)), .18); /* 一个像素里法线转了多少，就糊多少，反光不会碎成一节一节 */
-   float a = material.clearcoatRoughness * material.clearcoatRoughness; material.clearcoatRoughness = min(1., pow(a * a + vary, .25)); a = material.roughness * material.roughness; material.roughness = min(1., pow(a * a + vary, .25)); }`)
+   float a = material.clearcoatRoughness * material.clearcoatRoughness; material.clearcoatRoughness = min(1., pow(a * a + vary + (1. - uCalm) * .016, .25)); material.clearcoat *= mix(.45, 1., uCalm); a = material.roughness * material.roughness; material.roughness = min(1., pow(a * a + vary, .25)); }`)
       .replace("#include <opaque_fragment>", `
  { vec3 V = normalize(vViewPosition), T = normalize(vT), B = normalize(cross(normal, T)); vec3 Hv = normalize(V + normalize(vec3(-.35, .55, .8)));
    float a = dot(Hv, T), b = dot(Hv, B), lit = pow(max(dot(normal, Hv), 0.), 3.); vec2 q = vMapUv * vec2(15.6, 11.1);
@@ -78,11 +78,11 @@ outgoingLight = min(outgoingLight, vec3(1.9));
 
 // slopes：film-d 拆出来的四格（横斜率、纵斜率、叠了几层、叠边亮线）
 export function filmMaterials(slopes) {
-  return () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uS: { value: slopes }, uCr: { value: 0 }, uFade: { value: 1 } },
+  return () => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uCalm: calm, uS: { value: slopes }, uCr: { value: 0 }, uFade: { value: 1 } },
     vertexShader: `attribute vec3 aT; varying vec2 vUv; centroid varying vec3 vN, vT; varying vec3 vP; uniform float uCr;
 vec3 n3(vec3 p){ return vec3(sin(p.y * 2.3 + p.z * 1.7) + sin(p.x * 4.1 - p.y * 3.3), sin(p.z * 2.9 + p.x * 1.9) + sin(p.y * 5.1 + p.x * 2.7), sin(p.x * 2.1 + p.y * 2.6) + sin(p.z * 4.4 - p.x * 3.7)); }
 void main(){ vUv = uv; vec3 p = position; p += n3(p) * .17 * uCr; p.xz *= 1. - .28 * uCr; p.y += (sin(p.x * 3.1) + sin(p.z * 4.7 + p.x)) * .22 * uCr; vec3 nn = normalize(normal + n3(p * 1.6) * .34 * uCr); vec4 mv = modelViewMatrix * vec4(p, 1.); vN = normalMatrix * nn; vT = normalMatrix * aT; vP = mv.xyz; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying vec2 vUv; centroid varying vec3 vN, vT; varying vec3 vP; uniform sampler2D uS; uniform float uCr, uFade; float aa = 0.; // 一个像素里反光方向转了多少：转得多的地方（棱上）灯管自己糊开，不碎成一节一节
+    fragmentShader: `varying vec2 vUv; centroid varying vec3 vN, vT; varying vec3 vP; uniform sampler2D uS; uniform float uCr, uFade, uCalm; float aa = 0.; // 一个像素里反光方向转了多少：转得多的地方（棱上）灯管自己糊开，不碎成一节一节
 float band(float x, float c, float w, float soft){ soft += aa; return smoothstep(w + soft, w - soft, abs(x - c)) * min(1., (w + .02) / (w + .02 + aa * .5)); }
 float lamps(vec3 R){ float az = atan(R.x, R.z), el = asin(clamp(R.y, -1., 1.)), s = az + el * .55; float up = smoothstep(-.75, .15, el) * smoothstep(1.35, .8, el);
  float v = band(s, -1.13, .062, .012) + band(s, -.985, .012, .006) * .7 + band(s, -.30, .05, .012) * .85 + band(s, -.20, .010, .005) * .5 + band(s, .36, .035, .01) * .7 + band(s, .92, .07, .014) + band(s, 1.09, .012, .006) * .6 + band(s, 1.9, .10, .02) * .9 + band(s, 2.16, .02, .01) * .6 + band(s, -1.95, .09, .02) * .8 + band(s, -2.7, .06, .02) * .7 + band(s, 2.85, .05, .02) * .6;
@@ -90,7 +90,7 @@ float lamps(vec3 R){ float az = atan(R.x, R.z), el = asin(clamp(R.y, -1., 1.)), 
 void main(){
  vec3 N = normalize(vN), T = normalize(vT), V = normalize(-vP); float flipN = dot(N, V) < 0. ? -1. : 1.; vec4 pl = texture2D(uS, vec2(vUv.x, 1. - vUv.y)); vec2 g = pl.rg * vec2(1., -1.) * (1. + uCr * 1.5); vec3 B = cross(N, T); N = normalize(N - T * g.x - B * g.y) * flipN;
  vec3 R = reflect(-V, N); float nv = clamp(dot(N, V), 0., 1.), F = .05 + .95 * pow(1. - nv, 5.); vec2 fo = pl.ba; float two = 1. + fo.r * 1.3;
- aa = min(.5 * (length(dFdx(R)) + length(dFdy(R))), .5); float key = lamps(R), sky = .35 + .65 * smoothstep(-.5, .9, R.y);
+ aa = min(.5 * (length(dFdx(R)) + length(dFdy(R))) + (1. - uCalm) * .34, .6); float key = lamps(R), sky = .35 + .65 * smoothstep(-.5, .9, R.y);
  float spec = key * (.085 + F * 1.9) * two + sky * (F * .30 + .0008) * two + fo.g * (.022 + key * .22) + uCr * key * .30;
  float veil = .0012 * two + uCr * .03 + fo.g * .008; spec = min(spec, 1.7); gl_FragColor = vec4((vec3(.95, .975, 1.) * spec + vec3(.82, .88, .96) * veil) * uFade, clamp(veil * 2. + spec * .55, 0., .92) * uFade); }` });
 }

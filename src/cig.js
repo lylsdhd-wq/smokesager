@@ -1,6 +1,6 @@
 // The burning cigarette and everything that comes off it: coal, ash, side smoke, exhaled smoke, sparks.
 import * as THREE from "three";
-import { GRIT, SAND, grit } from "./metal.js";
+import { GRIT, SAND, grit, calm } from "./metal.js";
 const NOISE = `float sh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(sh(i), sh(i+vec2(1,0)), f.x), mix(sh(i+vec2(0,1)), sh(i+vec2(1,1)), f.x), f.y); } float sf(vec2 p){ return sn(p)*.55 + sn(p*2.1+3.)*.3 + sn(p*4.3+7.)*.15; }`;
 export const CL = 8.4, CR = 0.374, MAX = 5.0; // cm that can burn before the filter
 
@@ -45,11 +45,11 @@ vec3 warp(vec3 p, inout vec3 n, float y){ if (uK < .001) return p; float s = y -
 const SAG = "transformed.x += pow(max(uB - AT, 0.), 2.) * .05 * uL;";
 
 const PALE = "smoothstep(.3, .7, metalnessFactor) * (1. - smoothstep(.30, .55, (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), .001)))", CIGSAND = SAND(`vMapUv * vec2(${(2 * Math.PI * CR).toFixed(3)}, ${CL.toFixed(1)})`, PALE);
-export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + GRIT).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
+export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + GRIT).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
 
 export function buildLive(side, filterEnd) {
   const u = { uB: { value: -CL / 2 }, uE: { value: -CL / 2 - 1 }, uG: { value: 0 }, uL: { value: 0 }, uT: { value: 0 }, uK: { value: 0 }, uW: { value: new THREE.Vector4(1, 0, 0, 0) }, uF: { value: new THREE.Vector4(0, 1, 0, -99) } }, group = new THREE.Group();
-  const patch = (m, key, vs, fs) => { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u, { uGrit: grit }); vs(s); s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${COAL}\n${NOISE}`).replace("#include <lights_fragment_begin>", NOEMBER); fs(s); }; m.customProgramCacheKey = () => key; return m; };
+  const patch = (m, key, vs, fs) => { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u, { uGrit: grit, uCalm: calm }); vs(s); s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${COAL}\n${NOISE}`).replace("#include <lights_fragment_begin>", NOEMBER); fs(s); }; m.customProgramCacheKey = () => key; return m; };
   // 烟身：纸，加上被烟丝盖着的灰芯
   const rodM = patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), "rod", (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nuniform float uB, uE, uL, uK; varying float vY, vA; varying float vC; ${NOISE}\n${WARP}`).replace("#include <begin_vertex>", `#include <begin_vertex>
  vY = position.y; vA = atan(position.z, position.x); vec2 dir = vec2(cos(vA), sin(vA)); float past = smoothstep(uB + .02, uB - .07, position.y) * uL; transformed.xz *= 1. - past * (.17 + .05 * sn(dir * 2.4 + position.y * 4.));

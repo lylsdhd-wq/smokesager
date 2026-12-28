@@ -9,6 +9,7 @@ button, input { font: inherit; color: inherit; }
 [data-theme="kirby"] #stage { background-image: url("__POSTER_KIRBY__"); }
 [data-theme="snake"] { --accent: #c6d27a; --hot: rgba(166, 184, 86, 0.16); --hot-line: rgba(180, 198, 104, 0.5); --cta: linear-gradient(125deg, #eef0d2, #b3bf6c 42%, #f8f9e6 68%, #98a653); --on-accent: #1a200d; }
 [data-theme="snake"] #stage { background-image: url("__POSTER_SNAKE__"); }
+.live #stage { background-image: none !important; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s var(--ease); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #stage canvas.on { opacity: 1; }
 #stage canvas:active { cursor: grabbing; }
