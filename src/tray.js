@@ -4,7 +4,7 @@ import { makeCanvas, snow, star, starPath, logo } from "./print.js";
 import { fromCanvas } from "./tex.js";
 const plate = (g, r, y, fn) => { const c = makeCanvas(384, 384), q = c.getContext("2d"); q.scale(384 / (2 * r), 384 / (2 * r)); fn(q, r); const m = new THREE.Mesh(new THREE.CircleGeometry(r, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: fromCanvas(c, { up: false }), transparent: true, metalness: 0.9, roughness: 0.25, depthWrite: false })); m.position.y = y; g.add(m); };
 export function buildTray(th) {
-  const g = new THREE.Group(), { tray, trayInk } = th.set; g.userData.r = 1.95;
+  const g = new THREE.Group(), { tray, trayInk } = th.set; Object.assign(g.userData, { r: 1.95, reach: 2.64, rim: 1.1, floor: 0.225 }); /* r：影子；reach、rim、floor：最宽多少、口沿多高、缸底多高，烟碰到要让开 */
   if (th.emblem !== "star") {
     g.add(new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [1.9, 0], [2.05, 0.08], [2.55, 0.95], [2.62, 1.0], [2.62, 1.06], [2.56, 1.1], [2.3, 1.1], [2.22, 1.04], [1.86, 0.34], [1.7, 0.22], [0, 0.22]].map(([x, y]) => new THREE.Vector2(x, y)), 20).toNonIndexed(), new THREE.MeshPhysicalMaterial({ color: tray, roughness: 0.06, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, flatShading: true })));
     plate(g, 1.7, 0.235, (q, r) => { q.strokeStyle = trayInk; snow(q, r, r, 0.85); }); return g;
@@ -16,5 +16,5 @@ export function buildTray(th) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.setIndex(ix); geo.computeVertexNormals();
   g.add(new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide })));
   const rim = new THREE.CatmullRomCurve3(ring.filter((_, i) => i % 3 === 0).map(([x, z]) => new THREE.Vector3(x * R * 0.952, 1.155, z * R * 0.952)), true); g.add(new THREE.Mesh(new THREE.TubeGeometry(rim, 160, 0.045, 8, true), new THREE.MeshStandardMaterial({ color: 0xf2bd55, metalness: 1, roughness: 0.2 })));
-  plate(g, 1.45, 0.25, (q, r) => { q.fillStyle = "#e0a83e"; logo(q, r, r, 1.75); for (const [x, y, s, t] of [[0.62, 0.72, 0.13, 0.2], [2.3, 0.62, 0.1, -0.3], [2.24, 2.18, 0.14, 0.3], [0.7, 2.24, 0.09, 0], [1.45, 2.42, 0.08, 0.4]]) star(q, x, y, s, t); }); g.userData.r = 2.1; return g;
+  plate(g, 1.45, 0.25, (q, r) => { q.fillStyle = "#e0a83e"; logo(q, r, r, 1.75); for (const [x, y, s, t] of [[0.62, 0.72, 0.13, 0.2], [2.3, 0.62, 0.1, -0.3], [2.24, 2.18, 0.14, 0.3], [0.7, 2.24, 0.09, 0], [1.45, 2.42, 0.08, 0.4]]) star(q, x, y, s, t); }); Object.assign(g.userData, { r: 2.1, reach: 3.35, rim: 1.2, floor: 0.255 }); return g;
 }
