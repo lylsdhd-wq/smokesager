@@ -1,10 +1,9 @@
 // 贴图：图片在后台线程解码，灰图「四格拼一张」用显卡拆开，主线程不碰像素。
 //   所有图都按「第一行在上」存进显卡（flipY = false），模型的坐标是反过来的，用 repeat(1, -1) 翻回来。
 import * as THREE from "three";
-const FILES = typeof __FILES__ === "undefined" ? {} : __FILES__; // 打包时填进来：名字 → 指纹。网址带指纹，换了图手机一定拿新的
-export const url = (n) => n + (FILES[n] ? "?v=" + FILES[n] : ""), asset = (n) => url("assets/" + n + ".webp");
+import { asset, grab } from "./store.js";
 async function bitmap(n) {
-  const r = await fetch(asset(n)); if (!r.ok) throw Error(n + " " + r.status); const b = await r.blob();
+  const b = await grab(asset(n));
   try { return await createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }); } catch { const im = new Image(), u = URL.createObjectURL(b); im.src = u; await im.decode(); URL.revokeObjectURL(u); return im; }
 }
 const upright = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, -1); t.offset.set(0, 1); return t; };

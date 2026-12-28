@@ -6,7 +6,7 @@ import { W, H, D, SHEET_W, SHEET_H, PANEL, cut, wall, rim, band, onBack, frameTo
 import { Sheet, motif, motifTile, cigTexture, endTexture, makeCanvas } from "./print.js";
 import { printMaterial, FILMS, filmMaterials } from "./look.js";
 import { painter, noises, light, buildSet, KEY } from "./stage.js";
-import { color, fromCanvas, unpacker, url, asset } from "./tex.js";
+import { color, fromCanvas, unpacker } from "./tex.js";
 import { Haze } from "./haze.js";
 import { loadArt, faces } from "./art.js";
 import { LOOK, FIXED, COLORS } from "./cfg.js";
@@ -15,12 +15,12 @@ import { line, isOn, setSound } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
 import { buildLive, Sparks, CL, CR, MAX } from "./cig.js";
 import { el, btn, sheet as openSheet, sGroup, sPad, sSeg, sSwitch } from "./ui.js";
-import { offlineBox } from "./offline.js";
+import { url, asset, grab } from "./store.js";
 
 const pick = (s) => s[(Math.random() * s.length) | 0], AZ = "ABCDEFGHJKLMNPQRSTUVWXYZ", N9 = "0123456789";
 const codes = () => { const d = new Date(); d.setMonth(d.getMonth() + 10, 1); return { code: Array.from({ length: 12 }, () => pick("23456789" + AZ)).join(""), lot: pick(AZ) + pick("123456789") + pick(N9) + pick(AZ) + pick(N9) + pick(N9) + pick(N9), best: d.getFullYear() + "." + String(d.getMonth() + 1).padStart(2, "0") }; };
 const once = (f) => { let p; return () => (p ||= f()); };
-const face = async (n, f) => { const ff = new FontFace(n, `url(${url("fonts/" + f + ".woff2")}) format("woff2")`, { weight: "100 900" }); document.fonts.add(ff); await ff.load().catch(() => {}); };
+const face = async (n, f) => { try { const ff = new FontFace(n, await (await grab(url("fonts/" + f + ".woff2"))).arrayBuffer(), { weight: "100 900" }); await ff.load(); document.fonts.add(ff); } catch {} };
 const codeFonts = once(() => Promise.all([face("Gothic", "gothic"), face("Title", "title"), face("Num", "num"), face("Code", "code")]));
 const frame = () => new Promise(requestAnimationFrame);
 const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2), outQ = (x) => 1 - (1 - x) ** 3, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DOWN = V(0, -1, 0), UP = V(0, 1, 0);
@@ -37,7 +37,7 @@ export async function mount(kit) {
 
   /* 场景：world 跟着镜头俯仰（桌子、背景、桌上的东西、主灯都在里面），root 是盒子自己转 */
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140), artwork = once(async () => { const [a] = await Promise.all([loadArt(asset), codeFonts()]); return a; });
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140), artwork = once(async () => { const [a] = await Promise.all([loadArt(async (n) => URL.createObjectURL(await grab(asset(n)))), codeFonts()]); return a; });
   const [env, set, slopes, first] = await Promise.all([light(renderer, P, U), buildSet(renderer, scene, P, noise.stone), U.slopes("film-d"), plain() ? Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]) : artwork().then(() => null)]);
   host.append(canvas); const world = set.world, root = new THREE.Group(), pack = new THREE.Group(), guts = new THREE.Group(), hand = new THREE.Group(), GY = KEY.y - GROUND;
   scene.environment = env.texture; scene.add(hand); world.add(root); root.add(pack); pack.add(guts); pack.position.y = -H / 2; set.U.uKey.value.y = GY;
@@ -271,7 +271,7 @@ export async function mount(kit) {
     const amt = Object.assign(el("input", "range no-drag"), { type: "range", min: 0, max: 1, step: 0.01, value: cfg.amt }); amt.setAttribute("aria-label", "覆膜强度"); const bare = () => (amt.hidden = cfg.film === "matte" || cfg.film === "gloss"); bare(); amt.oninput = () => { cfg.amt = +amt.value; PU.uAmt.value = cfg.amt * 1.5; wake(); keep(); };
     const cols = el("div", "cols"); for (const [c, n] of COLORS) { const b = el("button", cfg.base === c ? "on" : ""); b.type = "button"; b.style.background = c; b.setAttribute("aria-label", n); b.onclick = () => { cfg.base = c; for (const x of cols.children) x.classList.toggle("on", x === b); ink(); stock(); keep(); }; cols.append(b); }
     const warn = (label, k, n, yaw) => { const more = btn("换一句", null, "sm", (e) => { e.preventDefault(); cfg[n] = (cfg[n] + 1) % 5; ink(); turn(yaw); keep(); }), r = sSwitch(label, () => cfg[k], (v) => { cfg[k] = v; more.hidden = !v; ink(); turn(yaw); keep(); }); more.hidden = !cfg[k]; r.insertBefore(more, r.lastChild); return r; };
-    const parts = [sGroup("覆膜", [sPad(chips, amt)]), sGroup("盒色", [sPad(cols)]), sGroup("警示文", [warn("正面", "warnF", "nf", 0), warn("背面", "warnB", "nb", Math.PI)]), sGroup("烟嘴", [sPad(seg("tip", [["theme", "主题"], ["cork", "软木"], ["white", "白"], ["black", "黑"]]))]), sGroup("锡纸", [sPad(seg("liner", [["silver", "银"], ["gold", "金"]]))]), sGroup("拆封带", [sPad(seg("tape", [["silver", "银"], ["gold", "金"], ["red", "红"]]))]), sGroup("声音", [sSwitch("音效", isOn, setSound)]), sGroup("离线", [offlineBox()])];
+    const parts = [sGroup("覆膜", [sPad(chips, amt)]), sGroup("盒色", [sPad(cols)]), sGroup("警示文", [warn("正面", "warnF", "nf", 0), warn("背面", "warnB", "nb", Math.PI)]), sGroup("烟嘴", [sPad(seg("tip", [["theme", "主题"], ["cork", "软木"], ["white", "白"], ["black", "黑"]]))]), sGroup("锡纸", [sPad(seg("liner", [["silver", "银"], ["gold", "金"]]))]), sGroup("拆封带", [sPad(seg("tape", [["silver", "银"], ["gold", "金"], ["red", "红"]]))]), sGroup(null, [sSwitch("音效", isOn, setSound)])];
     openSheet((s, p) => { s.append(...parts); requestAnimationFrame(() => { pad.b = p.offsetHeight + 8; wake(); }); }, () => fitRoom());
   }
   setB.onclick = () => { if (!acting) settings(); };
