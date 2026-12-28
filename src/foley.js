@@ -126,17 +126,13 @@ function glide(material, ms, speed) {
   };
 }
 
-function stub(material) {
-  return ({layer,random}) => {
-    layer(material, 0, 0.15, 0.92);
-    layer({glass:"stone", china:"ceramic", brass:"patina"}[material], 5, .15, .78, 0, 500, u => Math.abs(Math.cos(14*u))*(1-u));
-    layer("crush", 0, 0.11, 0.86, 0, 610, u => (1-u)**1.6);
-    // 620 毫秒内左右碾动，转向时摩擦减弱。
-    layer("rub", 0, 0.15, 0.76, random()*340, 620,
-      u => Math.abs(Math.cos(17*u))*(1-u)**0.7);
-    layer("stock", 0, .16, .65, 0, 555, u => Math.abs(Math.cos(15*u))*(1-u));
-    for (let i=0; i<5; i++) layer("coal", 12+i*74+random()*36, 0.044*(1-i/5), 0.69+random()*0.3);
-  };
+// 轻触缸底后只留第一下摩擦，迅速收住。
+function stub(material, surface) {
+  return [2, 295, .020, .095, ({layer,random}) => {
+    layer(material, 0, .078, .88, 0, 106, u => ease(9*u)*(1-u));
+    layer(surface, 8, .073, .95, 62+random()*24, 206, u => pulse(u)*(1-u));
+    layer("rub", 6, .21, .53, 190+random()*145, 270, u => ease(6*u)*(1-u)**1.7);
+  }];
 }
 
 // 份数、时长、短时均方根上限、峰值上限、分层方法
@@ -169,9 +165,10 @@ export const FOLEY = {
     ring(9, 355+random()*40, .22, 8);
     ring(12, 730, .1, 5);
   }],
-  slide: [3, 430, .057, .29, ({layer,random}) => {
-    layer("rub", 0, .19, .85, random()*510, 420, u => pulse(u)**1.4);
-    layer("stock", 0, .82, .875, 0, 420, pulse);
+  // 抽出时只有中段贴着纸面，离开盒口前就淡出。
+  slide: [3, 360, .023, .109, ({layer,random}) => {
+    layer("stock", 45, .36, .65, 24+random()*64, 305, u => pulse(u)**1.6);
+    layer("rub", 56, .13, .72, 160+random()*240, 278, pulse);
   }],
   slideIn: [2, 398, .056, .28, ({layer,random}) => {
     layer("insert", 0, .66, 1.04, 90+random()*120, 300, pulse);
@@ -247,9 +244,9 @@ export const FOLEY = {
   ash: [3, 280, .022, .11, ({layer,random}) => {
     for (let i=0; i<7; i++) layer("dust", i*24+random()*14, .32*(1-i/7), .8+random()*.28);
   }],
-  stub_glass: [2, 655, .055, .28, stub("glass")],
-  stub_brass: [2, 655, .055, .28, stub("brass")],
-  stub_china: [2, 655, .055, .28, stub("china")],
+  stub_glass: stub("glass", "stone"),
+  stub_brass: stub("brass", "patina"),
+  stub_china: stub("china", "ceramic"),
 };
 
 // 从气流素材的不同位置重叠取样，速度略有变化。最后 300ms 与开头等功率交叉淡化。
