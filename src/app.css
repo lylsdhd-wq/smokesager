@@ -24,17 +24,18 @@ button, input { font: inherit; color: inherit; }
 .key:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 /* 上面：不常点的，只有图标，按得到的范围 44 */
 .key.small { top: max(20px, env(safe-area-inset-top)); width: 44px; height: 44px; }
-.small .ic { width: 24px; height: 24px; stroke-width: 1.75; }
-.small.a { left: 34px; }
-.small.b { right: 84px; }
-.small.c { right: 34px; }
+.small .ic { width: 24px; height: 24px; }
+.small.a { left: 30px; }
+.small.b { right: 80px; }
+.small.c { right: 30px; }
 .small.is-pressed { transform: scale(0.82); opacity: 0.6; transition-duration: 0.09s; }
 /* 下面：常点的，玻璃圆底。跟锁屏的手电筒、相机一个位置 */
-.key.big { --edge: max(26px, calc(50% - 254px)); bottom: max(28px, env(safe-area-inset-bottom)); width: 60px; height: 60px; background: rgba(255, 255, 255, 0.13); -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8); }
+.key.big { --edge: max(28px, calc(50% - 252px)); bottom: max(30px, calc(env(safe-area-inset-bottom) + 4px)); width: 48px; height: 48px; background: rgba(255, 255, 255, 0.13); -webkit-backdrop-filter: blur(14px) saturate(1.8); backdrop-filter: blur(14px) saturate(1.8); }
 .key.big::before { content: ""; position: absolute; inset: 0; padding: 1px; border-radius: 50%; background: linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.06) 45%, rgba(255, 255, 255, 0.2)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
 .big.l { left: var(--edge); }
 .big.r { right: var(--edge); }
-.big .ic { width: 28px; height: 28px; }
+.big .ic { width: 26px; height: 26px; }
+.key.big::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* 看着 48，按得到的范围 66 */
 .big.is-pressed { transform: scale(0.88); background: rgba(255, 255, 255, 0.3); transition-duration: 0.09s; }
 .big.off { opacity: 0; transform: scale(0.7); pointer-events: none; transition-timing-function: var(--ease); }
 #top, #bar, .big.l, .big.r { transition-property: transform, opacity, background-color; }
@@ -42,11 +43,9 @@ button, input { font: inherit; color: inherit; }
 #top.off { opacity: 0; }
 #top.off .key, .sheeted #ui .key, .loading #top .key, .loading #bar .key { pointer-events: none; }
 .loading #top, .loading #bar, .sheeted #top, .sheeted #bar, .loading #stage canvas { opacity: 0; }
-/* 读条：右下角那个键外面走一圈，走满就是键 */
-#load { animation: show 0.3s 0.15s both; }
-#load .ic { opacity: 0.4; }
-#load .ring { position: absolute; inset: 0; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: var(--p); transform: rotate(-90deg); }
-#load .ring circle { transition: stroke-dashoffset 0.25s linear; }
+/* 读条：最普通的一条进度条加百分比（元梁定的，不要别的效果） */
+#load { position: absolute; left: calc(50% - 100px); bottom: calc(env(safe-area-inset-bottom) + 64px); width: 200px; text-align: center; font-size: 14px; font-variant-numeric: tabular-nums; transition: opacity 0.3s; }
+#load::before { content: ""; display: block; height: 4px; margin-bottom: 10px; border-radius: 2px; background: linear-gradient(#fff 0 0) 0 / var(--p) 100% no-repeat rgba(255, 255, 255, 0.24); }
 #load.done { opacity: 0; animation: none; }
 @keyframes show { from { opacity: 0; } }
 /* 外观面板：一块玻璃，里面不再套框 */

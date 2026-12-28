@@ -283,7 +283,7 @@ export async function mount(kit) {
     const go = [tray, g, soot, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; crumbs.dx = 11 * e; crumbs.step(0, 1); live.settle(floor); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; goal.pitch = 0.42; acting = false; paint(); keep();
   }
 
-  /* 按键：左下是退，右下是往下走，位置不变，只换图标。东西就在手边、直接碰就行的不给键：按住烟就是吸，点烟盒就合上 */
+  /* 按键：左下是退，右下是往下走，位置不变，只换图标。烟盒那一屏底下没有键：点烟盒就能拆、开、撕、拿烟、合上（元梁定的）。烟按住就是吸 */
   const { backB, goB } = kit; let sparking = false;
   const draw_ = (v) => { if (v && (acting || !cg.lit)) return; cg.hold = v; wake(); };
   function next() { // 盖子还在掀的时候点了不算
@@ -293,17 +293,16 @@ export async function mount(kit) {
   for (const b of [backB, goB]) b.addEventListener("click", () => !acting && b.go?.()); // 动画没演完，点了没反应
   const put = (b, v) => { b.go = v?.[2]; b.disabled = !v; b.classList.toggle("off", !v); if (v) dress(b, v[0], v[1]); };
   function paint(step) {
-    const left = cigs.some((c) => !c.gone); let l, r;
+    let l, r;
     if (mode === "lighter") { l = ["back", "返回", () => toLighter(false)]; r = ["lighter", cg.flameGo ? "熄火" : "打火", spark]; }
     else if (mode === "smoke") { if (cg.lit && step !== "stub") { l = ["off", "灭烟", () => stub()]; r = ["ash", "弹灰", flick]; } }
     else if (held) { l = ["back", "放回", putBack]; r = ["lighter", "点烟", toSmoke]; }
-    else r = ["cig", stage === 3 && !left ? "换一包" : "来一根", next];
     put(backB, l); put(goB, r); const home = mode === "pack" && !held; kit.top.classList.toggle("off", !home); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting;
   }
   lighterB.onclick = () => toLighter(true);
 
   /* 手指：盒子、打火机、拿在手里的烟都能转、能捏大；抽烟时按住是吸，拖着走是拿着烟晃 */
-  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(), ptr = new Map(); let down = null, pinch = null; const near = (e, o) => { const r = canvas.getBoundingClientRect(), v = o.getWorldPosition(V()).project(cam); return Math.hypot(((v.x + 1) / 2) * r.width - (e.clientX - r.left), ((1 - v.y) / 2) * r.height - (e.clientY - r.top)); }, hit = (e, list) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
+  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(), ptr = new Map(); let down = null, pinch = null; const off = (e, o, y = 0) => { const r = canvas.getBoundingClientRect(), v = o.localToWorld(V(0, y, 0)).project(cam); return [e.clientX - r.left - ((v.x + 1) / 2) * r.width, e.clientY - r.top - ((1 - v.y) / 2) * r.height]; }, hit = (e, list) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
   // 只有两根手指都真的在动才算捏合。握手机的手掌碰到屏幕边、系统漏报了抬手，都会多出一个不动的点，不能当成第二根手指
   const grip = (p, moved = 0) => ({ id: p.id, lx: p.x, ly: p.y, x: p.x, y: p.y, t: performance.now(), moved }), still = (p) => { vel.yaw = vel.pitch = cg.spin.x = cg.spin.y = 0; return p; }, drop0 = () => { ptr.clear(); pinch = null; if (down) { clearTimeout(down.timer); if (mode === "smoke") { cg.offGo.set(0, 0, 0); draw_(false); } } down = null; dragging = false; };
   canvas.addEventListener("pointerdown", (e) => {
@@ -322,8 +321,10 @@ export async function mount(kit) {
   const lift = (e) => { ptr.delete(e.pointerId); if (pinch) { pinch = null; const p = [...ptr.values()][0]; if (p) { down = grip(p, 99); dragging = true; } else dragging = false; return; } if (!down || down.id !== e.pointerId) return; const d = down; down = null; dragging = false; if (mode === "smoke") { clearTimeout(d.timer); cg.offGo.set(0, 0, 0); return draw_(false); } if (performance.now() - (d.pt || 0) > 80) still(); if (d.moved < 8 && performance.now() - d.t < 500 && e.type === "pointerup") tap(e); wake(); };
   canvas.addEventListener("pointerup", lift); canvas.addEventListener("pointercancel", lift); canvas.addEventListener("wheel", (e) => { e.preventDefault(); goal.zoom = clamp(goal.zoom * Math.exp(-e.deltaY * 0.0012), 0.7, held ? 5 : 4); wake(); }, { passive: false });
   function tap(e) {
-    if (acting || held) return; if (mode === "lighter") { if (zip.open && !cg.flameGo && near(e, zip.wheel) < 30) return spark(); return hit(e, zip.parts) && cap(!zip.open); } // 火石轮很小，点到旁边一点也算
-    const h = hit(e, [body, lidOut, ...(guts.visible ? cigs.filter((c) => !c.gone) : [])]); if (!h) return; if (stage < 3 || lidGo < 0.5) return next(); cigs.includes(h.object) ? pull(h.object) : flip(false);
+    if (acting || held) return;
+    if (mode === "lighter") { if (zip.open && !cg.flameGo && Math.hypot(...off(e, zip.wheel)) < 30) return spark(); return hit(e, zip.parts) && cap(!zip.open); } // 火石轮很小，点到旁边一点也算
+    const h = hit(e, [body, lidOut, ...(guts.visible ? cigs.filter((c) => !c.gone) : [])]); if (stage < 3 || lidGo < 0.5) return h && next(); if (cigs.includes(h?.object)) return pull(h.object);
+    const left = cigs.filter((c) => !c.gone).map((c) => [c, Math.hypot(...off(e, c, CL / 2))]).sort((a, b) => a[1] - b[1])[0]; if (left?.[1] < 24) return pull(left[0]); if (h) left ? flip(false) : fresh(); // 点到两支中间的缝也算拿烟；抽空了点一下就是新的一包
   }
 
   /* 外观面板：一屏放完，不用滚。颜色用色点，膜用名字 */
