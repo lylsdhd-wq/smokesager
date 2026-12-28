@@ -38,7 +38,7 @@ export async function mount(kit) {
   link(line); const audioReady = warm();
   // 每一款各记各的：拆到哪一步、抽了几根、外观怎么改的
   const all = kit.load() || {}, packs = all.packs || (all.cfg ? { queen: { cfg: all.cfg, stage: all.stage, gone: all.gone } } : {}); let th = THEMES[all.theme] || THEMES.queen; use(th.id); const mine = () => packs[th.id] || {}, cfg = {};
-  const wear = () => { for (const k in cfg) delete cfg[k]; Object.assign(cfg, th.LOOK, codes(), mine().cfg, th.FIXED); }; wear();
+  const wear = () => { for (const k in cfg) delete cfg[k]; Object.assign(cfg, th.LOOK, codes(), mine().cfg, th.FIXED); if (!FILMS.some((f) => f[0] === cfg.film)) cfg.film = th.LOOK.film; }; wear(); // 存着的膜要是已经拿掉了，回到默认
   const plain = () => ["base", "warnF", "warnB", "nf", "nb"].every((k) => cfg[k] === th.LOOK[k]), stockCig = () => cfg.tip === th.LOOK.tip && cfg.ring === th.LOOK.ring && cfg.base === th.LOOK.base; // 默认外观直接用做好的印张，改过的才现画
 
   /* 场景：world 跟着镜头俯仰（桌子、背景、桌上的东西、主灯都在里面），root 是盒子自己转 */
