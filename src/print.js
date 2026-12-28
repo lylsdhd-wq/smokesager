@@ -24,7 +24,7 @@ export const NOTICE_BACK = [
   "喫煙は、|あなたが|歯周病になる|危険性を|高めます。",
 ];
 const AGE = "20歳未満の|者の|喫煙は、|法律で|禁じられて|います。";
-const INTAKE = "ニコチン・タールの摂取量は、吸い方により製品に表示された値とは異なります。";
+const INTAKE = ["ニコチン・タールの", "摂取量は、吸い方により", "製品に表示された", "値とは異なります。"]; // 按词断行，逗号不能跑到行首
 
 export const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.round(w); c.height = Math.round(h); return c; };
 const lum = (hex) => { const n = parseInt(hex.slice(1), 16), f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
@@ -114,9 +114,9 @@ export class Sheet {
     const over = (g, plate, dx) => { if (cfg.warnF) return; g.save(); g.translate(dx, 0); for (const L of faces.front) if (L.on && pops(L)) this.stamp(g, plate, L); g.restore(); };
     this.panel("left", (g, plate, p) => {
       fill(g, plate, p); under(g, plate, bg, D); over(g, plate, D); g.translate(D, 0); g.rotate(Math.PI / 2); // a: down from the top, b: back from the front edge
-      wrap(INTAKE, 13).forEach((ln, i) => text(g, plate, ln.join(""), 2.5, 0.84 + i * 0.35, 7.7 * PT, { track: 0.02 }));
-      text(g, plate, "タール", 6.65, 0.98, 7.7 * PT); text(g, plate, cfg.tar + "mg", 8.52, 0.98, 7.7 * PT, { align: "right" });
-      text(g, plate, "ニコチン", 6.65, 1.36, 7.7 * PT); text(g, plate, cfg.nic.toFixed(1) + "mg", 8.52, 1.36, 7.7 * PT, { align: "right" });
+      INTAKE.forEach((ln, i) => text(g, plate, ln, 2.5, 0.665 + i * 0.35, 7.7 * PT, { track: 0.02 }));
+      text(g, plate, "タール", 6.3, 0.98, 7.7 * PT); text(g, plate, cfg.tar + "mg", 8.52, 0.98, 7.7 * PT, { align: "right" });
+      text(g, plate, "ニコチン", 6.3, 1.36, 7.7 * PT); text(g, plate, cfg.nic.toFixed(1) + "mg", 8.52, 1.36, 7.7 * PT, { align: "right" });
     });
     this.panel("right", (g, plate, p) => {
       fill(g, plate, p); under(g, plate, bg, D); over(g, plate, -W);
@@ -181,12 +181,6 @@ function phrases(g, t, w, s) { // fewest lines first, then the most even ones; a
 const hexA = (hex) => { const n = parseInt(hex.slice(1), 16); return (a) => `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
 // artwork with its own outline, as opposed to a full picture
 export const pops = (L) => !L.solid && (L.kind === "art" || L.kind === "part");
-// break by character count, never starting a line with closing punctuation
-function wrap(t, n) {
-  const out = []; let s = Array.isArray(t) ? t : t.match(/\d+|./gu);
-  while (s.length) { let k = Math.min(n, s.length); if (/^[、。]$/.test(s[k] || "")) k++; else while (k < s.length && /[、。）・ー]/.test(s[k]) && k > n - 2) k--; if (k < s.length && /[（]/.test(s[k - 1])) k--; out.push(s.slice(0, k)); s = s.slice(k); }
-  return out;
-}
 // recycling marks: paper (rounded loop) and plastic (square loop)
 function mark(g, x, y, ink, label, sub) {
   const r = 0.26, plastic = label === "プラ"; g.save(); g.translate(x, y); g.rotate(-Math.PI / 2);
