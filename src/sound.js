@@ -1,34 +1,37 @@
-// Small synthesised sounds: film, lid, foil paper, cigarette.
-// 声音走 app 自己的声音引擎（CF.sfx.line）：iPhone 解锁、切回前台重建、静音开关都由那边管。
-let host = () => null, ac = null, out = null;
+// 播放音效。波形由 foley.js 现算，开场后趁空闲一份份备好；每次随机挑一份，音高和响度再各抖一点，连着听也不一样。
+import { FOLEY, ALL, cook } from "./foley.js"; import worker from "worker:./foley.worker.js";
+const SR = 48000, bank = new Map(), last = new Map(); let host = () => null, ac = null, dry = null, wet = null;
 export const link = (fn) => (host = fn);
-const on = () => { const h = host(); ac = h?.ctx || null; if (h && out?.context !== ac) { out = ac.createGain(); out.gain.value = 0.55; out.connect(h.out); } return ac?.state === "running"; };
-let buf = null;
-const noise = () => { if (!buf) { buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = buf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; return s; };
-function hiss(at, len, f0, f1, q, vol, grain = 0) {
-  if (!on()) return; const t = ac.currentTime + at, s = noise(), f = ac.createBiquadFilter(), g = ac.createGain();
-  f.type = "bandpass"; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + len); g.gain.setValueAtTime(0, t);
-  if (grain) for (let k = 0; k < len * grain; k++) g.gain.linearRampToValueAtTime(vol * (0.15 + Math.random() ** 3), t + k / grain); else g.gain.linearRampToValueAtTime(vol, t + 0.008);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + len + 0.02);
+const need = (k, sr = SR) => { const id = k + "@" + sr; if (!bank.has(id)) bank.set(id, cook(k, sr)); return bank.get(id); };
+// 开场就在后台线程全部算好；万一那边起不来，就等到要响的时候当场算
+export function warm() { try { const url = URL.createObjectURL(new Blob([worker], { type: "text/javascript" })), w = new Worker(url); w.onmessage = ({ data: [k, x] }) => bank.has(k + "@" + SR) || bank.set(k + "@" + SR, x); w.onerror = () => w.terminate(); w.postMessage([ALL, SR]); setTimeout(() => URL.revokeObjectURL(url), 5000); } catch {} }
+const wrap = (k, sr = SR) => { const m = (ac.bufs ||= new Map()); if (!m.has(k)) { const list = need(k, sr), b = ac.createBuffer(list.length, list[0].length, sr); list.forEach((x, c) => b.copyToChannel(x, c)); m.set(k, b); } return m.get(k); };
+function on() {
+  const h = host(); ac = h?.ctx || null; if (!ac) return false;
+  if (dry?.context !== ac) { dry = ac.createGain(); dry.connect(h.out); wet = ac.createGain(); const c = ac.createConvolver(); c.normalize = false; c.buffer = wrap("~room", ac.sampleRate); wet.connect(c).connect(h.out); }
+  return true;
 }
-function tock(at, f, vol, len = 0.05) { if (!on()) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.45, t + len); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len); }
-function ring_(at, list, vol, len) { if (!on()) return; const t = ac.currentTime + at; for (const [f, v, l] of list) { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f * (1 + (Math.random() - 0.5) * 0.008); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * v, t + 0.0015); g.gain.exponentialRampToValueAtTime(0.0001, t + len * l); o.connect(g).connect(out); o.start(t); o.stop(t + len * l + 0.02); } }
-// a held sound whose level can be steered: flame, breath, crackle
-function loop(kind) {
-  if (!on()) return { set() {}, stop() {} }; const s = noise(), f = ac.createBiquadFilter(), g = ac.createGain(); g.gain.value = 0; let timer = 0, level = 0;
-  if (kind === "flame") { f.type = "lowpass"; f.frequency.value = 420; } else if (kind === "in") { f.type = "bandpass"; f.frequency.value = 900; f.Q.value = 0.8; } else { f.type = "lowpass"; f.frequency.value = 900; }
-  s.connect(f).connect(g).connect(out); s.start(0, Math.random());
-  if (kind === "flame") timer = setInterval(() => g.gain.setTargetAtTime(level * (0.55 + Math.random() * 0.75), ac.currentTime, 0.05), 90);
-  if (kind === "in") timer = setInterval(() => { if (level > 0.02) for (let i = 0; i < 1 + Math.random() * 4; i++) hiss(Math.random() * 0.08, 0.005 + Math.random() * 0.012, 2600 + Math.random() * 4800, 1800, 2.5, 0.10 + 0.5 * level * Math.random()); }, 70);
-  return { set(v, tone) { level = v; if (kind !== "flame") g.gain.setTargetAtTime(v, ac.currentTime, 0.12); if (tone) f.frequency.setTargetAtTime(tone, ac.currentTime, 0.2); }, stop() { clearInterval(timer); g.gain.setTargetAtTime(0, ac.currentTime, 0.12); s.stop(ac.currentTime + 0.9); } };
+const jit = (v) => 1 + (Math.random() - 0.5) * 2 * v;
+function play(n, { at = 0, vol = 1, rate = 1, pan = 0, air = 0.16, loose = 0.025 } = {}) {
+  if (!on()) return; const f = FOLEY[n]; let i = (Math.random() * f.n) | 0; if (f.n > 1 && i === last.get(n)) i = (i + 1) % f.n; last.set(n, i);
+  const s = ac.createBufferSource(), g = ac.createGain(), w = ac.createGain(), p = ac.createStereoPanner?.(), t = ac.currentTime + at; s.buffer = wrap(n + i); s.playbackRate.value = rate * jit(loose); g.gain.value = vol * jit(0.1); w.gain.value = air;
+  s.connect(g); if (p) { p.pan.value = pan; g.connect(p).connect(dry); } else g.connect(dry); g.connect(w).connect(wet); s.start(t); s.onended = () => { g.disconnect(); w.disconnect(); p?.disconnect(); };
 }
-export { loop };
+// 一直响着的：火苗、吸气、吐气、阴燃。set(多响 0–1, 多亮 0–1)
+const LOOP = { flame: { src: "flame", vol: 0.13, lo: 700, hi: 1700 }, in: { src: "inhale", vol: 0.24, lo: 1300, hi: 3400, spark: 40 }, out: { src: "exhale", vol: 0.36, lo: 600, hi: 2600 }, ember: { spark: 3 } };
+export function loop(kind) {
+  if (!on()) return { set() {}, stop() {}, dead: true }; const c = LOOP[kind], ctx = ac; let level = 0, bright = 0, s = null, f = null, g = null, timer = 0, next = ctx.currentTime;
+  if (c.src) { s = ctx.createBufferSource(); f = ctx.createBiquadFilter(); g = ctx.createGain(); s.buffer = wrap("~" + c.src); s.loop = true; f.type = "lowpass"; f.Q.value = 0.5; f.frequency.value = c.lo; g.gain.value = 0; s.connect(f).connect(g).connect(dry); const w = ctx.createGain(); w.gain.value = 0.12; g.connect(w).connect(wet); s.start(0, Math.random() * s.buffer.duration); }
+  // 烟丝的噼啪：平时很稀，越用力吸越密；大多数很轻，偶尔来一颗响的
+  if (c.spark) timer = setInterval(() => { if (ctx !== ac || ctx.state !== "running") return; const t = ctx.currentTime; next = Math.max(next, t); while (next < t + 0.16) { const per = c.spark * level ** 1.5; if (per < 0.05) { next = t + 0.16; break; } next += -Math.log(1 - Math.random() * 0.999) / per; if (next < t + 0.4) play("ember", { at: next - t, vol: Math.min(0.8, 0.12 * (1 - Math.random()) ** -0.6) * (0.4 + 0.6 * level), loose: 0.35, air: 0.1, pan: -0.1 + Math.random() * 0.2 }); } }, 80);
+  return { get dead() { return host()?.ctx !== ctx; }, set(v, tone = v) { if (Math.abs(v - level) + Math.abs(tone - bright) < 0.02) return; level = v; bright = tone; if (!s) return; const t = ctx.currentTime; g.gain.setTargetAtTime(v * c.vol, t, v > 0.02 ? 0.11 : 0.09); f.frequency.setTargetAtTime(c.lo + (c.hi - c.lo) * tone, t, 0.14); }, stop() { clearInterval(timer); if (!s) return; const t = ctx.currentTime; g.gain.setTargetAtTime(0, t, 0.07); s.stop(t + 0.6); s = null; } };
+}
+const hard = (v, full) => Math.min(1, Math.max(0, v / full)) ** 0.8; // 撞得多重就多响
 export const sfx = {
-  tape() { hiss(0, 0.75, 3200, 6200, 1.2, 0.5, 90); }, film() { hiss(0, 0.5, 5200, 3400, 0.8, 0.6, 60); },
-  open() { hiss(0, 0.07, 1400, 700, 1, 0.5); tock(0.01, 520, 0.5); }, close() { hiss(0, 0.05, 1800, 900, 1, 0.7); tock(0, 360, 0.8, 0.07); },
-  clink() { hiss(0, 0.012, 5200, 3200, 0.8, 1); ring_(0, [[2480, 0.5, 0.9], [3890, 0.42, 0.7], [5630, 0.3, 0.5], [8120, 0.2, 0.32]], 0.5, 0.34); ring_(0.075, [[3120, 0.4, 0.5], [6240, 0.25, 0.3]], 0.3, 0.16); tock(0, 900, 0.25, 0.03); },
-  clack() { hiss(0, 0.02, 3000, 1400, 0.7, 1.1); ring_(0, [[1720, 0.6, 0.6], [2950, 0.4, 0.45], [4480, 0.25, 0.3]], 0.6, 0.2); tock(0, 300, 1, 0.07); },
-  flint() { hiss(0, 0.115, 2600, 6800, 0.7, 1.1, 260); hiss(0.02, 0.07, 900, 1500, 1.2, 0.4, 200); }, whoomp() { hiss(0, 0.3, 160, 620, 0.6, 1.5); hiss(0.02, 0.18, 900, 400, 0.5, 0.35); },
-  catchFire() { hiss(0, 0.5, 5200, 3000, 1, 0.5, 120); }, tap() { tock(0, 700, 0.35, 0.03); tock(0.15, 640, 0.32, 0.03); hiss(0.24, 0.16, 3600, 2200, 1, 0.1, 80); }, sizzle() { hiss(0, 0.9, 6800, 2600, 0.8, 0.6, 140); hiss(0, 0.16, 700, 300, 0.8, 0.7); },
-  foil() { hiss(0, 0.55, 4200, 7400, 0.7, 0.8, 110); }, slide() { hiss(0, 0.32, 1500, 2600, 1.4, 0.3); }, put() { hiss(0, 0.25, 2400, 1300, 1.4, 0.26); tock(0.22, 240, 0.25); },
+  tape: () => play("tape", { loose: 0.01 }), film: () => play("film", { pan: Math.random() * 0.5 - 0.25 }), foil: () => play("foil"),
+  lidLift: () => play("lidLift"), lidStop: (v) => play("lidStop", { vol: hard(v, 2.4) }), lidShut: (v) => play("lidShut", { vol: hard(v, 6), air: 0.2 }),
+  slide: () => play("slide", { rate: 1.0 }), slideIn: () => play("slideIn"), put: () => play("put", { air: 0.2 }), pick: () => play("pick", { air: 0.22 }),
+  zipLift: () => play("zipLift", { air: 0.2 }), zipStop: (v) => play("zipStop", { vol: hard(v, 6), air: 0.3, loose: 0.012 }), zipShut: (v) => play("zipShut", { vol: hard(v, 5.5), air: 0.26, loose: 0.012 }), zipGlide: () => play("zipGlide", { pan: 0.2 }), packGlide: () => play("packGlide", { pan: -0.2 }),
+  flint: () => play("flint", { air: 0.14, loose: 0.05 }), whoomp: () => play("whoomp"), snuff: () => play("snuff"), catchFire: () => play("catchFire"),
+  tap: () => play("tap"), ash: () => play("ash", { pan: -0.35, at: 0.01 }), stub: (dish) => play("stub_" + dish, { pan: -0.3 }), dish: (dish) => play("dish_" + dish, { pan: -0.3 }),
 };

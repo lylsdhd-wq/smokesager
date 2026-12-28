@@ -17,13 +17,13 @@ export async function openShelf(scene) {
   shut = async () => { if (busy) return void history.pushState({ shelf: 1 }, ""); busy = true; removeEventListener("keydown", esc); o.style.pointerEvents = "none"; await fade(0); o.remove(); shut = null; };
   o.append(wall, x); document.body.append(o); history.pushState({ shelf: 1 }, ""); await Promise.all([...o.querySelectorAll("img")].map((m) => m.decode().catch(() => {}))); await fade(1); busy = false; // 图都解码好了才开始淡入，不会一格一格蹦出来
   async function take(id) {
-    if (busy) return; busy = true; const q = slots[id], need = await missing(id).catch(() => []); sfx.tap();
+    if (busy) return; busy = true; const q = slots[id], need = await missing(id).catch(() => []); sfx.pick();
     try {
       if (need.length) {
         let v = 0, shown = 0, alive = true; const tick = () => { shown = v - shown < 0.004 ? v : shown + (v - shown) * 0.16; q.p.style.setProperty("--p", shown * 100 + "%"); q.n.textContent = Math.round(shown * 100) + "%"; if (alive) requestAnimationFrame(tick); }; tick(); q.s.classList.add("wait"); o.classList.add("pull");
         try { await pull(need, (t) => (v = t)); while (shown < 1) await wait(16); await wait(160); } finally { alive = false; } q.s.classList.remove("wait");
       }
-      await scene.change(id); busy = false; history.back();
+      await scene.change(id); busy = false; sfx.put(); history.back();
     } catch (err) { console.error(err); q.s.classList.remove("wait"); q.p.animate([0, -7, 6, -4, 3, 0].map((d) => ({ translate: d + "px 0" })), 360); busy = false; } finally { o.classList.remove("pull"); }
   }
 }

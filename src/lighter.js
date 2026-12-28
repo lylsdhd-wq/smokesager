@@ -57,14 +57,16 @@ export function buildLighter(T, env) { // env：金属专用的灯
   for (let i = 0; i < 5; i++) add(cg, i < 4 ? under : cm({ normalMap: T.crownN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 1, roughnessMap: T.crownO, clearcoat: 1, clearcoatMap: T.crownO, envMap: env, envMapIntensity: 0.66 }), lidIn, 0, LH - 1.18, LD / 2 + 0.012 + i * 0.016); }
   const own = new Map(); group.traverse((o) => { if (o.material?.envMap) own.set(o.material, o.material.envMapIntensity); });
   let lidAt = 0, lidGo = 0, lidV = 0;
-  return {
+  const me = {
+    hit: null, // 盖子真正撞上的那一下：(开还是合, 多快)
     group, body, lidOut, wheel, parts: [body, lidOut, wheel], get open() { return lidGo > 0.5; },
     drop() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); for (const t of Object.values(T)) t?.isTexture && free(t); },
     lit(k) { for (const [m, v] of own) m.envMapIntensity = v * k; },
     set(v) { lidGo = v; lidV = v ? 6 : -5; }, snap(v) { lidGo = lidAt = v; lidV = 0; lid.rotation.z = lidAt * 2.2; },
     wick(v) { return inner.localToWorld(v.set(-0.16, y0 + 0.95, 0)); }, spark(v) { return inner.localToWorld(v.set(0.72, y0 + 0.75, 0)); },
-    step(dt) { const s = dt / 1000; if (Math.abs(lidGo - lidAt) + Math.abs(lidV) < 0.002) { lidAt = lidGo; return false; } lidV += ((lidGo - lidAt) * 260 - lidV * 15) * s; lidAt += lidV * s; if (lidAt < 0) { lidAt = 0; lidV *= -0.22; } if (lidAt > 1) { lidAt = 1; lidV *= -0.35; } lid.rotation.z = lidAt * 2.2; return true; },
+    step(dt) { const s = dt / 1000; if (Math.abs(lidGo - lidAt) + Math.abs(lidV) < 0.002) { lidAt = lidGo; return false; } lidV += ((lidGo - lidAt) * 260 - lidV * 15) * s; lidAt += lidV * s; if (lidAt < 0) { lidAt = 0; if (lidV < -0.35) me.hit?.(false, -lidV); lidV *= -0.22; } if (lidAt > 1) { lidAt = 1; if (lidV > 0.35) me.hit?.(true, lidV); lidV *= -0.35; } lid.rotation.z = lidAt * 2.2; return true; },
   };
+  return me;
 }
 
 // flame: a teardrop of moving noise, blue at the wick
