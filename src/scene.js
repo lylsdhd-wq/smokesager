@@ -12,7 +12,7 @@ import { loadArt, loadLogo } from "./art.js";
 import { THEMES } from "./themes.js";
 import { buildTray } from "./tray.js";
 import { sfx, loop, link, warm } from "./sound.js";
-import { line, isOn, setSound } from "./engine.js";
+import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
 import { buildLive, Sparks, CL, CR, MAX } from "./cig.js";
 import { el, btn, icon, sheet as openSheet, sGroup, sPad, sSeg, sSwitch } from "./ui.js";
@@ -33,7 +33,7 @@ const LOOKDOWN = 0.24; // 抽烟时镜头往下看多少
 
 export async function mount(kit) {
   const { calm, host, bar, title, count, lighterB, setB, packB } = kit, now = () => performance.now() / 1000;
-  link(line); warm();
+  link(line); const audioReady = warm();
   // 每一款各记各的：拆到哪一步、抽了几根、外观怎么改的
   const all = kit.load() || {}, packs = all.packs || (all.cfg ? { queen: { cfg: all.cfg, stage: all.stage, gone: all.gone } } : {}); let th = THEMES[all.theme] || THEMES.queen; use(th.id); const mine = () => packs[th.id] || {}, cfg = {};
   const wear = () => { for (const k in cfg) delete cfg[k]; Object.assign(cfg, th.LOOK, codes(), mine().cfg, th.FIXED); }; wear();
@@ -42,7 +42,7 @@ export async function mount(kit) {
   /* 场景：world 跟着镜头俯仰（桌子、背景、桌上的东西、主灯都在里面），root 是盒子自己转 */
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140), at = async (n) => URL.createObjectURL(await grab(asset(n))), fonts = () => Promise.all([codeFonts(), th.titleFile && titleFont(th)]); let art = null, artwork = () => (art ||= Promise.all([loadArt(th, at), fonts()]).then(([a]) => a));
-  let [env, set, slopes, first] = await Promise.all([light(renderer, P, U), buildSet(renderer, scene, P, noise.stone), U.slopes("film-d"), plain() ? Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]) : artwork().then(() => null)]);
+  let [env, set, slopes, first] = await Promise.all([light(renderer, P, U), buildSet(renderer, scene, P, noise.stone), U.slopes("film-d"), plain() ? Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]) : artwork().then(() => null), audioReady]);
   host.append(canvas); const world = set.world, root = new THREE.Group(), pack = new THREE.Group(), guts = new THREE.Group(), hand = new THREE.Group(), GY = KEY.y - GROUND;
   scene.environment = env.texture; set.dress(th.set); scene.add(hand); world.add(root); root.add(pack); pack.add(guts); pack.position.y = -H / 2; set.U.uKey.value.y = GY;
   const sun = new THREE.PointLight(0xfff3e4, 0, 0, 2), fire = new THREE.PointLight(0xff9a42, 0, 0, 1.6), ember = new THREE.PointLight(0xff5a20, 0, 2.6, 1.8); sun.position.copy(KEY); world.add(sun, fire, ember);
@@ -233,7 +233,7 @@ export async function mount(kit) {
   }
 
   /* 点烟、抽、掐 */
-  const dish = () => (th.emblem === "star" ? "china" : "glass");
+  const dish = () => (th.emblem === "star" ? "china" : th.emblem === "shell" ? "brass" : "glass");
   async function toSmoke() {
     acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; g.visible = true; c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0 }); Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();
     const a = g.position.clone(), q = g.quaternion.clone(), at = V(-1.02, -0.2, -1.5); run(620, (t) => { away = ease(t); }); run(760, (t) => { const e = ease(t); g.position.lerpVectors(a, LIGHTING.p, e); g.quaternion.slerpQuaternions(q, LIGHTING.q, e); });
@@ -296,7 +296,19 @@ export async function mount(kit) {
     const amt = Object.assign(el("input", "range no-drag"), { type: "range", min: 0, max: 1, step: 0.01, value: cfg.amt }); amt.setAttribute("aria-label", "覆膜强度"); const bare = () => (amt.hidden = cfg.film === "matte" || cfg.film === "gloss"); bare(); amt.oninput = () => { cfg.amt = +amt.value; PU.uAmt.value = cfg.amt * 1.5; wake(); keep(); };
     const cols = el("div", "cols"); for (const [c, n] of th.COLORS) { const b = el("button", cfg.base === c ? "on" : ""); b.type = "button"; b.style.background = c; b.setAttribute("aria-label", n); b.onclick = () => { cfg.base = c; for (const x of cols.children) x.classList.toggle("on", x === b); ink(); stock(); keep(); }; cols.append(b); }
     const warn = (label, k, n, yaw) => { const more = btn("换一句", null, "sm", (e) => { e.preventDefault(); cfg[n] = (cfg[n] + 1) % 5; ink(); turn(yaw); keep(); }), r = sSwitch(label, () => cfg[k], (v) => { cfg[k] = v; more.hidden = !v; ink(); turn(yaw); keep(); }); more.hidden = !cfg[k]; r.insertBefore(more, r.lastChild); return r; };
-    const parts = [sGroup("覆膜", [sPad(chips, amt)]), sGroup("盒色", [sPad(cols)]), sGroup("警示文", [warn("正面", "warnF", "nf", 0), warn("背面", "warnB", "nb", Math.PI)]), sGroup("烟嘴", [sPad(seg("tip", [["theme", "主题"], ["cork", "软木"], ["white", "白"], ["black", "黑"]]))]), sGroup("锡纸", [sPad(seg("liner", [["silver", "银"], ["gold", "金"]]))]), sGroup("拆封带", [sPad(seg("tape", [["silver", "银"], ["gold", "金"], ["red", "红"]]))]), sGroup(null, [sSwitch("音效", isOn, setSound)])];
+    const volume = Object.assign(el("input", "range no-drag"), {
+      type: "range", min: 0, max: 100, step: 1, value: getVolume(), disabled: !isOn()
+    });
+    volume.setAttribute("aria-label", "音效音量");
+    const amount = el("span", null, volume.value + "%"), row = el("label", "set-row volume");
+    row.append(el("span", null, "音量"), volume, amount);
+    volume.oninput = () => {
+      setVolume(volume.valueAsNumber);
+      amount.textContent = volume.value + "%";
+    };
+    volume.onchange = () => { if (getVolume()) sfx.zipStop(6); };
+    const toggle = sSwitch("音效", isOn, on => { setSound(on); volume.disabled = !on; });
+    const parts = [sGroup("覆膜", [sPad(chips, amt)]), sGroup("盒色", [sPad(cols)]), sGroup("警示文", [warn("正面", "warnF", "nf", 0), warn("背面", "warnB", "nb", Math.PI)]), sGroup("烟嘴", [sPad(seg("tip", [["theme", "主题"], ["cork", "软木"], ["white", "白"], ["black", "黑"]]))]), sGroup("锡纸", [sPad(seg("liner", [["silver", "银"], ["gold", "金"]]))]), sGroup("拆封带", [sPad(seg("tape", [["silver", "银"], ["gold", "金"], ["red", "红"]]))]), sGroup(null, [toggle, row])];
     openSheet((s, p) => { s.append(...parts); requestAnimationFrame(() => { pad.b = p.offsetHeight + 8; wake(); }); }, () => fitRoom());
   }
   setB.onclick = () => { if (!acting) settings(); };

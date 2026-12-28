@@ -66,6 +66,8 @@ button, input { font: inherit; color: inherit; }
 .set-pad { display: grid; gap: 10px; padding: 14px; }
 .set-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; }
 .set-row + .set-row { border-top: 1px solid var(--line); }
+.volume .range { flex: 1; min-width: 0; }
+.volume span:last-child { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 .set-k { flex: 1; font-weight: 500; }
 .set-sw { flex: none; margin: 0; accent-color: var(--accent); }
 .set-sw.fb { position: relative; width: 51px; height: 31px; border-radius: 99px; -webkit-appearance: none; appearance: none; background: color-mix(in srgb, var(--text) 16%, transparent); transition: background 0.25s var(--ease); }

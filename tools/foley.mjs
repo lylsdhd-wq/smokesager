@@ -1,6 +1,44 @@
-// 把音效渲染成 wav 看波形和频谱：node foley.mjs <输出目录>
-import fs from "fs"; import path from "path"; import { FOLEY, LOOPS, bake, rng, room } from "../src/foley.js";
-const out = process.argv[2], sr = 48000; fs.mkdirSync(out, { recursive: true });
-const wav = (n, x) => { const b = Buffer.alloc(44 + x.length * 2); b.write("RIFF", 0); b.writeUInt32LE(36 + x.length * 2, 4); b.write("WAVEfmt ", 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 2, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(x.length * 2, 40); x.forEach((v, i) => b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(v * 32767))), 44 + i * 2)); fs.writeFileSync(path.join(out, n + ".wav"), b); };
-let all = 0; for (const n in FOLEY) { const t = performance.now(); for (let i = 0; i < FOLEY[n].n; i++) { const x = bake(n, i, sr); if (i < 2) wav(n + "-" + i, x); if (x.some((v) => !Number.isFinite(v))) console.log("坏了", n, i); } const ms = performance.now() - t; all += ms; console.log(n.padEnd(12), (ms / FOLEY[n].n).toFixed(1) + "ms ×" + FOLEY[n].n); }
-for (const n in LOOPS) { const t = performance.now(), x = LOOPS[n](sr, rng(3)); wav("loop-" + n, x); const ms = performance.now() - t; all += ms; console.log("循环", n, ms.toFixed(0) + "ms", "峰值", Math.max(...Array.from(x, Math.abs).slice(0, 1e5)).toFixed(2)); } const r = room(sr, rng(9)); wav("room", r[0]); console.log("一共", all.toFixed(0) + "ms");
+// node tools/foley.mjs [导出目录]。检查实际素材和所有变体，导出的 WAV 尚未经过播放总线。
+import fs from "node:fs";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { ALL, FOLEY, LOOPS, SR, split, cook } from "../src/foley.js";
+
+const file = fs.readFileSync(new URL("../assets/foley.wav", import.meta.url));
+const clips = split(file.buffer.slice(file.byteOffset, file.byteOffset + file.length));
+const dest = process.argv[2];
+if (dest) fs.mkdirSync(dest, { recursive: true });
+
+function exportWave(key, x) {
+  const b = Buffer.alloc(44 + x.length * 2);
+  file.copy(b, 0, 0, 44);
+  b.writeUInt32LE(b.length - 8, 4);
+  b.writeUInt32LE(b.length - 44, 40);
+  x.forEach((v,i) => b.writeInt16LE(Math.round(v * 32767), 44 + 2*i));
+  fs.writeFileSync(path.join(dest, key + ".wav"), b);
+}
+
+assert.equal(ALL.length, new Set(ALL).size);
+const start = performance.now();
+for (const key of ALL) {
+  const loop = LOOPS.includes(key), x = cook(key, clips);
+  const [,ms,limit,cap] = loop ? [1,4600,.14,.64] : FOLEY[key.replace(/\d+$/, "")];
+  assert.equal(x.length, ms * SR / 1000, key);
+  assert(x.every(Number.isFinite), key);
+  let peak = 0, sum = 0, loudest = 0, delta = 0;
+  const n = SR / 20;
+  for (let i = 0; i < x.length; i++) {
+    peak = Math.max(peak, Math.abs(x[i]));
+    if (i) delta = Math.max(delta, Math.abs(x[i]-x[i-1]));
+    sum += x[i] ** 2;
+    if (i >= n) sum -= x[i-n] ** 2;
+    loudest = Math.max(loudest, sum);
+  }
+  const rms = Math.sqrt(loudest/n);
+  assert(peak > .001 && peak <= cap + 1e-6, key + " 峰值异常");
+  assert(rms > .001 && rms <= limit + 1e-6, key + " 短时响度异常");
+  if (loop) assert(Math.abs(x[0]-x.at(-1)) < delta, key + " 接缝突变");
+  else assert(Math.abs(x[0]) + Math.abs(x.at(-1)) < .001, key + " 边缘突变");
+  if (dest) exportWave(key, x);
+}
+console.log(Object.keys(clips).length + " 段素材，" + ALL.length + " 份波形检查通过，耗时 " + Math.round(performance.now()-start) + "ms");
