@@ -1,9 +1,10 @@
 // 改完 src/ 或 assets/ 跑一次：cd tools && npm install && node build.mjs。产出 app.js、app.css、index.html，跟源码一起提交，网站直接当静态文件放。
 import { build } from "esbuild"; import fs from "fs"; import path from "path"; import crypto from "crypto"; import { fileURLToPath } from "url";
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, ".."), rd = (f) => fs.readFileSync(path.join(root, f)), hash = (b) => crypto.createHash("sha1").update(b).digest("hex").slice(0, 8), files = {}, add = (f, b = rd(f)) => (files[f] = [hash(b), b.length]);
-const css = fs.readFileSync(path.join(root, "src/app.css"), "utf8").replace("__POSTER__", "data:image/webp;base64," + fs.readFileSync(path.join(here, "poster.webp")).toString("base64")); fs.writeFileSync(path.join(root, "app.css"), css);
+const css = fs.readFileSync(path.join(root, "src/app.css"), "utf8").replace(/__POSTER(_\w+)?__/g, (_, n = "") => "data:image/webp;base64," + fs.readFileSync(path.join(here, "poster" + n.toLowerCase().replace("_", "-") + ".webp")).toString("base64")); fs.writeFileSync(path.join(root, "app.css"), css);
 for (const n of ["sheet-c", "sheet-f", "env", "cave", "film-d"]) add("assets/" + n + ".webp"); // 第一眼要用的排前面，先下
-for (const d of ["assets", "fonts"]) for (const f of fs.readdirSync(path.join(root, d)).sort()) if (/\.(webp|woff2)$/.test(f)) files[d + "/" + f] || add(d + "/" + f); add("app.css", Buffer.from(css));
+// assets/<主题>/ 里的到选烟盒时才下
+for (const d of ["assets", "fonts"]) for (const f of fs.readdirSync(path.join(root, d), { recursive: true }).sort()) if (/\.(webp|woff2)$/.test(f)) files[d + "/" + f] || add(d + "/" + f); add("app.css", Buffer.from(css));
 const r = await build({ entryPoints: [path.join(root, "src/main.js")], bundle: true, minify: true, format: "esm", target: ["safari16"], nodePaths: [path.join(here, "node_modules")], define: { __FILES__: JSON.stringify(files) }, legalComments: "none", banner: { js: "/* three.js (MIT) https://threejs.org */" }, write: false }), js = Buffer.from(r.outputFiles[0].contents); fs.writeFileSync(path.join(root, "app.js"), js);
 fs.writeFileSync(path.join(root, "index.html"), fs.readFileSync(path.join(root, "src/index.html"), "utf8").replaceAll("{{app.css}}", "app.css?v=" + files["app.css"][0]).replaceAll("{{app.js}}", "app.js?v=" + hash(js)));
-const kb = (n) => Math.round(n / 1024) + "KB"; console.log("app.js", kb(js.length), "要下载", kb(Object.values(files).reduce((a, b) => a + b[1], 0)), Object.keys(files).length, "个");
+const kb = (n) => Math.round(n / 1024) + "KB"; const by = {}; for (const [k, v] of Object.entries(files)) { const p = k.match(/^assets\/([^/]+)\//)?.[1] || "开头"; by[p] = (by[p] || 0) + v[1]; } console.log("app.js", kb(js.length), Object.entries(by).map(([k, v]) => k + " " + kb(v)).join("，"));

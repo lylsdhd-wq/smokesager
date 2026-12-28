@@ -3,25 +3,26 @@
 //   载入分两批：先把没拆的盒子画出来（印张、塑封、环境光、桌子），其余（烟支、锡纸、打火机、烟）在后台补，补好之前盖子里的东西看不到也不画。
 import * as THREE from "three";
 import { W, H, D, SHEET_W, SHEET_H, PANEL, cut, wall, rim, band, onBack, frameTop, tear, ring } from "./geo.js";
-import { Sheet, motif, motifTile, cigTexture, endTexture, makeCanvas } from "./print.js";
+import { Sheet, motifTile, cigTexture, endTexture } from "./print.js";
 import { printMaterial, FILMS, filmMaterials } from "./look.js";
 import { painter, noises, light, buildSet, KEY } from "./stage.js";
-import { color, fromCanvas, unpacker } from "./tex.js";
+import { color, fromCanvas, unpacker, free } from "./tex.js";
 import { Haze } from "./haze.js";
-import { loadArt, faces } from "./art.js";
-import { LOOK, FIXED, COLORS } from "./cfg.js";
+import { loadArt, loadLogo } from "./art.js";
+import { THEMES } from "./themes.js";
+import { buildTray } from "./tray.js";
 import { sfx, loop, link } from "./sound.js";
 import { line, isOn, setSound } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
 import { buildLive, Sparks, CL, CR, MAX } from "./cig.js";
 import { el, btn, sheet as openSheet, sGroup, sPad, sSeg, sSwitch } from "./ui.js";
-import { url, asset, grab } from "./store.js";
+import { url, own, asset, grab, use } from "./store.js";
 
 const pick = (s) => s[(Math.random() * s.length) | 0], AZ = "ABCDEFGHJKLMNPQRSTUVWXYZ", N9 = "0123456789";
 const codes = () => { const d = new Date(); d.setMonth(d.getMonth() + 10, 1); return { code: Array.from({ length: 12 }, () => pick("23456789" + AZ)).join(""), lot: pick(AZ) + pick("123456789") + pick(N9) + pick(AZ) + pick(N9) + pick(N9) + pick(N9), best: d.getFullYear() + "." + String(d.getMonth() + 1).padStart(2, "0") }; };
 const once = (f) => { let p; return () => (p ||= f()); };
-const face = async (n, f) => { try { const ff = new FontFace(n, await (await grab(url("fonts/" + f + ".woff2"))).arrayBuffer(), { weight: "100 900" }); await ff.load(); document.fonts.add(ff); } catch {} };
-const codeFonts = once(() => Promise.all([face("Gothic", "gothic"), face("Title", "title"), face("Num", "num"), face("Code", "code")]));
+const face = async (n, u) => { try { const ff = new FontFace(n, await (await grab(u)).arrayBuffer(), { weight: "100 900" }); await ff.load(); document.fonts.add(ff); } catch {} };
+const codeFonts = once(() => Promise.all([["Gothic", "gothic"], ["Title", "title"], ["Num", "num"], ["Code", "code"]].map(([n, f]) => face(n, url("fonts/" + f + ".woff2"))))), roundFont = once(() => face("Round", own("round.woff2", "kirby")));
 const frame = () => new Promise(requestAnimationFrame);
 const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2), outQ = (x) => 1 - (1 - x) ** 3, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DOWN = V(0, -1, 0), UP = V(0, 1, 0);
 // 一根烟的姿势：t 是从过滤嘴指向烟头的方向，tip 是烟头在哪，roll 绕自己转多少
@@ -31,16 +32,19 @@ const LIGHTING = pose(V(-1.2, 3.75, -0.2), V(-0.86, 0.34, -0.36), 1.5), RESTING 
 const LOOKDOWN = 0.24; // 抽烟时镜头往下看多少
 
 export async function mount(kit) {
-  const { calm, host, bar, count, lighterB, setB } = kit, now = () => performance.now() / 1000;
+  const { calm, host, bar, count, lighterB, setB, packB } = kit, now = () => performance.now() / 1000;
   link(line);
-  const saved = kit.load() || {}, cfg = { ...LOOK, ...codes(), ...saved.cfg, ...FIXED }, plain = () => ["base", "warnF", "warnB", "nf", "nb"].every((k) => cfg[k] === LOOK[k]), stockCig = () => cfg.tip === LOOK.tip && cfg.ring === LOOK.ring && cfg.base === LOOK.base; // 默认款直接用做好的印张，改过的才现画
+  // 每一款各记各的：拆到哪一步、抽了几根、外观怎么改的
+  const all = kit.load() || {}, packs = all.packs || (all.cfg ? { queen: { cfg: all.cfg, stage: all.stage, gone: all.gone } } : {}); let th = THEMES[all.theme] || THEMES.queen; use(th.id); const mine = () => packs[th.id] || {}, cfg = {};
+  const wear = () => { for (const k in cfg) delete cfg[k]; Object.assign(cfg, th.LOOK, codes(), mine().cfg, th.FIXED); }; wear();
+  const plain = () => ["base", "warnF", "warnB", "nf", "nb"].every((k) => cfg[k] === th.LOOK[k]), stockCig = () => cfg.tip === th.LOOK.tip && cfg.ring === th.LOOK.ring && cfg.base === th.LOOK.base; // 默认外观直接用做好的印张，改过的才现画
 
   /* 场景：world 跟着镜头俯仰（桌子、背景、桌上的东西、主灯都在里面），root 是盒子自己转 */
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140), artwork = once(async () => { const [a] = await Promise.all([loadArt(async (n) => URL.createObjectURL(await grab(asset(n)))), codeFonts()]); return a; });
-  const [env, set, slopes, first] = await Promise.all([light(renderer, P, U), buildSet(renderer, scene, P, noise.stone), U.slopes("film-d"), plain() ? Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]) : artwork().then(() => null)]);
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140), at = async (n) => URL.createObjectURL(await grab(asset(n))), fonts = () => Promise.all([codeFonts(), th.titleFile && roundFont()]); let art = null, artwork = () => (art ||= Promise.all([loadArt(th, at), fonts()]).then(([a]) => a));
+  let [env, set, slopes, first] = await Promise.all([light(renderer, P, U), buildSet(renderer, scene, P, noise.stone), U.slopes("film-d"), plain() ? Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]) : artwork().then(() => null)]);
   host.append(canvas); const world = set.world, root = new THREE.Group(), pack = new THREE.Group(), guts = new THREE.Group(), hand = new THREE.Group(), GY = KEY.y - GROUND;
-  scene.environment = env.texture; scene.add(hand); world.add(root); root.add(pack); pack.add(guts); pack.position.y = -H / 2; set.U.uKey.value.y = GY;
+  scene.environment = env.texture; set.dress(th.set); scene.add(hand); world.add(root); root.add(pack); pack.add(guts); pack.position.y = -H / 2; set.U.uKey.value.y = GY;
   const sun = new THREE.PointLight(0xfff3e4, 0, 0, 2), fire = new THREE.PointLight(0xff9a42, 0, 0, 1.6), ember = new THREE.PointLight(0xff5a20, 0, 2.6, 1.8); sun.position.copy(KEY); world.add(sun, fire, ember);
   const mesh = (g, m, p = pack) => { const o = new THREE.Mesh(g, m); p.add(o); return o; }, paper = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82, vertexColors: true, ...extra });
 
@@ -63,45 +67,55 @@ export async function mount(kit) {
   // 二十支，7 · 6 · 7
   const cigSide = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1, bumpScale: 1.4 }), endA = new THREE.MeshStandardMaterial({ roughness: 1, color: 0xdedcd6, normalScale: new THREE.Vector2(0.32, 0.32) }), endB = new THREE.MeshStandardMaterial({ roughness: 1 }), cigG = new THREE.CylinderGeometry(CR, CR, CL, 40, 1), cigs = [], cigIn = new THREE.CylinderGeometry(CR, CR, 5, 40, 1).translate(0, (CL - 5) / 2, 0); // 插在盒里时下半截看不见，不画
   { const u = cigIn.attributes.uv; for (let i = 0; i < 82; i++) u.setY(i, 1 - (1 - u.getY(i)) * (5 / CL)); }
-  [7, 6, 7].forEach((n, r) => { for (let i = 0; i < n; i++) { const c = mesh(cigIn, [cigSide, endA, endB], guts); c.home = V((i - (n - 1) / 2) * CR * 2.006, 0.06 + CL / 2, (1 - r) * 0.652); c.position.copy(c.home); c.rotation.y = r * 1.7 + i * 2.1; c.homeQ = c.quaternion.clone(); cigs.push(c); } });
+  [7, 6, 7].forEach((n, r) => { for (let i = 0; i < n; i++) { const c = mesh(cigIn, [cigSide, endA, endB], guts); c.home = V((i - (n - 1) / 2) * CR * 2.006, 0.06 + CL / 2, (1 - r) * 0.652); c.position.copy(c.home); c.row = r; c.col = i; cigs.push(c); } });
+  const face_ = () => { for (const c of cigs) { c.rotation.set(0, th.faceOut ? -Math.PI / 2 + Math.sin(c.row * 5.1 + c.col * 2.3) * 0.14 : c.row * 1.7 + c.col * 2.1, 0); c.homeQ = c.quaternion.clone(); } }; face_();
   body.renderOrder = lidOut.renderOrder = -1; // 外壳先画，盖住的就不用再上色
 
   /* 点着的那支、火苗、火星、烟灰缸；打火机要等贴图 */
   let zip = null; const flame = buildFlame(), live = buildLive(cigSide, endA), sparks = new Sparks(world), haze = new Haze(world, noise.cloud); world.add(flame, live.group);
-  const tray = new THREE.Group(), glass = new THREE.MeshPhysicalMaterial({ color: 0x2f6bb4, roughness: 0.06, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide, flatShading: true });
-  mesh(new THREE.LatheGeometry([[0, 0], [1.9, 0], [2.05, 0.08], [2.55, 0.95], [2.62, 1.0], [2.62, 1.06], [2.56, 1.1], [2.3, 1.1], [2.22, 1.04], [1.86, 0.34], [1.7, 0.22], [0, 0.22]].map(([x, y]) => new THREE.Vector2(x, y)), 20).toNonIndexed(), glass, tray); 
-  { const c = makeCanvas(256, 256), g = c.getContext("2d"); g.scale(256 / 3.4, 256 / 3.4); g.strokeStyle = g.fillStyle = "#e8eef6"; g.lineWidth = 0.05; motif(g, 1.7, 1.7, 0.85, true); const m = mesh(new THREE.CircleGeometry(1.7, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: fromCanvas(c, { up: false }), transparent: true, metalness: 0.9, roughness: 0.25 }), tray); m.position.y = 0.235; }
-  tray.visible = false; tray.position.copy(TRAY); world.add(tray);
+  const tray = new THREE.Group(); tray.visible = false; tray.position.copy(TRAY); world.add(tray); // 模型在第二批里做
   const ashM = new THREE.MeshStandardMaterial({ color: 0x9b9896, roughness: 1 }), bits = Array.from({ length: 7 }, (_, i) => { const g = new THREE.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let k = 0; k < p.count; k++) { const n = 0.75 + 0.5 * Math.abs(Math.sin(p.getX(k) * 7 + p.getY(k) * 5 + p.getZ(k) * 9 + i)); p.setXYZ(k, p.getX(k) * n, p.getY(k) * n, p.getZ(k) * n); } g.computeVertexNormals(); const o = mesh(g, ashM, world); o.visible = false; o.v = V(); return o; });
 
   /* 印刷 */
-  const drop_ = (m, k) => { m[k]?.dispose(); m[k] = null; };
+  const drop_ = (m, k) => { free(m[k]); m[k] = null; };
   async function ink() { // 默认款只补盒底的编码，改过的整张重画
     if (plain()) {
-      if (!PU.uPlate.value || print.custom) { const [c, p] = first && !print.map ? first : await Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]); drop_(print, "map"); PU.uPlate.value?.dispose(); print.map = c; PU.uPlate.value = p; print.custom = false; renderer.initTexture(c); }
-      codeFonts().then(() => { if (print.custom) return; const s = new Sheet(160, "bottom"); s.draw(cfg, { front: [], back: [] }); const t = fromCanvas(s.color); renderer.copyTextureToTexture(t, print.map, null, new THREE.Vector2(PANEL.bottom.x * 160, PANEL.bottom.y * 160)); t.dispose(); s.close(); wake(); });
-    } else { const art = await artwork(), s = new Sheet(160); s.draw(cfg, faces(art, cfg)); const c = fromCanvas(s.color), p = U.merge(s.foil, s.relief); renderer.initTexture(c); s.close(); drop_(print, "map"); PU.uPlate.value?.dispose(); print.map = c; PU.uPlate.value = p; print.custom = true; }
+      if (!PU.uPlate.value || print.custom) { const [c, p] = first ? first : await Promise.all([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]); first = null; drop_(print, "map"); free(PU.uPlate.value); print.map = c; PU.uPlate.value = p; print.custom = false; renderer.initTexture(c); }
+      const id = th.id; Promise.all([fonts(), art || loadLogo(at)]).then(() => { if (print.custom || th.id !== id) return; const s = new Sheet(160, "bottom"); s.draw(cfg, th); const t = fromCanvas(s.color); renderer.copyTextureToTexture(t, print.map, null, new THREE.Vector2(PANEL.bottom.x * 160, PANEL.bottom.y * 160)); t.dispose(); s.close(); wake(); });
+    } else { const art = await artwork(), s = new Sheet(160); s.draw(cfg, th, art); const c = fromCanvas(s.color), p = U.merge(s.foil, s.relief); renderer.initTexture(c); s.close(); first = null; drop_(print, "map"); free(PU.uPlate.value); print.map = c; PU.uPlate.value = p; print.custom = true; }
     print.needsUpdate = true; PU.uFilm.value = FILMS.findIndex((f) => f[0] === cfg.film); PU.uAmt.value = cfg.amt * 1.5; wake();
   }
   async function stock() { // 盒子以外的：烟支、锡纸、内衬、拆封带
     if (stockCig()) { if (!cigSide.map || cigSide.custom) { const [c, m] = await Promise.all([color("cig-c"), U.mask("cig-f")]); drop_(cigSide, "map"); drop_(cigSide, "metalnessMap"); cigSide.map = c; cigSide.metalnessMap = m; cigSide.custom = false; } }
-    else { const art = await artwork(), c = cigTexture(cfg, { lattice: art[1].img, sign: art[3] }); drop_(cigSide, "map"); drop_(cigSide, "metalnessMap"); cigSide.map = fromCanvas(c.color); cigSide.metalnessMap = U.cigmask(c.foil); cigSide.custom = true; }
+    else { const art = await artwork(), c = cigTexture(cfg, th, art); drop_(cigSide, "map"); drop_(cigSide, "metalnessMap"); cigSide.map = fromCanvas(c.color); cigSide.metalnessMap = U.cigmask(c.foil); cigSide.custom = true; }
     cigSide.roughnessMap = cigSide.bumpMap = cigSide.metalnessMap; cigSide.needsUpdate = true; live.dress(endB);
-    const gold = cfg.liner === "gold", tile = (n, a, b, k, srgb = true) => { const t = fromCanvas(motifTile(cfg, a, b, k), { srgb, up: false }); t.repeat.set(n * 1.4, n); return t; }; drop_(foilM, "map"); drop_(frameM, "map"); drop_(frameM, "metalnessMap");
-    foilM.map = flapM.map = tile(9, gold ? "#f0c878" : "#f3f6fa", gold ? "#c99a45" : "#b4bfcd", 0.5); frameM.map = tile(11, cfg.base, "#e6eef8", 0.9); frameM.metalnessMap = frameM.roughnessMap = tile(11, "#00c800", "#0038ff", 1, false); foilM.needsUpdate = flapM.needsUpdate = frameM.needsUpdate = true; tapeM.color.set({ gold: 0xf0cd78, silver: 0xe9edf2, red: 0xc8202c }[cfg.tape]); wake();
+    const gold = cfg.liner === "gold", tile = (n, a, b, k, srgb = true) => { const t = fromCanvas(motifTile(th.motif, a, b, k), { srgb, up: false }); t.repeat.set(n * 1.4, n); return t; }; drop_(foilM, "map"); drop_(frameM, "map"); drop_(frameM, "metalnessMap");
+    foilM.map = flapM.map = tile(9, gold ? "#f0c878" : "#f3f6fa", gold ? "#c99a45" : th.liner || "#b4bfcd", 0.5); frameM.map = tile(11, cfg.base, th.frame, 0.9); frameM.metalnessMap = frameM.roughnessMap = tile(11, "#00c800", "#0038ff", 1, false); foilM.needsUpdate = flapM.needsUpdate = frameM.needsUpdate = true; tapeM.color.set({ gold: 0xf0cd78, silver: 0xe9edf2, red: 0xc8202c }[cfg.tape]); wake();
   }
   // 第二批：盒子里的、打火机、烟灰缸。先把着色器编好、贴图传好，再让人用，第一次开盖和点烟才不会卡
+  let metalEnv = null;
   const rest = once(async () => {
-    const [metalEnv, metal, [foilN, foilO], [paperN], [tipN], inC, inF] = await Promise.all([light(renderer, P, U, "env-m"), loadLighter(U), U.relief("foil-d"), U.relief("board-d"), U.relief("board-d"), color("inside-c"), U.mask("inside-f"), stock()]); paperN.repeat.set(SHEET_W / 3.41, SHEET_H / 3.41); tipN.repeat.set(0.26, 0.26);
-    for (const m of [foilM, flapM]) Object.assign(m, { normalMap: foilN, roughnessMap: foilO, envMap: metalEnv.texture, envMapIntensity: 0.75 }); Object.assign(inner, { map: inC, metalnessMap: inF, roughnessMap: inF, roughness: 1, metalness: 1, normalMap: paperN, normalScale: new THREE.Vector2(0.5, 0.5) }); Object.assign(frameM, { roughness: 1, metalness: 1, normalMap: paperN, normalScale: new THREE.Vector2(0.3, 0.3) });
-    endA.map = fromCanvas(endTexture("filter"), { up: false }); endA.normalMap = tipN; endB.map = fromCanvas(endTexture("leaf"), { up: false }); for (const m of [inner, frameM, endA, endB]) m.needsUpdate = true;
-    zip = buildLighter(metal, metalEnv.texture); zip.group.visible = false; world.add(zip.group); for (const t of [metal.map, metal.crown, inC, cigSide.map]) { await frame(); renderer.initTexture(t); }
+    const [[foilN, foilO], [paperN], [tipN]] = await Promise.all([U.relief("foil-d"), U.relief("board-d"), U.relief("board-d"), fill()]); paperN.repeat.set(SHEET_W / 3.41, SHEET_H / 3.41); tipN.repeat.set(0.26, 0.26);
+    for (const m of [foilM, flapM]) Object.assign(m, { normalMap: foilN, roughnessMap: foilO, envMapIntensity: 0.75 }); Object.assign(inner, { roughness: 1, metalness: 1, normalMap: paperN, normalScale: new THREE.Vector2(0.5, 0.5) }); Object.assign(frameM, { roughness: 1, metalness: 1, normalMap: paperN, normalScale: new THREE.Vector2(0.3, 0.3) });
+    endA.normalMap = tipN; endB.map = fromCanvas(endTexture("leaf"), { up: false }); for (const m of [inner, frameM, foilM, flapM, endA, endB]) m.needsUpdate = true;
     renderer.setRenderTarget(set.full); const done = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await done; ready = true; paint(); wake();
   });
+  async function fill() { // 跟着主题走的：盒子里面、烟支、打火机、烟灰缸
+    const [m, metal, inC, inF] = await Promise.all([light(renderer, P, U, "env-m"), loadLighter(U, th), color("inside-c"), U.mask("inside-f"), stock(), loadLogo(at)]);
+    zip?.drop(); metalEnv?.dispose(); metalEnv = m; foilM.envMap = flapM.envMap = m.texture; drop_(inner, "map"); drop_(inner, "metalnessMap"); inner.map = inC; inner.metalnessMap = inner.roughnessMap = inF; drop_(endA, "map"); endA.map = fromCanvas(endTexture("filter", th.hollow), { up: false }); for (const x of [inner, foilM, flapM, endA]) x.needsUpdate = true;
+    zip = buildLighter(metal, m.texture); zip.group.visible = false; world.add(zip.group); tray.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); const n = buildTray(th); tray.clear(); tray.add(n); tray.userData.r = n.userData.r; haze.u.uTint.value.fromArray(th.set.smoke || [1, 1, 1]); for (const x of [metal.map, metal.crown, inC, cigSide.map]) if (x) { await frame(); renderer.initTexture(x); }
+  }
+  // 换一款：图都在手机里了才会调用。货架挡在前面，慢慢换不会闪
+  async function change(id) {
+    if (id === th.id || !THEMES[id]) return; await rest(); acting = true; paint(); keep(); if (held) { guts.attach(held); held = null; } th = THEMES[id]; use(id); art = null; wear(); print.custom = cigSide.custom = true;
+    const [e, sky] = await Promise.all([light(renderer, P, U), color("cave", { mips: false }), ink(), fill()]); env.dispose(); env = e; scene.environment = e.texture; set.dress(th.set, sky); face_();
+    for (const c of cigs) { guts.attach(c); c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.scale.set(1, 1, 1); c.geometry = cigIn; } const n = mine(), st = n.stage || 0; cigs.forEach((c, i) => { c.gone = st === 3 && i < (n.gone || 0); c.visible = !c.gone; });
+    setStage(st); lidAt = lidGo = 0; mood(0); dim = 0; Object.assign(vel, { yaw: 0, pitch: 0 }); renderer.setRenderTarget(set.full); const done = renderer.compileAsync(scene, cam); renderer.setRenderTarget(null); await done; acting = false; keep(); paint(); wake();
+  }
 
   /* 镜头和动作 */
   const view = { yaw: -0.42, pitch: 0.13, zoom: 1 }, goal = { ...view }, vel = { yaw: 0, pitch: 0 }, shot = { h: 0, w: 0, x: 0, y: 0 }, pad = { t: 0, b: 0 };
-  let mode = "pack", stage = saved.stage || 0, lidAt = 0, lidGo = 0, lidV = 0, held = null, acting = false, dragging = false, raf = 0, last = 0, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), pr = top, slow = 0, rested = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
+  let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, held = null, acting = false, dragging = false, raf = 0, last = 0, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), pr = top, slow = 0, rested = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
   const cg = { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, puff: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
   const wake = () => { if (!raf && !dead) { clearTimeout(rested); last = 0; raf = requestAnimationFrame(tick); } };
   const run = (ms, fn, done, delay = 0) => new Promise((ok) => { runs.add({ t: -delay, ms: calm ? Math.min(ms, 120) : ms, fn, done: () => { done?.(); ok(); } }); wake(); }), wait = (ms) => run(ms, () => {});
@@ -131,7 +145,7 @@ export async function mount(kit) {
   const tmp = V(), tip = V(), qw = new THREE.Quaternion(), local = (v) => world.worldToLocal(v);
   function draw(mirror = true) {
     scene.environmentIntensity = 0.92 - dim * 0.52; if (zip) zip.lit(1 - dim * 0.30); sun.intensity = 232 * (1 - dim * 0.72); set.U.uDim.value = 1 - dim * 0.62; set.back.material.uniforms.uDim.value = 1 - dim * 0.5; root.visible = away < 0.995; root.position.set(-15 * away - 1.2 * back, up, -2 * away - 9 * back); root.rotation.y = view.yaw; if (mode === "lighter") zip.group.rotation.set(0, view.yaw, 0);
-    const F = set.U.uFoot.value, T = set.U.uTurn.value, foot = (i, on, x, z, hx, hz, yaw, r, h) => { F[i].set(x, z, on ? hx : 0, hz); T[i].set(Math.cos(yaw), Math.sin(yaw), r, h); }, zg = zip?.group; foot(0, root.visible, root.position.x, root.position.z, W / 2, D / 2, view.yaw, 0.09, up); if (zg) foot(1, zg.visible, zg.position.x, zg.position.z, LW / 2, LD / 2, zg.rotation.y, 0.24, Math.max(0, zg.position.y - LH / 2 - GROUND)); foot(2, tray.visible, tray.position.x, tray.position.z, 1.95, 1.95, 0, 1.95, Math.max(0, tray.position.y - GROUND)); set.U.uTall.value.set(H, zip?.open ? 3.6 : LH, 1.1);
+    const F = set.U.uFoot.value, T = set.U.uTurn.value, foot = (i, on, x, z, hx, hz, yaw, r, h) => { F[i].set(x, z, on ? hx : 0, hz); T[i].set(Math.cos(yaw), Math.sin(yaw), r, h); }, zg = zip?.group; foot(0, root.visible, root.position.x, root.position.z, W / 2, D / 2, view.yaw, 0.09, up); if (zg) foot(1, zg.visible, zg.position.x, zg.position.z, LW / 2, LD / 2, zg.rotation.y, 0.24, Math.max(0, zg.position.y - LH / 2 - GROUND)); foot(2, tray.visible, tray.position.x, tray.position.z, tray.userData.r, tray.userData.r, 0, tray.userData.r, Math.max(0, tray.position.y - GROUND)); set.U.uTall.value.set(H, zip?.open ? 3.6 : LH, 1.1);
     const free = Math.max(80, room.h - pad.t - pad.b), full = Math.max((shot.h * room.h) / free, (shot.w * room.h) / room.w) / (mode === "smoke" ? 1 : view.zoom), dist = full / (2 * Math.tan((cam.fov * Math.PI) / 360)), sh = (((pad.t - pad.b) / 2) * full) / room.h; cg.cm = full / room.h;
     cam.position.set(shot.x, shot.y + sh, dist + 1); cam.lookAt(shot.x, shot.y + sh, 0); cam.updateMatrixWorld(); if (flame.visible) flame.quaternion.copy(qw.setFromRotationMatrix(world.matrixWorld).invert()).multiply(cam.quaternion);
     set.last.uniforms.uT.value = now(); haze.u.uGlow.value = cg.lit ? live.S.heat : cg.flame * 0.5;
@@ -163,7 +177,7 @@ export async function mount(kit) {
     if (cg.wait) { on = true; cg.wait -= s; if (cg.wait <= 0) { cg.wait = 0; cg.out = cg.len = 0.7 + cg.breath * 2.1; cg.load = cg.breath; cg.mouth = Math.random() - 0.5; cg.outS = loop("out"); } }
     if (cg.out) { // 从镜头这边（嘴的位置，画面下缘）往画面里吐，气流自己会卷
       on = true; cg.out = Math.max(0, cg.out - s); const k = cg.out / cg.len, push = 0.25 + 0.75 * Math.sin(Math.min(1, k * 1.15) * Math.PI) ** 0.6; cg.outS.set(0.16 * push * (0.4 + cg.load), 500 + 500 * push); cg.spit += s * (6 + 5 * cg.load);
-      while (cg.spit > 1) { cg.spit--; haze.puff(0.55 + cg.mouth * 0.5 + R() * 0.25, -3.1 + R() * 0.2, 5.4 + R() * 0.5, (-0.5 + cg.mouth * 1.6 + R() * 3.2) * push, (5.2 + Math.random() * 3.4) * push, (-5.0 - Math.random() * 3) * push, 1.5, 5.6 + Math.random() * 3.6, 4.0 + Math.random() * 2.2, (0.24 + 0.24 * cg.load) * push); }
+      while (cg.spit > 1) { cg.spit--; haze.puff(0.55 + cg.mouth * 0.5 + R() * 0.25, -3.1 + R() * 0.2, 5.4 + R() * 0.5, (-0.5 + cg.mouth * 1.6 + R() * 3.2) * push, (5.2 + Math.random() * 3.4) * push, (-5.0 - Math.random() * 3) * push, 1.5, 5.6 + Math.random() * 3.6, 4.0 + Math.random() * 2.2, (0.24 + 0.24 * cg.load) * push * (th.light || 1)); }
       if (!cg.out) { cg.breath = 0; cg.outS.set(0); const q = cg.outS; cg.outS = null; setTimeout(() => q.stop(), 500); }
     }
     if (haze.step(dt, t)) on = true;
@@ -173,7 +187,7 @@ export async function mount(kit) {
   function drop(flick) { const S = live.S, n = S.ash; if (n < 0.06) return; local(live.end(tmp)); for (const [i, b] of bits.entries()) { b.visible = true; b.scale.setScalar(clamp(0.08 + n * 0.08, 0.08, 0.26) * (0.6 + Math.random() * 0.6)); local(live.coal(b.position)).lerp(tmp, i / bits.length); const fall = Math.sqrt((2 * Math.max(1, b.position.y - GROUND)) / 26); b.v.set((TRAY.x + (Math.random() - 0.5) * 1.6 - b.position.x) / fall, flick ? 1.2 : 0, (TRAY.z + (Math.random() - 0.5) * 1.4 - b.position.z) / fall); } S.ash = 0.04; }
 
   /* 拆包 */
-  const keep = () => kit.save({ cfg: Object.fromEntries([...Object.keys(LOOK), "code", "lot", "best"].map((k) => [k, cfg[k]])), stage, gone: cigs.filter((c) => c.gone).length });
+  const keep = () => { packs[th.id] = { cfg: Object.fromEntries([...Object.keys(th.LOOK), "code", "lot", "best"].map((k) => [k, cfg[k]])), stage, gone: cigs.filter((c) => c.gone).length }; kit.save({ theme: th.id, packs }); };
   function setStage(n) { stage = n; wrapTop.visible = wrapBot.visible = tape.visible = n < 1; flap.visible = n < 3; lidGo = lidAt = n >= 2 && ready ? 1 : 0; lidV = 0; tape.geometry.setDrawRange(0, Infinity); up = 0; for (const o of [wrapTop, wrapBot, flap]) { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); if (o.material.uniforms) { o.material.uniforms.uCr.value = 0; o.material.uniforms.uFade.value = 1; } else o.material.opacity = 1; } paint(); wake(); }
   async function unwrap() {
     acting = true; paint(); sfx.tape(); const path = ring(-0.02, 0.09, true), n = tape.geometry.index.count, tp = tail.geometry.attributes.position, end = path[path.length - 1].u, first = path[0].u, yaw = goal.yaw; tail.visible = true;
@@ -240,7 +254,7 @@ export async function mount(kit) {
     else if (mode === "smoke") row = step === "strike" ? [act("打火", () => { if (!acting) lightUp(); }, P)] : step === "light" || !cg.lit ? [act(step === "stub" ? "掐灭" : "点烟", null, P)] : [act("弹灰", flick), holdB(), act("掐灭", () => { if (!acting) stub(); })];
     else if (held) row = [act("放回", () => { if (!acting) putBack(); }), act("点烟", () => { if (!acting) toSmoke(); }, P)];
     else row = [lidGo > 0.5 && act("合上", () => { if (!acting) flip(false); }), act(stage === 0 ? "拆塑封" : lidGo < 0.5 ? "开盖" : stage === 2 ? "撕锡纸" : left ? "来一根" : "换一包", next, P), stage > 0 && left > 0 && act("换一包", () => { if (!acting) fresh(); })];
-    bar.replaceChildren(...row.filter(Boolean)); const busy = acting && !(mode === "smoke" && cg.lit); for (const b of bar.children) b.disabled = busy; count.textContent = stage === 3 && mode === "pack" && !held ? left : ""; lighterB.hidden = setB.hidden = mode === "smoke"; lighterB.disabled = acting; setB.disabled = acting; setB.hidden ||= !!held; lighterB.classList.toggle("on", mode === "lighter"); setB.hidden ||= mode === "lighter";
+    bar.replaceChildren(...row.filter(Boolean)); const busy = acting && !(mode === "smoke" && cg.lit); for (const b of bar.children) b.disabled = busy; count.textContent = stage === 3 && mode === "pack" && !held ? left : ""; lighterB.hidden = setB.hidden = mode === "smoke"; lighterB.disabled = setB.disabled = packB.disabled = acting; setB.hidden ||= !!held; lighterB.classList.toggle("on", mode === "lighter"); setB.hidden ||= mode === "lighter"; packB.hidden = setB.hidden;
   }
   lighterB.onclick = () => toLighter(mode !== "lighter");
 
@@ -269,7 +283,7 @@ export async function mount(kit) {
     const look = (k) => (v) => { cfg[k] = v; stock(); keep(); }, seg = (k, list) => sSeg(list, () => cfg[k], look(k)), turn = (yaw) => { goal.yaw = yaw - 0.2; goal.pitch = 0; vel.yaw = vel.pitch = 0; wake(); };
     const chips = el("div", "chips"); for (const [v, n] of FILMS) { const b = btn(n, null, "chip" + (cfg.film === v ? " on" : ""), () => { cfg.film = v; for (const x of chips.children) x.classList.toggle("on", x === b); bare(); PU.uFilm.value = FILMS.findIndex((f) => f[0] === v); const y = goal.yaw; if (!calm) run(900, (t) => { goal.yaw = y + Math.sin(t * Math.PI * 2) * 0.3 * (1 - t); }, () => { goal.yaw = y; }); wake(); keep(); }); chips.append(b); }
     const amt = Object.assign(el("input", "range no-drag"), { type: "range", min: 0, max: 1, step: 0.01, value: cfg.amt }); amt.setAttribute("aria-label", "覆膜强度"); const bare = () => (amt.hidden = cfg.film === "matte" || cfg.film === "gloss"); bare(); amt.oninput = () => { cfg.amt = +amt.value; PU.uAmt.value = cfg.amt * 1.5; wake(); keep(); };
-    const cols = el("div", "cols"); for (const [c, n] of COLORS) { const b = el("button", cfg.base === c ? "on" : ""); b.type = "button"; b.style.background = c; b.setAttribute("aria-label", n); b.onclick = () => { cfg.base = c; for (const x of cols.children) x.classList.toggle("on", x === b); ink(); stock(); keep(); }; cols.append(b); }
+    const cols = el("div", "cols"); for (const [c, n] of th.COLORS) { const b = el("button", cfg.base === c ? "on" : ""); b.type = "button"; b.style.background = c; b.setAttribute("aria-label", n); b.onclick = () => { cfg.base = c; for (const x of cols.children) x.classList.toggle("on", x === b); ink(); stock(); keep(); }; cols.append(b); }
     const warn = (label, k, n, yaw) => { const more = btn("换一句", null, "sm", (e) => { e.preventDefault(); cfg[n] = (cfg[n] + 1) % 5; ink(); turn(yaw); keep(); }), r = sSwitch(label, () => cfg[k], (v) => { cfg[k] = v; more.hidden = !v; ink(); turn(yaw); keep(); }); more.hidden = !cfg[k]; r.insertBefore(more, r.lastChild); return r; };
     const parts = [sGroup("覆膜", [sPad(chips, amt)]), sGroup("盒色", [sPad(cols)]), sGroup("警示文", [warn("正面", "warnF", "nf", 0), warn("背面", "warnB", "nb", Math.PI)]), sGroup("烟嘴", [sPad(seg("tip", [["theme", "主题"], ["cork", "软木"], ["white", "白"], ["black", "黑"]]))]), sGroup("锡纸", [sPad(seg("liner", [["silver", "银"], ["gold", "金"]]))]), sGroup("拆封带", [sPad(seg("tape", [["silver", "银"], ["gold", "金"], ["red", "红"]]))]), sGroup(null, [sSwitch("音效", isOn, setSound)])];
     openSheet((s, p) => { s.append(...parts); requestAnimationFrame(() => { pad.b = p.offsetHeight + 8; wake(); }); }, () => fitRoom());
@@ -277,9 +291,12 @@ export async function mount(kit) {
   setB.onclick = () => { if (!acting) settings(); };
 
   /* 开始：先画没拆开的样子（或合着盖的样子），内容补好了再开盖 */
-  await ink(); const gone = Math.min(20, saved.gone || 0); if (stage === 3) for (const c of cigs.slice(0, gone)) { c.gone = true; c.visible = false; } setStage(stage); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on");
+  await ink(); const gone = Math.min(20, mine().gone || 0); if (stage === 3) for (const c of cigs.slice(0, gone)) { c.gone = true; c.visible = false; } setStage(stage); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on");
   requestAnimationFrame(() => requestAnimationFrame(() => rest().then(() => { if (stage >= 2 && !lidGo && !acting) { lidGo = 1; lidV = 0.6; goal.pitch = 0.42; paint(); wake(); } })));
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dead = true; kit.lost(); });
   const hush = () => { draw_(false); if (document.hidden) { for (const k of ["inS", "outS"]) { cg[k]?.stop(); cg[k] = null; } if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
-  return { cfg, view, goal, cg, live, renderer, scene, set, cam, haze, runs, rest, draw, wake, setStage, next, fresh, get zip() { return zip; }, get mode() { return mode; }, get stage() { return stage; }, get acting() { return acting; }, get ready() { return ready; }, get held() { return held; } };
+  // 盒子正面现在在屏幕上的位置，货架把抽出来的那盒对到这里
+  const spot = () => { goal.yaw = view.yaw = 0; goal.pitch = view.pitch = 0.02; goal.zoom = view.zoom = 1; Object.assign(shot, want()); draw(); const r = host.getBoundingClientRect(), p = [[-W / 2, H / 2], [W / 2, -H / 2]].map(([x, y]) => { const v = V(x, y, D / 2).applyMatrix4(root.matrixWorld).project(cam); return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]; }); return { x: p[0][0], y: p[0][1], w: p[1][0] - p[0][0], h: p[1][1] - p[0][1] }; };
+  const settle = () => { goal.yaw = -0.42; goal.pitch = 0.13; if (stage >= 2) { lidGo = 1; lidV = 0.6; goal.pitch = 0.42; } paint(); wake(); };
+  return { change, spot, settle, get theme() { return th.id; }, cfg, view, goal, cg, live, renderer, scene, set, cam, haze, runs, rest, draw, wake, setStage, next, fresh, get zip() { return zip; }, get mode() { return mode; }, get stage() { return stage; }, get acting() { return acting; }, get ready() { return ready; }, get held() { return held; } };
 }

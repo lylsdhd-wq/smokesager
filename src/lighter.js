@@ -1,7 +1,7 @@
 // A flip-top windproof lighter in the same theme. 57 x 38 x 13 mm, five-barrel hinge, sixteen-hole chimney.
 import * as THREE from "three";
 import { ringOf, Mesher } from "./geo.js";
-import { color } from "./tex.js";
+import { color, free } from "./tex.js"; import { starPath } from "./print.js";
 
 export const LW = 3.8, LH = 5.7, LD = 1.3, SPLIT = 3.52;
 const P = 2 * (LW + LD), SH = LH + 0.5, R = 0.24;
@@ -21,7 +21,13 @@ function shell(rows, { inside = false, capTop = false, capBottom = false, inset 
 
 // 外壳是离线做好的深雕（zip-c 颜色、zip-d 斜率/粗糙度/珐琅层，crown-* 是王冠徽章）。学高级款的做法：正面不印人，
 //   用她卡上那圈银框做深雕窗格，银熏黑底，窗里是放射机刻纹盖透明冰蓝珐琅，王冠是贴上去的立体金属（镶过冰晶，元梁嫌廉价，拿掉了）；背面只刻签名和标志。
-export async function loadLighter(U) { const [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO]] = await Promise.all([color("zip-c"), U.relief("zip-d"), color("crown-c"), U.relief("crown-d"), U.relief("steel-d")]); return { map, normal, orm, crown, crownN, crownO, steelN, steelO }; }
+export async function loadLighter(U, th) { const star = th.emblem === "star", [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO]] = await Promise.all([color("zip-c"), U.relief("zip-d"), star ? null : color("crown-c"), star ? [] : U.relief("crown-d"), U.relief("steel-d")]); return { star, map, normal, orm, crown, crownN, crownO, steelN, steelO }; }
+// 立体的胖星星：一圈圈往里收、往上鼓
+function puffy(r, h, turn = 0.16) {
+  const ring = starPath(r, turn, 9), n = ring.length, K = 14, p = [], ix = []; for (let k = 0; k <= K; k++) { const t = Math.cos((k / K) * Math.PI * 0.5) ** 0.72, z = h * Math.sin((k / K) * Math.PI * 0.5) ** 0.92; for (const [x, y] of ring) p.push(x * t, -y * t, z); }
+  for (let k = 0; k < K; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + ((i + 1) % n); ix.push(a, a + n, b, b, a + n, b + n); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+}
 
 export function buildLighter(T, env) { // env：金属专用的灯
   const group = new THREE.Group(), inner = new THREE.Group(); inner.position.y = -LH / 2; group.add(inner);
@@ -45,13 +51,15 @@ export function buildLighter(T, env) { // env：金属专用的灯
   const pin = add(new THREE.CylinderGeometry(0.07, 0.07, 0.98, 12), steel, inner, 1.13, y0 + 0.62, 0); pin.rotation.x = Math.PI / 2;
   const cam = add(new THREE.BoxGeometry(0.5, 0.09, 0.5), dull, inner, -1.4, y0 + 0.2, 0); cam.rotation.z = -0.5;
   const wick = add(new THREE.CylinderGeometry(0.11, 0.13, 0.95, 12), soot, inner, -0.16, y0 + 0.47, 0);
-  // 王冠徽章：几层叠出厚度，最上面一层带浮雕
-  const cg = new THREE.PlaneGeometry(2.72, 2.72 * T.crown.aspect), cm = (o) => new THREE.MeshPhysicalMaterial({ map: T.crown, alphaTest: 0.5, metalness: 1, roughness: 0.3, side: THREE.DoubleSide, ...o }), under = cm({ color: 0x5a6472 });
-  for (let i = 0; i < 5; i++) add(cg, i < 4 ? under : cm({ normalMap: T.crownN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 1, roughnessMap: T.crownO, clearcoat: 1, clearcoatMap: T.crownO, envMap: env, envMapIntensity: 0.66 }), lidIn, 0, LH - 1.18, LD / 2 + 0.012 + i * 0.016);
+  // 徽章：卡比是立体金星；女王是王冠，几层叠出厚度，最上面一层带浮雕
+  if (T.star) add(puffy(0.80, 0.27), new THREE.MeshPhysicalMaterial({ color: 0xffc64a, metalness: 1, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.8 }), lidIn, 0, LH - 1.18, LD / 2 - 0.03);
+  else { const cg = new THREE.PlaneGeometry(2.72, 2.72 * T.crown.aspect), cm = (o) => new THREE.MeshPhysicalMaterial({ map: T.crown, alphaTest: 0.5, metalness: 1, roughness: 0.3, side: THREE.DoubleSide, ...o }), under = cm({ color: 0x5a6472 });
+  for (let i = 0; i < 5; i++) add(cg, i < 4 ? under : cm({ normalMap: T.crownN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 1, roughnessMap: T.crownO, clearcoat: 1, clearcoatMap: T.crownO, envMap: env, envMapIntensity: 0.66 }), lidIn, 0, LH - 1.18, LD / 2 + 0.012 + i * 0.016); }
   const own = new Map(); group.traverse((o) => { if (o.material?.envMap) own.set(o.material, o.material.envMapIntensity); });
   let lidAt = 0, lidGo = 0, lidV = 0;
   return {
     group, body, lidOut, wheel, parts: [body, lidOut, wheel], get open() { return lidGo > 0.5; },
+    drop() { group.removeFromParent(); group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); for (const t of Object.values(T)) t?.isTexture && free(t); },
     lit(k) { for (const [m, v] of own) m.envMapIntensity = v * k; },
     set(v) { lidGo = v; lidV = v ? 6 : -5; }, snap(v) { lidGo = lidAt = v; lidV = 0; lid.rotation.z = lidAt * 2.2; },
     wick(v) { return inner.localToWorld(v.set(-0.16, y0 + 0.95, 0)); }, spark(v) { return inner.localToWorld(v.set(0.72, y0 + 0.75, 0)); },

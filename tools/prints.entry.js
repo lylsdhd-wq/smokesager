@@ -1,12 +1,13 @@
 // 把默认款的印张、烟支、盒内、塑封褶皱画出来（tools/prints.mjs 用无头 Chrome 跑它，再交给 prints.py 压成 webp）
 import { Sheet, cigTexture, paintInside } from "../src/print.js";
-import { loadArt, faces } from "../src/art.js";
-import { LOOK, FIXED } from "../src/cfg.js";
+import { loadArt } from "../src/art.js";
+import { THEMES } from "../src/themes.js";
 import { filmPlates } from "./film.js";
 import { PANEL, SHEET_W, SHEET_H } from "../src/geo.js";
-window.bake = async () => {
-  for (const [n, f] of [["Gothic", "gothic"], ["Title", "title"], ["Num", "num"], ["Code", "code"]]) { const ff = new FontFace(n, `url(/fonts/${f}.woff2)`, { weight: "100 900" }); document.fonts.add(ff); await ff.load(); }
-  const cfg = { ...LOOK, ...FIXED, code: "", lot: "", best: "" }, art = await loadArt((n) => "/assets/" + n + ".webp"), S = new Sheet(160); S.draw(cfg, faces(art, cfg)); const cig = cigTexture(cfg, { lattice: art[1].img, sign: art[3] }), ins = paintInside(), film = filmPlates(PANEL, SHEET_W, SHEET_H), out = {};
+window.bake = async (id, over = {}) => {
+  const th = THEMES[id], { LOOK, FIXED } = th;
+  for (const [n, f] of [["Gothic", "gothic"], ["Title", "title"], ["Num", "num"], ["Code", "code"]]) { const ff = new FontFace(n, `url(/fonts/${f}.woff2)`, { weight: "100 900" }); document.fonts.add(ff); await ff.load(); } { const ff = new FontFace("Round", "url(/assets/kirby/round.woff2)"); document.fonts.add(ff); await ff.load().catch(() => {}); }
+  const cfg = { ...LOOK, ...FIXED, ...over, code: "", lot: "", best: "" }, art = await loadArt(th, (n) => "/assets/" + (id === "queen" ? "" : id + "/") + n + ".webp"), S = new Sheet(160); S.draw(cfg, th, art); const cig = cigTexture(cfg, th, art), ins = paintInside(th.inside), film = filmPlates(PANEL, SHEET_W, SHEET_H), out = {};
   for (const [k, c] of Object.entries({ sheet: S.color, foil: S.foil, relief: S.relief, cig: cig.color, cigf: cig.foil, inside: ins[0], insidef: ins[1], film })) out[k] = c.toDataURL("image/png");
   return out;
 };

@@ -13,6 +13,7 @@ export async function color(n, { mips = true, srgb = true, aniso = 4 } = {}) {
 }
 export function fromCanvas(c, { srgb = true, up = true } = {}) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping; if (up) { t.flipY = false; upright(t); } return t; }
 
+export const free = (t) => { if (!t) return; t.userData.rt?.dispose(); t.dispose(); };
 // 灰图拆格。relief：横斜率、纵斜率、粗糙度、第四格 → 法线图 + 材质图；planes：四格原样变成 RGBA；mask：一张金属遮罩 → 高低、粗糙、金属
 export function unpacker(renderer, P) {
   const common = "uniform sampler2D t; uniform vec2 px; float q(vec2 o){ vec2 p = vec2(v.x, V) * .5; p = clamp(p, px * .5, .5 - px * .5); return texture2D(t, p + o * .5).r; }\n", H = (f) => common.replace("V)", f ? "1. - v.y)" : "v.y)");
@@ -26,7 +27,7 @@ export function unpacker(renderer, P) {
     cigmask: P.mat("uniform sampler2D t; uniform vec2 px; void main(){ vec3 c = texture2D(t, v).rgb; gl_FragColor = vec4(c.b / .733, c.g, c.b / .733, 1.); }", { t: { value: null }, px: { value: new THREE.Vector2() } }),
   };
   const out = (w, h, half, mips = true) => { const r = new THREE.WebGLRenderTarget(w, h, { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 }); return r; };
-  const pass = (k, src, rt, more) => { const m = mats[k]; m.uniforms.t.value = src; const im = src.image; m.uniforms.px.value.set(1 / im.width, 1 / im.height); if (more) m.uniforms.u.value = more; P.run(m, rt); renderer.setRenderTarget(null); return rt.texture; };
+  const pass = (k, src, rt, more) => { const m = mats[k]; m.uniforms.t.value = src; const im = src.image; m.uniforms.px.value.set(1 / im.width, 1 / im.height); if (more) m.uniforms.u.value = more; P.run(m, rt); renderer.setRenderTarget(null); rt.texture.userData.rt = rt; return rt.texture; };
   const raw = async (n) => { const im = await bitmap(n), t = new THREE.Texture(im); t.flipY = false; t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return { t, w: im.width, h: im.height, done: () => { t.dispose(); im.close?.(); } }; };
   return {
     raw, out, pass,

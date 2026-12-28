@@ -1,9 +1,11 @@
 // 资源都存在手机里。第一次打开缺多少下多少（main.js 走读条），下完才进；以后直接从手机拿，更新时只下变了的。
 const BOX = "smokesager", FILES = typeof __FILES__ === "undefined" ? {} : __FILES__; // 打包时填进来：名字 → [指纹, 字节数]。网址带指纹，内容变了网址就变
-export const url = (n) => n + (FILES[n] ? "?v=" + FILES[n][0] : ""), asset = (n) => url("assets/" + n + ".webp");
+let now = "queen"; export const use = (id) => (now = id); // 现在是哪个主题
+export const url = (n) => n + (FILES[n] ? "?v=" + FILES[n][0] : ""), own = (f, id = now) => { const n = "assets/" + id + "/" + f; return url(FILES[n] ? n : "assets/" + f); }, asset = (n) => own(n + ".webp"); // 主题文件夹里有就用主题的，没有就用共用的
 const abs = (u) => new URL(u, location.href).href, wait = (ms) => new Promise((r) => setTimeout(r, ms)), jobs = new Map(), kept = new Set(), me = import.meta.url;
 const box = globalThis.caches ? caches.open(BOX).catch(() => null) : Promise.resolve(null);
-export async function missing() { const c = await box, have = new Set(c ? (await c.keys()).map((r) => r.url) : []); return Object.keys(FILES).filter((n) => !have.has(abs(url(n)))); }
+// 还缺哪些：共用的 + 这个主题自己的
+export async function missing(id) { const c = await box, have = new Set(c ? (await c.keys()).map((r) => r.url) : []); return Object.keys(FILES).filter((n) => (!/^assets\/[^/]+\//.test(n) || n.startsWith("assets/" + id + "/")) && !have.has(abs(url(n)))); }
 async function down(u, tick) {
   for (let i = 0; ; i++) {
     let got = 0, idle; const stop = new AbortController(), alive = () => { clearTimeout(idle); idle = setTimeout(() => stop.abort(), 15000); }; // 15 秒没动静就断开重来
