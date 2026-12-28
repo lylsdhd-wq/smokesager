@@ -235,11 +235,11 @@ export const FOLEY = {
   snuff: [2, 165, .035, .17, ({air}) => air(890, .43, u => pulse(u)*(1-u)**2)],
   // 点着烟头时只留一小股气流，吸气和静置时都不播放火星声。
   catchFire: [3, 1040, .028, .15, ({air}) => air(1530, .072, u => pulse(u)**1.5)],
-  tap: [3, 302, .061, .32, ({layer,ring,random}) => {
-    for (const [t,v] of [[0,1],[162,.68]]) {
-      layer("flick", t, .65*v, .88+random()*.12);
-      ring(t+17, 395+random()*45, .21*v, 7);
-    }
+  // 弹指只响一下，截取接触瞬间，纸面摩擦随即淡出。
+  tap: [3, 65, .021, .145, ({layer,random}) => {
+    layer("flick", 0, .34, .67+random()*.06, 15, 60, u => (1-u)**1.4);
+    layer("knock", 2, .22, 1.08, 0, 45, u => (1-u)**1.5);
+    layer("rub", 2, .13, .56, 170+random()*140, 56, u => ease(6*u)*(1-u)**2);
   }],
   ash: [3, 280, .022, .11, ({layer,random}) => {
     for (let i=0; i<7; i++) layer("dust", i*24+random()*14, .32*(1-i/7), .8+random()*.28);
