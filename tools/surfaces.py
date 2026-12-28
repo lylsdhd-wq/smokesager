@@ -11,10 +11,9 @@ for i in range(150):
     h+=amp*np.clip(1-np.abs(d)/r,0,1)*r*ss(L,L*.45,np.abs(t))
 h=cv2.GaussianBlur(h,(0,0),1.1); big=cv2.GaussianBlur(rng.normal(0,1,(H,W)).astype(np.float32),(0,0),.8*S); h+=big/big.std()*.012
 save('foil-d',h,S,.15+.07*cv2.GaussianBlur(rng.random((H,W)).astype(np.float32),(0,0),1.0),np.full((H,W),0,np.float32),1.2,88)
-# 金属拉丝和细划痕：打火机内胆、烟囱、盖子里面
-N=768; b=rng.normal(0,1,(N,N)).astype(np.float32); b=np.hstack([b]*3); b=cv2.GaussianBlur(b,(0,0),sigmaX=42,sigmaY=.75)[:,N:2*N]; b/=b.std(); sc=np.zeros((N,N),np.float32)
-for i in range(90): x0,y0=rng.integers(0,N,2); a=rng.normal(0,.35) if i%3 else rng.uniform(0,3.1); l=rng.uniform(20,170); cv2.line(sc,(int(x0),int(y0)),(int(x0+np.cos(a)*l),int(y0+np.sin(a)*l)),float(rng.uniform(.2,1)),1,cv2.LINE_AA)
-save('steel-d',b*.0009-cv2.GaussianBlur(sc,(0,0),.7)*.0035,160,np.clip(.24+b*.013+sc*.10,0,1),np.zeros((N,N),np.float32),.5,90)
+# 金属拉丝：打火机内胆、烟囱、盖子里面。全新的，没有划痕
+N=768; b=rng.normal(0,1,(N,N)).astype(np.float32); b=np.hstack([b]*3); b=cv2.GaussianBlur(b,(0,0),sigmaX=42,sigmaY=.75)[:,N:2*N]; b/=b.std()
+save('steel-d',b*.0009,160,np.clip(.24+b*.013,0,1),np.zeros((N,N),np.float32),.5,90)
 # 纸板：长纤维 + 纸浆颗粒
 f=np.zeros((N,N),np.float32)
 for i in range(5200): x0,y0=rng.integers(-20,N+20,2); a=rng.normal(.2,.7); l=rng.uniform(6,26); k=rng.normal(0,.35); pts=np.array([[x0+np.cos(a+k*t)*l*t,y0+np.sin(a+k*t)*l*t] for t in np.linspace(0,1,5)],np.int32); cv2.polylines(f,[pts],False,float(rng.uniform(.25,1)),1,cv2.LINE_AA)

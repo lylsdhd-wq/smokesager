@@ -1,21 +1,26 @@
 // Materials: one shader paints print, hot-stamped foil, embossing and laminate in a single pass.
 import * as THREE from "three";
-import { GRIT, SAND } from "./metal.js";
+import { GRIT, SAND, grit } from "./metal.js";
 
 export const FILMS = [["matte", "哑光"], ["gloss", "亮膜"], ["pearl", "珠光"], ["rainbow", "极光"], ["ice", "碎冰"], ["wave", "水波"], ["star", "星尘"], ["prism", "棱镜"]];
 
+// 碎冰膜的裂纹：每一点属于哪块碎片，开场算好存成图；原来每个像素要找九块
+let cellTex = null; function cells() {
+  if (cellTex) return cellTex; const W = 1536, H = 1093, Z = 2.3, d = new Uint8Array(W * H * 4), fr = (v) => v - Math.floor(v), hx = (x, y) => fr(Math.sin(x * 127.1 + y * 311.7) * 43758.5453), hy = (x, y) => fr(Math.sin(x * 269.5 + y * 183.3) * 43758.5453), nx = Math.ceil(15.6 * Z) + 3, ny = Math.ceil(11.1 * Z) + 3, P = []; for (let y = -1; y < ny; y++) for (let x = -1; x < nx; x++) P.push(x + hx(x, y), y + hy(x, y));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = ((i + 0.5) / W) * 15.6 * Z, y = ((j + 0.5) / H) * 11.1 * Z, cx = Math.floor(x), cy = Math.floor(y); let a = 9, b = 9, ix = 0, iy = 0; for (let v = cy - 1; v <= cy + 1; v++) for (let u = cx - 1; u <= cx + 1; u++) { const k = ((v + 1) * (nx + 1) + u + 1) * 2, dx = P[k] - x, dy = P[k + 1] - y, q = dx * dx + dy * dy; if (q < a) { b = a; a = q; ix = u; iy = v; } else if (q < b) b = q; } const o = (j * W + i) * 4; d[o] = ix + 1; d[o + 1] = iy + 1; d[o + 2] = Math.min(255, (Math.sqrt(b) - Math.sqrt(a)) * 1000); d[o + 3] = 255; }
+  cellTex = new THREE.DataTexture(d, W, H); cellTex.minFilter = cellTex.magFilter = THREE.LinearFilter; cellTex.needsUpdate = true; return cellTex; }
 export function printMaterial() {
-  const u = { uPlate: { value: null }, uFilm: { value: 4 }, uAmt: { value: 0.6 } };
+  const u = { uPlate: { value: null }, uFilm: { value: 4 }, uAmt: { value: 0.6 }, uCell: { value: null } };
   const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, vertexColors: true });
-  m.userData.u = u;
+  m.userData.u = u; m.onBeforeRender = () => { if (u.uFilm.value === 4 && !u.uCell.value) u.uCell.value = cells(); }; // 选了碎冰膜才算
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, u, { uGrit: grit, });
     const inside = (c) => c.replace("varying vec3 vNormal", "centroid varying vec3 vNormal"); // 棱上的像素只取盒子里面的法线，不往外多算
     s.vertexShader = s.vertexShader.replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex)).replace("#include <common>", "#include <common>\nattribute vec3 aT; attribute float aE; centroid varying vec3 vT; centroid varying float vE;")
       .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n vT = normalMatrix * aT; vE = aE;");
     s.fragmentShader = s.fragmentShader.replace("#include <normal_pars_fragment>", inside(THREE.ShaderChunk.normal_pars_fragment)).replace("#include <common>", `#include <common>
 ${GRIT}
-centroid varying vec3 vT; centroid varying float vE; uniform sampler2D uPlate; /* 红：烫银，绿：镭射，蓝：压凸的字，透明：警示文占的地方 */ uniform float uFilm, uAmt;
+centroid varying vec3 vT; centroid varying float vE; uniform sampler2D uPlate, uCell; /* 红：烫银，绿：镭射，蓝：压凸的字，透明：警示文占的地方 */ uniform float uFilm, uAmt;
 vec3 rainbow(float t){ return .5 + .5 * cos(6.28318 * (t + vec3(0., .33, .67))); }
 float h11(float n){ return fract(sin(n * 127.1) * 43758.5453); }
 vec2 h22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
@@ -26,10 +31,9 @@ vec4 laminate(vec2 q, float a, float b){ // colour, strength
   if (uFilm < 2.5) return vec4(mix(vec3(1.), rainbow(a * 1.6 + b + q.y * .05), .4), .3);
   if (uFilm < 3.5) return vec4(rainbow(a * 2.6 + b * 1.4 + q.x * .07 + q.y * .05), .5 + .5 * smoothstep(-.4, .6, sin((q.x * .5 + q.y) * .9 + a * 9.)));
   if (uFilm < 4.5) {
-    vec2 g = q * 2.3, c = floor(g), f = fract(g); float d1 = 9., d2 = 9.; vec2 id = vec2(0.), near = vec2(0.);
-    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); vec2 r = o + h22(c + o) - f; float d = dot(r, r); if (d < d1) { d2 = d1; d1 = d; id = c + o; near = r; } else if (d < d2) d2 = d; }
+    vec2 g = q * 2.3, w = q / vec2(15.6, 11.1), id = floor(texelFetch(uCell, ivec2(w * vec2(1536., 1093.)), 0).rg * 255. + .5) - 1., near = id + h22(id) - g;
     vec2 r = h22(id + 7.3); float an = r.x * 6.283, t = a * cos(an) + b * sin(an) + .16 * dot(near, vec2(cos(an * 1.7), sin(an * 1.7)));
-    float edge = 1. - smoothstep(.0, .055, sqrt(d2) - sqrt(d1));
+    float edge = 1. - smoothstep(.0, .055, textureLod(uCell, w, 0.).b * .255);
     return vec4(mix(rainbow(t * 2.4 + r.y), vec3(.62, .88, 1.10), .90 + edge * .1), .05 + 1.15 * pow(.5 + .5 * cos(t * 15. + r.y * 6.28), 7.) + edge * .16);
   }
   if (uFilm < 5.5) {

@@ -43,10 +43,8 @@ for c in (LD/2,LD+LW+LD/2):
 b=rrect(BX,FY,LW-.40,LH-.40,.42); m=ss(0,-.006,b); br=cv2.GaussianBlur(rng.normal(0,1,(H,W)).astype(np.float32),(0,0),sigmaX=.7,sigmaY=60); br/=br.std(); h+=-m*.014+m*br*.0005; ro=mix(ro,.24,m)
 def put(img,cx,cy,k): s=k*S; return cv2.warpAffine(img,np.array([[s,0,cx*S-img.shape[1]*s/2],[0,s,cy*S-img.shape[0]*s/2]],np.float32),(W,H),flags=cv2.INTER_AREA)
 lg=cv2.imread(LOGO,-1)[...,3].astype(np.float32)/255; a=ss(.4,.6,put(lg,BX,3.02,2.55/lg.shape[1])); st=fillp([starpts(BX+a_,b_,q) for a_,b_,q in [(-.62,4.08,.09),(0,4.12,.14),(.62,4.08,.09)]]); a=np.maximum(a,ss(.4,.6,st)); d=np.clip(dist(a)/.02,0,1); h=mix(h,-.014-.026*d,a); col=mix(col,V(C['fill']),a[...,None]); ro=mix(ro,.12,a); cc=mix(cc,1,a)
-# 镀层的细划痕和微微的不平，凹处积一点灰
-sc=np.zeros((H,W),np.float32)
-for i in range(420): x0,y0=rng.integers(0,W),rng.integers(0,round(LH*S)); q=rng.uniform(0,pi); l=rng.uniform(14,110); cv2.line(sc,(int(x0),int(y0)),(int(x0+np.cos(q)*l),int(y0+np.sin(q)*l)),float(rng.uniform(.15,.7)),1,cv2.LINE_AA)
-ro=ro+cv2.GaussianBlur(sc,(0,0),.6)*(1-cc)*.14; wv=cv2.resize(cv2.GaussianBlur(rng.normal(0,1,(H//4,W//4)).astype(np.float32),(0,0),.55*S/4),(W,H),interpolation=cv2.INTER_CUBIC); h+=wv/wv.std()*.0010
+# 元梁要全新的，不要划痕，别再往上加。镀层只留一点点不平
+wv=cv2.resize(cv2.GaussianBlur(rng.normal(0,1,(H//4,W//4)).astype(np.float32),(0,0),.55*S/4),(W,H),interpolation=cv2.INTER_CUBIC); h+=wv/wv.std()*.0010
 pat=np.clip((cv2.GaussianBlur(h,(0,0),.05*S)-h)*22,0,1)*(1-cc); col*=(1-.42*pat)[...,None]
 h=cv2.GaussianBlur(h.astype(np.float32),(0,0),.75); gx=cv2.Sobel(h,cv2.CV_32F,1,0,ksize=3)/8*S; gy=cv2.Sobel(h,cv2.CV_32F,0,1,ksize=3)/8*S; enc=lambda v:np.sign(v)*np.abs(v)**.6*.5+.5; lim=lambda v:np.clip(v,-1.5,1.5)/1.5; to=lambda v:(np.clip(v,0,1)*255+.5).astype(np.uint8)
 c=np.clip(col,0,1)**(1/2.2); cv2.imwrite(O+'zip-c.webp',to(c[...,::-1]),[cv2.IMWRITE_WEBP_QUALITY,88]); cv2.imwrite(O+'zip-d.webp',to(np.block([[enc(lim(gx)),enc(lim(gy))],[ro,cc]])),[cv2.IMWRITE_WEBP_QUALITY,88]); cv2.imwrite('/tmp/zk.png',to(c[...,::-1])[:round(LH*S)])

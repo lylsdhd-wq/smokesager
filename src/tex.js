@@ -24,6 +24,9 @@ export function unpacker(renderer, P) {
     slopes: P.mat(H(false) + "float d(float a){ a = a * 2. - 1.; return sign(a) * pow(abs(a), 1. / .6) * 1.5; } void main(){ gl_FragColor = vec4(d(q(vec2(0.))), d(q(vec2(1., 0.))), q(vec2(0., 1.)), q(vec2(1.))); }", { t: { value: null }, px: { value: new THREE.Vector2() } }),
     mask: P.mat("uniform sampler2D t; uniform vec2 px; void main(){ float m = texture2D(t, vec2(v.x, v.y)).r; gl_FragColor = vec4(m, mix(.80, .24, m), m, 1.); }", { t: { value: null }, px: { value: new THREE.Vector2() } }),
     merge: P.mat("uniform sampler2D t, u; uniform vec2 px; void main(){ vec3 a = texture2D(t, v).rgb, b = texture2D(u, v).rgb; gl_FragColor = vec4(a.g, a.b, b.r, b.g); }", { t: { value: null }, u: { value: null }, px: { value: new THREE.Vector2() } }),
+    // wear：刻槽有多凹、棱有多凸、离珐琅边多近；fall：珐琅往哪边鼓下去。外壳每个像素都要用，开场算一次
+    wear: P.mat("uniform sampler2D t, u; uniform vec2 px; float g(vec2 o){ return texture2D(u, v + o).r; } float k(vec2 e){ return texture2D(t, v + vec2(e.x, 0.)).x - texture2D(t, v - vec2(e.x, 0.)).x + texture2D(t, v + vec2(0., e.y)).y - texture2D(t, v - vec2(0., e.y)).y; } void main(){ float a = k(px * 1.2) * 2.2, b = k(px * 4.8) * 1.3; vec2 w = px * 6.; gl_FragColor = vec4(clamp(max(-a, -b), 0., 1.), clamp(a, 0., 1.), g(vec2(0.)) * (1. - .25 * (g(vec2(w.x, 0.)) + g(vec2(-w.x, 0.)) + g(vec2(0., w.y)) + g(vec2(0., -w.y)))), 1.); }", { t: { value: null }, u: { value: null }, px: { value: new THREE.Vector2() } }),
+    fall: P.mat("uniform sampler2D t, u; uniform vec2 px; float g(vec2 o){ return texture2D(u, v + o).r; } void main(){ vec2 w = px * 6.; gl_FragColor = vec4(vec2(g(vec2(w.x, 0.)) - g(vec2(-w.x, 0.)), g(vec2(0., w.y)) - g(vec2(0., -w.y))) * .5 + .5, 0., 1.); }", { t: { value: null }, u: { value: null }, px: { value: new THREE.Vector2() } }),
     cigmask: P.mat("uniform sampler2D t; uniform vec2 px; void main(){ vec3 c = texture2D(t, v).rgb; gl_FragColor = vec4(c.b / .733, c.g, c.b / .733, 1.); }", { t: { value: null }, px: { value: new THREE.Vector2() } }),
   };
   const out = (w, h, half, mips = true) => { const r = new THREE.WebGLRenderTarget(w, h, { type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4 }); return r; };
@@ -35,6 +38,7 @@ export function unpacker(renderer, P) {
     async planes(n) { const s = await raw(n), T = pass("planes", s.t, out(s.w / 2, s.h / 2, false)); s.done(); return T; },
     async slopes(n) { const s = await raw(n), T = pass("slopes", s.t, out(s.w / 2, s.h / 2, true, false)); s.done(); return T; },
     async mask(n) { const s = await raw(n), T = pass("mask", s.t, out(s.w, s.h, false)); s.done(); return upright(T); },
+    wear(n, o) { const s = (k, d) => pass(k, n, out(n.image.width / d, n.image.height / d, false), o); return [s("wear", 1), s("fall", 2)]; },
     merge(a, b) { const A = fromCanvas(a, { srgb: false }), B = fromCanvas(b, { srgb: false }), T = pass("merge", A, out(a.width, a.height, false), B); A.dispose(); B.dispose(); return T; },
     cigmask(c) { const A = fromCanvas(c, { srgb: false }), T = pass("cigmask", A, out(c.width, c.height, false)); A.dispose(); return upright(T); },
   };

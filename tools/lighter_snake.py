@@ -21,10 +21,6 @@ def petals(ps):
     return m.astype(np.float32)/255
 corner=np.min([np.abs(x-c) for c in (0,LD,LD+LW,2*LD+LW,P)],0); seam=np.abs(y-SEAM); rim=np.minimum(y,np.maximum(LH-y,0)); edge=np.minimum(np.minimum(corner*.9,seam*1.5),rim*1.1)
 brush=noise(.8,70); steel=V((.86,.87,.86)); brass=V((.90,.66,.34))
-def scratches(n,l0,l1,wid=1):
-    m=np.zeros((H,W),np.float32)
-    for i in range(n): x0,y0=rng.integers(0,W),rng.integers(0,round(LH*S)); q=rng.normal(.9,.9); l=rng.uniform(l0,l1); cv2.line(m,(int(x0),int(y0)),(int(x0+np.cos(q)*l),int(y0+np.sin(q)*l)),float(rng.uniform(.3,1)),wid,cv2.LINE_AA)
-    return m
 if 1:
     base=V((.30,.31,.30)); col*=base; ro[:]=.16; f=rrect(FX,FY,LW-.40,LH-.40,.40); bf=rrect(BX,FY,LW-.40,LH-.40,.40); win=ss(.004,-.004,np.minimum(f,bf))
     c1=cv2.remap(noise(58,44),X+noise(16)*11,Y+noise(16)*11,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT); c2=cv2.remap(noise(50,40),X+noise(14)*10,Y+noise(14)*10,cv2.INTER_LINEAR,borderMode=cv2.BORDER_REFLECT)

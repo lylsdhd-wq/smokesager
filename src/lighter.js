@@ -21,7 +21,7 @@ function shell(rows, { inside = false, capTop = false, capBottom = false, inset 
 
 // 外壳是离线做好的深雕（zip-c 颜色、zip-d 斜率/粗糙度/珐琅层，crown-* 是王冠徽章）。学高级款的做法：正面不印人，
 //   用她卡上那圈银框做深雕窗格，银熏黑底，窗里是放射机刻纹盖透明冰蓝珐琅，王冠是贴上去的立体金属（镶过冰晶，元梁嫌廉价，拿掉了）；背面只刻签名和标志。
-export async function loadLighter(U, th) { const badge = th.emblem || "crown", crowned = badge === "crown", [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO]] = await Promise.all([color("zip-c"), U.relief("zip-d"), crowned ? color("crown-c") : null, crowned ? U.relief("crown-d") : [], U.relief("steel-d")]); return { badge, map, normal, orm, crown, crownN, crownO, steelN, steelO }; }
+export async function loadLighter(U, th) { const badge = th.emblem || "crown", crowned = badge === "crown", [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO]] = await Promise.all([color("zip-c"), U.relief("zip-d"), crowned ? color("crown-c") : null, crowned ? U.relief("crown-d") : [], U.relief("steel-d")]); const [wear, fall] = U.wear(normal, orm); return { badge, map, normal, orm, wear, fall, crown, crownN, crownO, steelN, steelO }; }
 // 立体的胖星星：一圈圈往里收、往上鼓
 function puffy(r, h, turn = 0.16) {
   const ring = starPath(r, turn, 9), n = ring.length, K = 14, p = [], ix = []; for (let k = 0; k <= K; k++) { const t = Math.cos((k / K) * Math.PI * 0.5) ** 0.72, z = h * Math.sin((k / K) * Math.PI * 0.5) ** 0.92; for (const [x, y] of ring) p.push(x * t, -y * t, z); }
@@ -30,32 +30,30 @@ function puffy(r, h, turn = 0.16) {
 }
 
 // 外壳的表面。珐琅有厚度：底下的刻纹随角度错开，斜着看颜色更深，贴着金属边积厚一圈，釉面微微鼓起；金属刻槽里发黑，棱上磨亮
-function skinned(m) {
+function skinned(m, T) {
   finish(m, { key: "skin", from: 0.8, to: 1.5, vpars: "\nattribute vec3 aT; centroid varying vec3 vTg;", vertex: "\n vTg = normalMatrix * aT;", pars: "\ncentroid varying vec3 vTg;",
     shade: `
- roughnessFactor = mix(roughnessFactor, max(roughnessFactor, texture2D(roughnessMap, vRoughnessMapUv, 4.).g - .02), (1. - en) * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11))));
- { vec2 cv = tap(e.x, 0.) + tap(0., e.y), wv = tap(e.x * 4., 0.) + tap(0., e.y * 4.); float bend = cv.x * 2.2, wide = wv.x * 1.3, cav = smoothstep(.16, .95, max(-bend, -wide)) * (1. - en) * (1. - .95 * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11)))), top = smoothstep(.10, .9, bend) * (1. - en);
+ { float cav = smoothstep(.16, .95, wr.r) * (1. - en) * (1. - .95 * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11)))), top = smoothstep(.10, .9, wr.g) * (1. - en);
    diffuseColor.rgb *= 1. - .72 * cav; float g = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + .10, top * .7); roughnessFactor = clamp(roughnessFactor + .28 * cav - .06 * top, .1, 1.);
    linen = (1. - en) * smoothstep(.16, .34, roughnessFactor) * (1. - cav); float b = hair(vec2(vNormalMapUv.y * 6.2, vNormalMapUv.x * 10.2)) * linen; normal = normalize(normal + tT * b * .05); roughnessFactor *= 1. + b * .4; }`,
     light: `
  material.anisotropy *= linen; material.alphaT = mix(pow2(material.roughness), 1., pow2(material.anisotropy));` });
-  const base = m.onBeforeCompile; m.onBeforeCompile = (s) => { base(s); s.fragmentShader = s.fragmentShader
-    .replace("void main() {", `float glaze(vec2 u){ return texture2D(clearcoatMap, u).r; }
-vec2 tap(float x, float y){ vec2 o = vec2(x, y); vec2 d = texture2D(normalMap, vNormalMapUv + o).xy - texture2D(normalMap, vNormalMapUv - o).xy; return vec2(x > 0. ? d.x : d.y, 0.); }
+  const base = m.onBeforeCompile; m.onBeforeCompile = (s) => { base(s); s.uniforms.uWear = { value: T.wear }; s.uniforms.uFall = { value: T.fall }; s.fragmentShader = s.fragmentShader
+    .replace("void main() {", `uniform sampler2D uWear, uFall; float glaze(vec2 u){ return texture2D(clearcoatMap, u).r; }
 void main() {`)
     .replace("#include <map_fragment>", `
- vec3 tV = normalize(vViewPosition), tN = normalize(vNormal), tT = normalize(vTg), tB = cross(tN, tT); float nv = max(dot(tV, tN), .3), linen = 0.; vec2 e = max(1.2 / vec2(textureSize(normalMap, 0)), .7 * (abs(dFdx(vNormalMapUv)) + abs(dFdy(vNormalMapUv))));
+ vec3 tV = normalize(vViewPosition), tN = normalize(vNormal), tT = normalize(vTg), tB = cross(tN, tT); float nv = max(dot(tV, tN), .3), linen = 0.; vec4 wr = texture2D(uWear, vNormalMapUv);
  float en = glaze(vNormalMapUv); vec2 deep = -vec2(dot(tV, tT) / 10.2, dot(tV, tB) / 6.2) / nv * .034 * en; deep *= smoothstep(.35, .9, glaze(vNormalMapUv + deep));
- vec2 w = e * 5., gx = vec2(glaze(vNormalMapUv + vec2(w.x, 0.)), glaze(vNormalMapUv - vec2(w.x, 0.))), gy = vec2(glaze(vNormalMapUv + vec2(0., w.y)), glaze(vNormalMapUv - vec2(0., w.y))); float wall = en * (1. - .25 * (gx.x + gx.y + gy.x + gy.y)); vec2 fall = vec2(gx.x - gx.y, gy.x - gy.y) * en;
+ float wall = wr.b; vec2 fall = (texture2D(uFall, vNormalMapUv).rg * 2. - 1.) * en;
  ` + THREE.ShaderChunk.map_fragment.replace("vMapUv", "vMapUv + deep * vec2(1., -1.)") + `
  diffuseColor.rgb = mix(diffuseColor.rgb, pow(max(diffuseColor.rgb, 0.), vec3(1. + .55 * (1. / nv - 1.))) * (1. - .55 * smoothstep(0., .5, wall)), en);`)
-    .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("vNormalMapUv", "vNormalMapUv + deep").replaceAll("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1. - .9 * (1. - en) * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11))) * (1. - smoothstep(.35, 1.1, length(mapN.xy)))); /* 光面上的细划痕收轻，深刻的不动 */"))
+    .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("vNormalMapUv", "vNormalMapUv + deep"))
     .replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n clearcoatNormal = normalize(clearcoatNormal - (tT * fall.x + tB * fall.y) * .38);"); }; return m;
 }
 
 export function buildLighter(T, env) { // env：金属专用的灯
   const group = new THREE.Group(), inner = new THREE.Group(); inner.position.y = -LH / 2; group.add(inner);
-  const skin = skinned(new THREE.MeshPhysicalMaterial({ anisotropy: 0.32, map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 })), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }), dull = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3, anisotropy: 0.4, anisotropyRotation: Math.PI / 2 }), { key: "dull", cm: [4.8, 4.8], hair: 0.06, to: 1 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
+  const skin = skinned(new THREE.MeshPhysicalMaterial({ anisotropy: 0.32, map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 }), T), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }), dull = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3, anisotropy: 0.4, anisotropyRotation: Math.PI / 2 }), { key: "dull", cm: [4.8, 4.8], hair: 0.06, to: 1 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
   const TILE = 4.8, perCm = (g) => { const u = g.attributes.uv, kind = g.type, k = kind === "ExtrudeGeometry" ? [1, 1] : kind === "BoxGeometry" ? [1.2, 1.2] : kind === "CylinderGeometry" ? [0.6, 0.5] : [P, SH]; if (!g.userData.cm) { g.userData.cm = true; for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) * k[0]) / TILE, (u.getY(i) * k[1]) / TILE); } return g; };
   const add = (g, m, p = inner, x = 0, y = 0, z = 0) => { if (m === steel || m === dull) perCm(g); const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; };
   const body = add(shell([...[0, 1, 2, 3, 4, 5, 6].map((i) => { const a = (Math.PI / 2) * (1 - i / 6), r = 0.1; return [r - Math.sin(a) * r, r * (1 - Math.cos(a)), -Math.sin(a)]; }), ...[0, 1, 2, 3].map((i) => { const a = (Math.PI / 2) * (i / 3), r = 0.022; return [SPLIT - r + Math.sin(a) * r, r * (1 - Math.cos(a)), Math.sin(a) * 0.98]; })], { capBottom: true }), skin);

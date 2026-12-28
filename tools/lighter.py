@@ -48,10 +48,8 @@ def cut(mk,depth,c,rough=.5):
     d=bevel(mk,.03); a=ss(.35,.65,mk); h-=a*d*depth; col=mix(col,np.array(c,np.float32),a[...,None]); ro=mix(ro,rough,a)
 sg=cv2.imread(A+'sign.webp',-1)[...,3].astype(np.float32)/255; ys,xs=np.where(sg>.3); sg=sg[ys.min():ys.max()+1,xs.min():xs.max()+1]; k=2.75/sg.shape[1]; cut(put(sg,BXc,2.55,k),.045,(.045,.052,.070))
 lg=cv2.imread(A+'logo.webp',-1)[...,3].astype(np.float32)/255; cut(put(lg,BXc,4.62,1.35/1000),.022,(.045,.052,.070))
-# 手上摸出来的细划痕，镀层也不是绝对平
-sc=np.zeros((H,W),np.float32)
-for i in range(520): x0,y0=rng.integers(0,W),rng.integers(0,round(LH*S)); a=rng.uniform(0,pi); l=rng.uniform(14,120); cv2.line(sc,(int(x0),int(y0)),(int(x0+np.cos(a)*l),int(y0+np.sin(a)*l)),float(rng.uniform(.15,.8)),1,cv2.LINE_AA)
-sc=cv2.GaussianBlur(sc,(0,0),.6)*(1-cc); ro=ro+sc*.16; wv=cv2.GaussianBlur(rng.normal(0,1,(H//4,W//4)).astype(np.float32),(0,0),.55*S/4); wv=cv2.resize(wv/wv.std(),(W,H),interpolation=cv2.INTER_CUBIC); h+=wv*.0011
+# 元梁要全新的，不要划痕，别再往上加。镀层只留一点点不平
+wv=cv2.GaussianBlur(rng.normal(0,1,(H//4,W//4)).astype(np.float32),(0,0),.55*S/4); wv=cv2.resize(wv/wv.std(),(W,H),interpolation=cv2.INTER_CUBIC); h+=wv*.0011
 # 熏黑：凹处积灰，凸边磨亮
 bl=cv2.GaussianBlur(h,(0,0),.05*S); pat=np.clip((bl-h)*26,0,1)*(1-cc); col*=(1-.55*pat)[...,None]
 f=.10; bd=np.minimum(np.minimum(x-LD,LD+LW-x),1); 
