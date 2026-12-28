@@ -16,9 +16,9 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // Points around the pack, starting after the back-left corner: left, front, right, back.
 export const ring = (inset = 0, r = 0.09, fine = false) => ringOf(W, D, inset, r, fine);
-export function ringOf(W, D, inset, r, fine) {
+export function ringOf(W, D, inset, r, fine, seg = 5) {
   const P = 2 * (W + D);
-  const hw = W / 2 - inset, hd = D / 2 - inset, rr = Math.max(0.02, r - inset), out = [], seg = 5;
+  const hw = W / 2 - inset, hd = D / 2 - inset, rr = Math.max(0.02, r - inset), out = [];
   const line = (x0, z0, x1, z1, nx, nz, u0, u1, n) => {
     for (let i = 0; i <= n; i++) { const t = i / n; out.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, nx, nz, u: u0 + (u1 - u0) * t }); }
   };

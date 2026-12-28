@@ -1,13 +1,13 @@
 // A flip-top windproof lighter in the same theme. 57 x 38 x 13 mm, five-barrel hinge, sixteen-hole chimney.
 import * as THREE from "three";
-import { ringOf, Mesher } from "./geo.js";
+import { ringOf, Mesher } from "./geo.js"; import { finish } from "./metal.js";
 import { buildInsert } from "./insert.js"; import { color, free } from "./tex.js"; import { starPath } from "./print.js";
 
 export const LW = 3.8, LH = 5.7, LD = 1.3, SPLIT = 3.52;
 const P = 2 * (LW + LD), SH = LH + 0.5, R = 0.24;
 
 function shell(rows, { inside = false, capTop = false, capBottom = false, inset = 0 } = {}) {
-  const M = new Mesher(), s = inside ? -1 : 1, base = ringOf(LW, LD, inset, R, false); let prev = null, last;
+  const M = new Mesher(), s = inside ? -1 : 1, base = ringOf(LW, LD, inset, R, false, 12); let prev = null, last;
   const chrome = (x, z) => [(x + LW) / (P * 1.2), 0.25 / SH];
   for (const [y, off, ny] of rows) {
     const k = Math.sqrt(1 - ny * ny), cur = base.map((p) => M.v(p.x - p.nx * off, y, p.z - p.nz * off, p.nx * k * s, ny * s, p.nz * k * s, p.u / P, 1 - (LH - y) / SH, p.nz, 0, -p.nx));
@@ -29,24 +29,48 @@ function puffy(r, h, turn = 0.16) {
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
 
+// 外壳的表面。珐琅有厚度：底下的刻纹随角度错开，斜着看颜色更深，贴着金属边积厚一圈，釉面微微鼓起；金属刻槽里发黑，棱上磨亮
+function skinned(m) {
+  finish(m, { key: "skin", from: 0.8, to: 1.5, vpars: "\nattribute vec3 aT; centroid varying vec3 vTg;", vertex: "\n vTg = normalMatrix * aT;", pars: "\ncentroid varying vec3 vTg;",
+    shade: `
+ roughnessFactor = mix(roughnessFactor, max(roughnessFactor, texture2D(roughnessMap, vRoughnessMapUv, 4.).g - .02), (1. - en) * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11))));
+ { vec2 cv = tap(e.x, 0.) + tap(0., e.y), wv = tap(e.x * 4., 0.) + tap(0., e.y * 4.); float bend = cv.x * 2.2, wide = wv.x * 1.3, cav = smoothstep(.16, .95, max(-bend, -wide)) * (1. - en) * (1. - .95 * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11)))), top = smoothstep(.10, .9, bend) * (1. - en);
+   diffuseColor.rgb *= 1. - .72 * cav; float g = dot(diffuseColor.rgb, vec3(.3, .59, .11)); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + .10, top * .7); roughnessFactor = clamp(roughnessFactor + .28 * cav - .06 * top, .1, 1.);
+   linen = (1. - en) * smoothstep(.16, .34, roughnessFactor) * (1. - cav); float b = hair(vec2(vNormalMapUv.y * 6.2, vNormalMapUv.x * 10.2)) * linen; normal = normalize(normal + tT * b * .05); roughnessFactor *= 1. + b * .4; }`,
+    light: `
+ material.anisotropy *= linen; material.alphaT = mix(pow2(material.roughness), 1., pow2(material.anisotropy));` });
+  const base = m.onBeforeCompile; m.onBeforeCompile = (s) => { base(s); s.fragmentShader = s.fragmentShader
+    .replace("void main() {", `float glaze(vec2 u){ return texture2D(clearcoatMap, u).r; }
+vec2 tap(float x, float y){ vec2 o = vec2(x, y); vec2 d = texture2D(normalMap, vNormalMapUv + o).xy - texture2D(normalMap, vNormalMapUv - o).xy; return vec2(x > 0. ? d.x : d.y, 0.); }
+void main() {`)
+    .replace("#include <map_fragment>", `
+ vec3 tV = normalize(vViewPosition), tN = normalize(vNormal), tT = normalize(vTg), tB = cross(tN, tT); float nv = max(dot(tV, tN), .3), linen = 0.; vec2 e = max(1.2 / vec2(textureSize(normalMap, 0)), .7 * (abs(dFdx(vNormalMapUv)) + abs(dFdy(vNormalMapUv))));
+ float en = glaze(vNormalMapUv); vec2 deep = -vec2(dot(tV, tT) / 10.2, dot(tV, tB) / 6.2) / nv * .034 * en; deep *= smoothstep(.35, .9, glaze(vNormalMapUv + deep));
+ vec2 w = e * 5., gx = vec2(glaze(vNormalMapUv + vec2(w.x, 0.)), glaze(vNormalMapUv - vec2(w.x, 0.))), gy = vec2(glaze(vNormalMapUv + vec2(0., w.y)), glaze(vNormalMapUv - vec2(0., w.y))); float wall = en * (1. - .25 * (gx.x + gx.y + gy.x + gy.y)); vec2 fall = vec2(gx.x - gx.y, gy.x - gy.y) * en;
+ ` + THREE.ShaderChunk.map_fragment.replace("vMapUv", "vMapUv + deep * vec2(1., -1.)") + `
+ diffuseColor.rgb = mix(diffuseColor.rgb, pow(max(diffuseColor.rgb, 0.), vec3(1. + .55 * (1. / nv - 1.))) * (1. - .55 * smoothstep(0., .5, wall)), en);`)
+    .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("vNormalMapUv", "vNormalMapUv + deep").replaceAll("mapN.xy *= normalScale;", "mapN.xy *= normalScale * (1. - .9 * (1. - en) * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11))) * (1. - smoothstep(.35, 1.1, length(mapN.xy)))); /* 光面上的细划痕收轻，深刻的不动 */"))
+    .replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n clearcoatNormal = normalize(clearcoatNormal - (tT * fall.x + tB * fall.y) * .38);"); }; return m;
+}
+
 export function buildLighter(T, env) { // env：金属专用的灯
   const group = new THREE.Group(), inner = new THREE.Group(); inner.position.y = -LH / 2; group.add(inner);
-  const skin = new THREE.MeshPhysicalMaterial({ map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 }), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = new THREE.MeshStandardMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95 }), dull = new THREE.MeshStandardMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
+  const skin = skinned(new THREE.MeshPhysicalMaterial({ anisotropy: 0.32, map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 })), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }), dull = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3, anisotropy: 0.4, anisotropyRotation: Math.PI / 2 }), { key: "dull", cm: [4.8, 4.8], hair: 0.06, to: 1 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
   const TILE = 4.8, perCm = (g) => { const u = g.attributes.uv, kind = g.type, k = kind === "ExtrudeGeometry" ? [1, 1] : kind === "BoxGeometry" ? [1.2, 1.2] : kind === "CylinderGeometry" ? [0.6, 0.5] : [P, SH]; if (!g.userData.cm) { g.userData.cm = true; for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) * k[0]) / TILE, (u.getY(i) * k[1]) / TILE); } return g; };
   const add = (g, m, p = inner, x = 0, y = 0, z = 0) => { if (m === steel || m === dull) perCm(g); const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; };
-  const body = add(shell([[0, 0.05, -0.7], [0.05, 0, 0], [SPLIT - 0.02, 0, 0], [SPLIT, 0.02, 0.7]], { capBottom: true }), skin);
+  const body = add(shell([...[0, 1, 2, 3, 4, 5, 6].map((i) => { const a = (Math.PI / 2) * (1 - i / 6), r = 0.1; return [r - Math.sin(a) * r, r * (1 - Math.cos(a)), -Math.sin(a)]; }), ...[0, 1, 2, 3].map((i) => { const a = (Math.PI / 2) * (i / 3), r = 0.022; return [SPLIT - r + Math.sin(a) * r, r * (1 - Math.cos(a)), Math.sin(a) * 0.98]; })], { capBottom: true }), skin);
   add(shell([[1.5, 0, 0], [SPLIT, 0, 0]], { inset: 0.085, inside: true }), dull); add(shell([[SPLIT, 0.02, 1], [SPLIT, 0.085, 1]]), steel); // 壳口看得到铁皮的厚度
   const lid = new THREE.Group(), lidIn = new THREE.Group(); lid.position.set(-LW / 2 - 0.02, SPLIT + 0.01, 0); lidIn.position.copy(lid.position).negate(); lid.add(lidIn); inner.add(lid);
-  const round = [0, 1, 2, 3, 4, 5].map((i) => { const a = (Math.PI / 2) * (i / 5), r = 0.17; return [LH - r + Math.sin(a) * r, r * (1 - Math.cos(a)), Math.sin(a)]; });
-  const lidOut = add(shell([[SPLIT + 0.02, 0.02, -0.7], [SPLIT + 0.04, 0, 0], ...round], { capTop: true }), skin, lidIn);
+  const round = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = (Math.PI / 2) * (i / 8), r = 0.17; return [LH - r + Math.sin(a) * r, r * (1 - Math.cos(a)), Math.sin(a)]; });
+  const lidOut = add(shell([...[3, 2, 1, 0].map((i) => { const a = (Math.PI / 2) * (i / 3), r = 0.022; return [SPLIT + 0.02 + r - Math.sin(a) * r, r * (1 - Math.cos(a)), -Math.sin(a) * 0.98]; }), ...round], { capTop: true }), skin, lidIn);
   add(shell([[SPLIT + 0.02, 0, 0], [LH - 0.2, 0, 0], [LH - 0.08, 0.1, 0.8]], { inset: 0.09, inside: true, capTop: true }), dull, lidIn); add(shell([[SPLIT + 0.02, 0.09, -1], [SPLIT + 0.02, 0.02, -1]]), steel, lidIn);
-  for (let i = 0; i < 5; i++) { const h = add(new THREE.LatheGeometry([[0, -0.094], [0.068, -0.094], [0.084, -0.078], [0.084, 0.078], [0.068, 0.094], [0, 0.094]].map(([x, y]) => new THREE.Vector2(x, y)), 18), steel, i % 2 ? lid : inner, i % 2 ? 0 : -LW / 2 - 0.02, i % 2 ? 0 : SPLIT + 0.01, (i - 2) * 0.2); h.rotation.x = Math.PI / 2; }
+  for (let i = 0; i < 5; i++) { const h = add(new THREE.LatheGeometry([[0, -0.094], [0.068, -0.094], [0.084, -0.078], [0.084, 0.078], [0.068, 0.094], [0, 0.094]].map(([x, y]) => new THREE.Vector2(x, y)), 28), steel, i % 2 ? lid : inner, i % 2 ? 0 : -LW / 2 - 0.02, i % 2 ? 0 : SPLIT + 0.01, (i - 2) * 0.2); h.rotation.x = Math.PI / 2; }
   // insert
   add(shell([[1.4, 0, 0], [SPLIT + 0.1, 0, 0], [SPLIT + 0.13, 0.04, 0.8]], { inset: 0.1, capTop: true }), steel);
   const y0 = SPLIT + 0.13, { wheel, cam } = buildInsert(inner, y0, { steel, env });
   // 徽章：卡比是立体金星；女王是王冠，几层叠出厚度，最上面一层带浮雕
-  if (T.badge === "star") add(puffy(0.80, 0.27), new THREE.MeshPhysicalMaterial({ color: 0xffc64a, metalness: 1, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.8 }), lidIn, 0, LH - 1.18, LD / 2 - 0.03);
-  else if (T.badge === "crown") { const cg = new THREE.PlaneGeometry(2.72, 2.72 * T.crown.aspect), cm = (o) => new THREE.MeshPhysicalMaterial({ map: T.crown, alphaTest: 0.5, metalness: 1, roughness: 0.3, side: THREE.DoubleSide, ...o }), under = cm({ color: 0x5a6472 });
+  if (T.badge === "star") add(puffy(0.80, 0.27), finish(new THREE.MeshPhysicalMaterial({ color: 0xffc64a, metalness: 1, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.8 }), { key: "star", from: 0.8, to: 1.5 }), lidIn, 0, LH - 1.18, LD / 2 - 0.03);
+  else if (T.badge === "crown") { const cg = new THREE.PlaneGeometry(2.72, 2.72 * T.crown.aspect), cm = (o) => finish(new THREE.MeshPhysicalMaterial({ map: T.crown, alphaTest: 0.5, metalness: 1, roughness: 0.3, side: THREE.DoubleSide, ...o }), { key: "crown" + (o.normalMap ? 1 : 0), from: 0.7, to: 1.4 }), under = cm({ color: 0x5a6472 });
   for (let i = 0; i < 5; i++) add(cg, i < 4 ? under : cm({ normalMap: T.crownN, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 1, roughnessMap: T.crownO, clearcoat: 1, clearcoatMap: T.crownO, envMap: env, envMapIntensity: 0.66 }), lidIn, 0, LH - 1.18, LD / 2 + 0.012 + i * 0.016); }
   const own = new Map(); group.traverse((o) => { if (o.material?.envMap) own.set(o.material, o.material.envMapIntensity); });
   let lidAt = 0, lidGo = 0, lidV = 0;
@@ -63,17 +87,25 @@ export function buildLighter(T, env) { // env：金属专用的灯
   return me;
 }
 
-// flame: a teardrop of moving noise, blue at the wick
+// 火苗：照着真 Zippo 的特写做的。边是利的；棉芯上头一段几乎透明，上沿拱起来，再往上由棕橙到黄到白；外面包一圈细橙边，根上两侧一线蓝
 export function buildFlame() {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: 0 }, uOn: { value: 0 }, uLean: { value: 0 }, uPull: { value: 0 } },
-    vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    vertexShader: "varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: `varying vec2 v; uniform float uT, uOn, uLean, uPull;
-float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
-void main(){ float y = v.y, x = (v.x - .5) * 2.; float t = uT; float H = (.66 + .12 * n(vec2(t * 2.3, 1.)) + .04 * sin(t * 11.)) * uOn;
- float sway = (n(vec2(t * 1.1, y * 1.3)) - .5) * .55 * y + (n(vec2(t * 3.4 , y * 3. - t * 3.)) - .5) * .28 * y + uLean * y * y; x -= sway; x += (n(vec2(x * 3., y * 5. - t * 4.5)) - .5) * .16 * smoothstep(.1, .7, y);
- float q = clamp(y / max(H, .01), 0., 1.2); float w = .30 * pow(q + .02, .38) * pow(max(1. - q, 0.), .72) * 1.35 + .012; float d = abs(x) / max(w, .001); float body = smoothstep(1.08, .30, d) * step(q, 1.);
- vec3 col = mix(vec3(1., .36, .05), vec3(1., .74, .26), smoothstep(1., .35, d)); col = mix(col, vec3(1., .95, .74), smoothstep(.62, .0, d) * smoothstep(.12, .42, q) * smoothstep(1., .55, q));
- float a = body * (.30 + .70 * smoothstep(.06, .34, q)); vec3 blue = vec3(.10, .32, 1.) * exp(-q * 11.) * smoothstep(1.5, .3, abs(x) / .19) * 1.2; float halo = exp(-pow(length(vec2(x * 1.15, (y - H * .5) * 1.25)), 2.) * 7.) * .16;
- vec3 hue = mix(vec3(1., .20, .015), vec3(1., .47, .07), smoothstep(1., .45, d)); hue = mix(hue, vec3(1., .72, .28), smoothstep(.6, .05, d) * smoothstep(.10, .40, q)); float dark = smoothstep(.55, .0, d) * smoothstep(.30, .05, q); vec3 c = hue * a * a * (1.5 + 1.6 * smoothstep(.75, .1, d)) * (1. - dark * .7) + (vec3(.02, .10, .75) * exp(-q * 9.) * smoothstep(1.4, .4, abs(x) / .19) * .9 + vec3(1., .34, .08) * halo * .22) * uOn; gl_FragColor = vec4(c, clamp(a * a * .55 * (1. - dark * .6), 0., 1.)); }` });
+float h(float n){ return fract(sin(n * 127.1) * 43758.5453); } float n1(float x){ float i = floor(x), f = x - i; f = f * f * (3. - 2. * f); return mix(h(i), h(i + 1.), f) - .5; }
+void main(){ // 单位厘米，y = 0 在棉芯里，防风墙的口沿大约在 .84
+ float x = v.x, y = v.y, t = uT, on = clamp(uOn, 0., 1.3);
+ float gust = n1(t * .9) + .5 * n1(t * 2.3 + 7.), H = .35 + (2.75 + .34 * n1(t * 3.1 + 3.) + .16 * n1(t * 8.3) + .22 * gust) * on; float q = (y - .30) / max(H - .30, .05), up = max(y - .7, 0.);
+ x -= up * up * (.070 * gust + .022 * sin(t * 3.7)) + up * (.042 * sin(y * 2.6 - t * 9.) + .030 * sin(y * 4.9 - t * 15.7 + 1.)) * smoothstep(0., 1.6, up) + uLean * up * up * .30; // 越往上晃得越多，晃动是一节一节往上走的
+ float puff = 1. + .085 * sin(y * 4.2 - t * 19. + n1(t * 2.) * 3.) * smoothstep(.15, .7, q); // 火苗一鼓一鼓
+ float w = (.50 * pow(clamp(1. - q, 0., 1.), .78) + .13 * exp(-max(q, 0.) * 8.)) * puff * smoothstep(-.06, .10, q) * mix(.55, 1., min(on, 1.)), e = abs(x) - w, soft = max(fwidth(x), .006);
+ float body = smoothstep(soft + .016, -soft - .016, e) * step(q, 1.) * smoothstep(-.02, .06, q), d = clamp(abs(x) / max(w, .02), 0., 1.);
+ float arch = 1.02 + .30 * (1. - d * d) + .05 * n1(t * 4. + 11.), soot = (y - arch) / .62; // 0：刚开始发亮，1：全白
+ vec3 hot = mix(vec3(.16, .045, .012), vec3(1.05, .33, .055), smoothstep(-.42, .10, soot)); hot = mix(hot, vec3(1.95, 1.12, .16), smoothstep(.05, .50, soot)); hot = mix(hot, vec3(2.7, 2.08, .72), smoothstep(.40, 1.05, soot));
+ float rim = smoothstep(-.085, -.004, e), tip = smoothstep(.80, 1., q); hot = mix(hot, vec3(1.35, .50, .05) * mix(.5, 1., smoothstep(-.1, .6, soot)), clamp(rim * .85 + tip * .7, 0., 1.)); // 外圈和尖上凉一点，偏橙
+ float solid = mix(.10, .94, smoothstep(-.35, .55, soot)); vec3 c = hot * body * mix(.30, 1., smoothstep(-.5, .25, soot));
+ float low = smoothstep(1.55, .55, y) * smoothstep(.18, .45, y); c += vec3(.035, .16, .62) * (exp(-pow(e / .038, 2.)) * .95 + body * .10) * low * min(on, 1.); // 根上的蓝
+ vec2 g = vec2(x * .95, (y - .35 - H * .42) * .62); c += vec3(.85, .24, .045) * (.085 * exp(-dot(g, g) * 2.1) + .10 * exp(-max(e, 0.) * 9.) * smoothstep(-.1, .6, soot) * smoothstep(1.08, .82, q)) * min(on, 1.); // 空气里的暖光
+ vec2 edge = smoothstep(vec2(1.7, 4.6), vec2(1.2, 3.8), vec2(abs(v.x), v.y)) * vec2(1., smoothstep(0., .2, v.y)); gl_FragColor = vec4(c * edge.x * edge.y, clamp(body * solid * edge.x, 0., 1.) * min(on, 1.)); }` });
   const o = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 4.6).translate(0, 2.3, 0), m); o.renderOrder = 8; o.visible = false; return o;
 }

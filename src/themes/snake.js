@@ -7,7 +7,7 @@ export const FIXED = { brand: "SNAKE EATER", kana: "スネークイーター・2
 export const COLORS = [["#234a1f", "丛林"], ["#6a5a2c", "枯草"], ["#8b7a58", "沙漠"], ["#3a4a55", "雨林夜"], ["#5a2a26", "红土"], ["#26282a", "夜战"]]; // 换的是迷彩的颜色
 export const sources = ["logo", "logo-c", "three", "face", "duo", "camo", "strokes"], title = '"Slab",sans-serif', titleFile = ["Slab", "slab.woff2"];
 export const frame = "#c9b45e", inside = "#b9c79a", emblem = "shell", holes = [], light = 1.25; // holes 空：这么重的烟不打透气孔；light：吐的烟更浓
-export const label = "食蛇者", set = { smoke: [1, 1, 0.97], tray: 0xb98d45, trayInk: 0xe0bb70, beam: [0.085, 0.095, 0.07], amb: [0.2, 0.235, 0.19], stone: [0.011, 0.0135, 0.008, 0.044, 0.05, 0.032, 0.046, 0.058, 0.034] };
+export const label = "食蛇者", set = { smoke: [1, 1, 0.97], tray: 0x474b44, trayInk: 0x2f312c, beam: [0.085, 0.095, 0.07], amb: [0.2, 0.235, 0.19], stone: [0.011, 0.0135, 0.008, 0.044, 0.05, 0.032, 0.046, 0.058, 0.034] };
 export const ink = (c) => (inkOn(c.base) === "#ffffff" ? "#f3f4e8" : "#12160d");
 // 花瓣：锡纸、内衬上的小图案
 export const motif = (g, x, y, r) => { g.save(); g.translate(x, y); g.rotate(0.5 + x * 0.7 + y * 0.3); g.beginPath(); g.moveTo(-r, 0.1 * r); g.quadraticCurveTo(-0.35 * r, -0.62 * r, 0.55 * r, -0.34 * r); g.quadraticCurveTo(0.95 * r, -0.2 * r, r, 0.12 * r); g.quadraticCurveTo(0.3 * r, 0.42 * r, -r, 0.1 * r); g.fill(); g.restore(); };
