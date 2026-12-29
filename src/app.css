@@ -8,6 +8,7 @@ button, input { font: inherit; color: inherit; }
 [data-theme="kirby"] #stage { background-image: url("__POSTER_KIRBY__"); }
 [data-theme="snake"] #stage { background-image: url("__POSTER_SNAKE__"); }
 [data-theme="ryu"] #stage { background-image: url("__POSTER_RYU__"); }
+[data-theme="ds"] #stage { background-image: url("__POSTER_DS__"); }
 .live #stage { background-image: none !important; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s var(--ease); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #stage canvas.on { opacity: 1; }

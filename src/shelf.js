@@ -15,7 +15,7 @@ export async function openShelf(scene) {
   }
   const fade = (to) => o.animate([{ opacity: 1 - to }, { opacity: to }], { duration: 320, easing: "ease-in-out", fill: "forwards" }).finished, esc = (e) => e.key === "Escape" && !busy && history.back(); addEventListener("keydown", esc); x.onclick = () => !busy && history.back();
   shut = async () => { if (busy) return void history.pushState({ shelf: 1 }, ""); busy = true; removeEventListener("keydown", esc); o.style.pointerEvents = "none"; await fade(0); o.remove(); shut = null; };
-  o.append(wall, x); document.body.append(o); history.pushState({ shelf: 1 }, ""); await Promise.all([...o.querySelectorAll("img")].map((m) => m.decode().catch(() => {}))); await fade(1); busy = false; // 图都解码好了才开始淡入，不会一格一格蹦出来
+  o.append(wall, x); document.body.append(o); wall.scrollTop = pad + ((ids.indexOf(scene.theme) >> 1) + 0.5) * cell - innerHeight / 2; /* 打开就停在现在这盒的那一层 */ history.pushState({ shelf: 1 }, ""); await Promise.all([...o.querySelectorAll("img")].map((m) => m.decode().catch(() => {}))); await fade(1); busy = false; // 图都解码好了才开始淡入，不会一格一格蹦出来
   async function take(id) {
     if (busy) return; busy = true; const q = slots[id], need = await missing(id).catch(() => []); sfx.pick();
     try {

@@ -6,11 +6,11 @@ import { buildInsert } from "./insert.js"; import { color, free, heights } from 
 export const LW = 3.8, LH = 5.7, LD = 1.3, SPLIT = 3.52;
 const P = 2 * (LW + LD), SH = LH + 0.5, R = 0.24;
 
-function shell(rows, { inside = false, capTop = false, capBottom = false, inset = 0 } = {}) {
+function shell(rows, { inside = false, capTop = false, capBottom = false, inset = 0, sag = 0 } = {}) { // sag：盖顶是弧的，里面这层也跟着低一点
   const M = new Mesher(), s = inside ? -1 : 1, base = ringOf(LW, LD, inset, R, false, 12); let prev = null, last;
   const chrome = (x, z) => [(x + LW) / (P * 1.2), 0.25 / SH];
-  for (const [y, off, ny] of rows) {
-    const k = Math.sqrt(1 - ny * ny), cur = base.map((p) => M.v(p.x - p.nx * off, y, p.z - p.nz * off, p.nx * k * s, ny * s, p.nz * k * s, p.u / P, 1 - (LH - y) / SH, p.nz, 0, -p.nx));
+  for (const [y_, off, ny] of rows) {
+    const y = y_ > LH - 0.3 ? y_ - sag : y_, k = Math.sqrt(1 - ny * ny), cur = base.map((p) => M.v(p.x - p.nx * off, y, p.z - p.nz * off, p.nx * k * s, ny * s, p.nz * k * s, p.u / P, 1 - (LH - y) / SH, p.nz, 0, -p.nx));
     if (prev) for (let i = 0; i + 1 < cur.length; i++) inside ? M.quad(prev[i], cur[i], cur[i + 1], prev[i + 1]) : M.quad(prev[i], prev[i + 1], cur[i + 1], cur[i]);
     prev = cur; last = [y, off];
   }
@@ -19,9 +19,22 @@ function shell(rows, { inside = false, capTop = false, capBottom = false, inset 
   return M.build();
 }
 
+// 照真机的外形：盖顶是一道弧，四个角更圆。弧和圆角都是从照片上量的（厘米）
+export const bow = (x) => 0.0327 * Math.abs(x) ** 2.6;
+function cased(lid) { // lid：盖子，还是机身。rows 从下往上；每一圈按朝左右还是朝前后，用不同的圆角
+  const M = new Mesher(), base = ringOf(LW, LD, 0, 0.18, true, 9), rx = lid ? 0.19 : 0.24, rz = lid ? 0.14 : 0.11, lip = 0.022, N = 9; let prev = null, last;
+  const row = (at) => { const cur = base.map((p) => { const [x, y, z, nx, ny, nz] = at(p), l = Math.hypot(nx, ny, nz); return M.v(x, y, z, nx / l, ny / l, nz / l, p.u / P, 1 - (LH - y) / SH, p.nz, 0, -p.nx); }); if (prev) for (let i = 0; i + 1 < cur.length; i++) M.quad(prev[i], prev[i + 1], cur[i + 1], cur[i]); prev = cur; };
+  const edge = (i) => { const a = (Math.PI / 2) * (i / 3), d = lip * (1 - Math.cos(a)), s = lid ? -1 : 1; row((p) => [p.x - p.nx * d, lid ? SPLIT + 0.02 + lip * (1 - Math.sin(a)) : SPLIT - lip * (1 - Math.sin(a)), p.z - p.nz * d, p.nx * Math.cos(a), s * Math.sin(a), p.nz * Math.cos(a)]); };
+  const turn = (i) => { const a = (Math.PI / 2) * (i / N), c = Math.cos(a), s = Math.sin(a); row((p) => { const r = rz + (rx - rz) * p.nx * p.nx, x = p.x - p.nx * r * (1 - c), z = p.z - p.nz * r * (1 - c); return lid ? [x, LH - r + r * s - bow(x), z, p.nx * c + s * 0.085 * Math.abs(x) ** 1.6 * Math.sign(x), s, p.nz * c] : [x, r - r * s, z, p.nx * c, -s, p.nz * c]; }); if (i === N) last = prev.map((_, j) => { const p = base[j], r = rz + (rx - rz) * p.nx * p.nx; return [p.x - p.nx * r, p.z - p.nz * r]; }); };
+  if (lid) { for (let i = 3; i >= 0; i--) edge(i); for (let i = 0; i <= N; i++) turn(i); } else { for (let i = N; i >= 0; i--) turn(i); for (let i = 0; i <= 3; i++) edge(i); }
+  // 顶面、底面：前后对着的两点连成一条一条
+  const cols = last.map(([x, z], j) => [x, z, j]).filter((q) => q[1] >= 0).sort((a, b) => a[0] - b[0]), y0 = lid ? 0 : 0, v = (x, z) => { const s = 0.085 * Math.abs(x) ** 1.6 * Math.sign(x), l = Math.hypot(s, 1); return M.v(x, lid ? LH - bow(x) : y0, z, lid ? s / l : 0, lid ? 1 / l : -1, 0, (x + LW) / (P * 1.2), 0.25 / SH, 1, 0, 0); }; let a = null;
+  for (const [x, z] of cols) { const b = [v(x, z), v(x, -z)]; if (a) lid ? M.quad(a[0], b[0], b[1], a[1]) : M.quad(a[0], a[1], b[1], b[0]); a = b; } return M.build();
+}
+
 // 外壳是离线做好的深雕（zip-c 颜色、zip-d 斜率/粗糙度/珐琅层，crown-* 是王冠徽章）。学高级款的做法：正面不印人，
 //   用她卡上那圈银框做深雕窗格，银熏黑底，窗里是放射机刻纹盖透明冰蓝珐琅，王冠是贴上去的立体金属（镶过冰晶，元梁嫌廉价，拿掉了）；背面只刻签名和标志。
-export async function loadLighter(U, th) { const badge = th.emblem || "crown", crowned = badge === "crown", [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO], high] = await Promise.all([color("zip-c"), U.relief("zip-d"), crowned ? color("crown-c") : null, crowned ? U.relief("crown-d") : [], U.relief("steel-d"), th.high ? heights("zip-h") : null]), pin = th.pin ? await Promise.all([color("pin-c"), U.relief("pin-d")]) : null; const [wear, fall] = U.wear(normal, orm); return { badge, map, normal, orm, wear, fall, crown, crownN, crownO, steelN, steelO, high, pinAt: th.pin, pin: pin?.[0], pinN: pin?.[1][0], pinO: pin?.[1][1], sheen: { value: 0.62 } }; }
+export async function loadLighter(U, th) { const badge = th.emblem || "crown", crowned = badge === "crown", [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO], high] = await Promise.all([color("zip-c"), U.relief("zip-d"), crowned ? color("crown-c") : null, crowned ? U.relief("crown-d") : [], U.relief("steel-d"), th.high === true ? heights("zip-h") : null]), pin = th.pin ? await Promise.all([color("pin-c"), U.relief("pin-d")]) : null; const [wear, fall] = U.wear(normal, orm); return { badge, map, normal, orm, wear, fall, crown, crownN, crownO, steelN, steelO, high, plain: !!th.high, shut: th.shut, arch: th.arch, pinAt: th.pin, pin: pin?.[0], pinN: pin?.[1][0], pinO: pin?.[1][1], sheen: { value: 0.62 } }; }
 // 立体的胖星星：一圈圈往里收、往上鼓
 function puffy(r, h, turn = 0.16) {
   const ring = starPath(r, turn, 9), n = ring.length, K = 14, p = [], ix = []; for (let k = 0; k <= K; k++) { const t = Math.cos((k / K) * Math.PI * 0.5) ** 0.72, z = h * Math.sin((k / K) * Math.PI * 0.5) ** 0.92; for (const [x, y] of ring) p.push(x * t, -y * t, z); }
@@ -80,15 +93,17 @@ float fan(vec3 V, vec3 L, vec3 N, vec3 D, vec3 C, float j, float at, float ac){ 
 
 export function buildLighter(T, env) { // env：金属专用的灯
   const group = new THREE.Group(), inner = new THREE.Group(); inner.position.y = -LH / 2; group.add(inner);
-  const skin = T.high ? silver(new THREE.MeshPhysicalMaterial({ map: T.map, normalMap: T.normal, roughness: 1, metalness: 1, roughnessMap: T.orm, envMap: env, envMapIntensity: 0.62 }), T) : skinned(new THREE.MeshPhysicalMaterial({ anisotropy: 0.32, map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 }), T), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }), dull = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3, anisotropy: 0.4, anisotropyRotation: Math.PI / 2 }), { key: "dull", cm: [4.8, 4.8], hair: 0.06, to: 1 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
+  const skin = T.plain ? silver(new THREE.MeshPhysicalMaterial({ map: T.map, normalMap: T.normal, roughness: 1, metalness: 1, roughnessMap: T.orm, envMap: env, envMapIntensity: 0.62 }), T) : skinned(new THREE.MeshPhysicalMaterial({ anisotropy: 0.32, map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 }), T), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }), dull = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3, anisotropy: 0.4, anisotropyRotation: Math.PI / 2 }), { key: "dull", cm: [4.8, 4.8], hair: 0.06, to: 1 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
+  const rim = T.shut ? finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }) : steel; // 深色的壳：盖子合上时，缝里是暗的，打开才亮出铁皮
   const TILE = 4.8, perCm = (g) => { const u = g.attributes.uv, kind = g.type, k = kind === "ExtrudeGeometry" ? [1, 1] : kind === "BoxGeometry" ? [1.2, 1.2] : kind === "CylinderGeometry" ? [0.6, 0.5] : [P, SH]; if (!g.userData.cm) { g.userData.cm = true; for (let i = 0; i < u.count; i++) u.setXY(i, (u.getX(i) * k[0]) / TILE, (u.getY(i) * k[1]) / TILE); } return g; };
-  const add = (g, m, p = inner, x = 0, y = 0, z = 0) => { if (m === steel || m === dull) perCm(g); const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; };
-  const body = add(shell([...[0, 1, 2, 3, 4, 5, 6].map((i) => { const a = (Math.PI / 2) * (1 - i / 6), r = 0.1; return [r - Math.sin(a) * r, r * (1 - Math.cos(a)), -Math.sin(a)]; }), ...[0, 1, 2, 3].map((i) => { const a = (Math.PI / 2) * (i / 3), r = 0.022; return [SPLIT - r + Math.sin(a) * r, r * (1 - Math.cos(a)), Math.sin(a) * 0.98]; })], { capBottom: true }), skin);
-  add(shell([[1.5, 0, 0], [SPLIT, 0, 0]], { inset: 0.085, inside: true }), dull); add(shell([[SPLIT, 0.02, 1], [SPLIT, 0.085, 1]]), steel); // 壳口看得到铁皮的厚度
+  const add = (g, m, p = inner, x = 0, y = 0, z = 0) => { if (m === steel || m === dull || m === rim) perCm(g); const o = new THREE.Mesh(g, m); o.position.set(x, y, z); p.add(o); return o; };
+  const body = add(T.arch ? cased(false) : shell([...[0, 1, 2, 3, 4, 5, 6].map((i) => { const a = (Math.PI / 2) * (1 - i / 6), r = 0.1; return [r - Math.sin(a) * r, r * (1 - Math.cos(a)), -Math.sin(a)]; }), ...[0, 1, 2, 3].map((i) => { const a = (Math.PI / 2) * (i / 3), r = 0.022; return [SPLIT - r + Math.sin(a) * r, r * (1 - Math.cos(a)), Math.sin(a) * 0.98]; })], { capBottom: true }), skin);
+  add(shell([[1.5, 0, 0], [SPLIT, 0, 0]], { inset: 0.085, inside: true }), dull); add(shell([[SPLIT, 0.02, 1], [SPLIT, 0.085, 1]]), rim); // 壳口看得到铁皮的厚度
   const lid = new THREE.Group(), lidIn = new THREE.Group(); lid.position.set(-LW / 2 - 0.02, SPLIT + 0.01, 0); lidIn.position.copy(lid.position).negate(); lid.add(lidIn); inner.add(lid);
   const round = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => { const a = (Math.PI / 2) * (i / 8), r = 0.17; return [LH - r + Math.sin(a) * r, r * (1 - Math.cos(a)), Math.sin(a)]; });
-  const lidOut = add(shell([...[3, 2, 1, 0].map((i) => { const a = (Math.PI / 2) * (i / 3), r = 0.022; return [SPLIT + 0.02 + r - Math.sin(a) * r, r * (1 - Math.cos(a)), -Math.sin(a) * 0.98]; }), ...round], { capTop: true }), skin, lidIn);
-  add(shell([[SPLIT + 0.02, 0, 0], [LH - 0.2, 0, 0], [LH - 0.08, 0.1, 0.8]], { inset: 0.09, inside: true, capTop: true }), dull, lidIn); add(shell([[SPLIT + 0.02, 0.09, -1], [SPLIT + 0.02, 0.02, -1]]), steel, lidIn);
+  const lidOut = add(T.arch ? cased(true) : shell([...[3, 2, 1, 0].map((i) => { const a = (Math.PI / 2) * (i / 3), r = 0.022; return [SPLIT + 0.02 + r - Math.sin(a) * r, r * (1 - Math.cos(a)), -Math.sin(a) * 0.98]; }), ...round], { capTop: true }), skin, lidIn);
+  add(shell([[SPLIT + 0.02, 0, 0], [LH - 0.2, 0, 0], [LH - 0.08, 0.1, 0.8]], { inset: 0.09, inside: true, capTop: true, sag: T.arch ? 0.15 : 0 }), dull, lidIn); add(shell([[SPLIT + 0.02, 0.09, -1], [SPLIT + 0.02, 0.02, -1]]), rim, lidIn);
+  const dark = T.shut ? add(shell([[SPLIT - 0.01, 0, 0], [SPLIT + 0.03, 0, 0]], { inset: 0.05 }), new THREE.MeshBasicMaterial({ color: 0x020202 })) : null;
   for (let i = 0; i < 5; i++) { const h = add(new THREE.LatheGeometry([[0, -0.094], [0.068, -0.094], [0.084, -0.078], [0.084, 0.078], [0.068, 0.094], [0, 0.094]].map(([x, y]) => new THREE.Vector2(x, y)), 28), steel, i % 2 ? lid : inner, i % 2 ? 0 : -LW / 2 - 0.02, i % 2 ? 0 : SPLIT + 0.01, (i - 2) * 0.2); h.rotation.x = Math.PI / 2; }
   // insert
   add(shell([[1.4, 0, 0], [SPLIT + 0.1, 0, 0], [SPLIT + 0.13, 0.04, 0.8]], { inset: 0.1, capTop: true }), steel);
@@ -102,7 +117,7 @@ export function buildLighter(T, env) { // env：金属专用的灯
   if (T.pin) { const [x, y, r, t] = T.pinAt, pin = new THREE.Group(), silverOf = (o) => finish(new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.2, envMap: env, envMapIntensity: 0.62, ...o }), { key: "pin" + (o.map ? 1 : 0), from: 0.86, to: 1.6 }); pin.position.set(x, LH - y, -LD / 2); pin.rotation.y = Math.PI; inner.add(pin); add(new THREE.CircleGeometry(r - 0.012, 72), silverOf({ map: T.pin, normalMap: T.pinN, roughness: 1, roughnessMap: T.pinO }), pin, 0, 0, t); add(new THREE.LatheGeometry([[r, -0.01], [r, t - 0.014], [r - 0.004, t - 0.004], [r - 0.013, t]].map(([a, b]) => new THREE.Vector2(a, b)), 72), silverOf({ color: 0xf2f1ee }), pin).rotation.x = Math.PI / 2; }
   const own = new Map(); group.traverse((o) => { if (o.material?.envMap) own.set(o.material, o.material.envMapIntensity); });
   let lidAt = 0, lidGo = 0, lidV = 0;
-  const turn = () => { lid.rotation.z = lidAt * 2.2; cam(Math.min(1, Math.max(0, lidAt * 1.6 - 0.25))); }; turn();
+  const turn = () => { if (dark) { const k = Math.min(1, lidAt / 0.22); dark.visible = lidAt < 0.03; rim.color.set(0xe6eaf0).multiplyScalar(0.02 + 0.98 * k * k); } lid.rotation.z = lidAt * 2.2; cam(Math.min(1, Math.max(0, lidAt * 1.6 - 0.25))); }; turn();
   const me = {
     hit: null, // 盖子真正撞上的那一下：(开还是合, 多快)
     group, body, lidOut, wheel, parts: [body, lidOut, wheel], get open() { return lidGo > 0.5; }, get gap() { return lidAt; },

@@ -40,9 +40,9 @@ void main(){ vec2 p = v - .5; float r = length(p) * 2.; if (r >= 1. || q.x < .00
       for (let i = 0; i < N; i++) { const q = R[i], A = R[Math.max(0, i - 1)], B = R[Math.min(N - 1, i + 1)], v = (B.y - A.y) / (B.a - A.a), whole = 1 - soft(q.w, 0.22, 0.6) * (1 - soft(v, 0.5, 2)); q.k = q.s * Math.min(1, Math.sqrt(3.4 / Math.max(Math.hypot(v, (B.x - A.x) / (B.a - A.a)), 0.1))); q.m = 3 * Math.min(whole, Math.min(1, q.s * 4)); q.l = i ? Math.hypot(q.x - A.x, q.y - A.y) / (q.w * 0.8 + 0.12) : 0; }
       for (let i = 1; i < N; i++) R[i].m = Math.min(R[i].m, R[i - 1].m + R[i].l); for (let i = N - 2; i >= 0; i--) R[i].m = Math.min(R[i].m, R[i + 1].m + R[i + 1].l); // 每一段离最近的断口有多远，按宽度算
       for (let i = 0; i < N; i++) { const q = R[i]; for (const r of [0, 1]) { this.pos.setXYZ(i * 2 + r, q.x + (r ? q.w : -q.w), q.y, q.z); this.k.setXYZW(i * 2 + r, r ? q.w : -q.w, q.a, q.k, q.w); this.m.setX(i * 2 + r, q.m); } } this.m.needsUpdate = true; /* 存真实距离，到像素里再除宽度，拼缝处中线才不会歪 */ this.pos.needsUpdate = this.k.needsUpdate = true; }
-    this.line.visible = on; this.p = this.p.filter((q) => (q.age += s) < q.life); this.cloud.visible = this.p.length > 0;
+    this.line.visible = on; this.p = this.p.filter((q) => (q.age += s) < q.life); if (this.shades?.step(s, t, this.p)) on = true; this.cloud.visible = this.p.length > 0;
     if (this.p.length) { on = true; for (let i = 0; i < PUFFS; i++) { const q = this.p[i]; if (!q) { this.b.setXYZW(i, 0, 0, 1, 0); this.a.setXYZW(i, 0, 0, 0, 0); continue; } const drag = Math.exp(-s * 1.05), k = q.age / q.life; q.vx = q.vx * drag + Math.sin(t * 0.8 + q.k * 9 + q.y * 0.4) * s * 0.55; q.vy = q.vy * drag + 0.62 * s; q.vz *= drag; q.x += q.vx * s; q.y += q.vy * s; q.z += q.vz * s; q.r += q.w * s; this.a.setXYZW(i, q.x, q.y, q.z, q.size + q.grow * (1 - Math.exp(-q.age * 0.9))); this.b.setXYZW(i, q.r, q.dens * Math.min(1, k * 9) * (1 - k) ** 1.15, k, q.k); } this.a.needsUpdate = this.b.needsUpdate = true; }
     return on;
   }
-  clear() { this.path.length = 0; this.p.length = 0; this.line.visible = this.cloud.visible = false; }
+  clear() { this.path.length = 0; this.p.length = 0; this.shades?.clear(); this.line.visible = this.cloud.visible = false; }
 }

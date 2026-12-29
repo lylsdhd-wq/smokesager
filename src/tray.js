@@ -1,11 +1,11 @@
-// 烟灰缸：女王是厚底的切面水晶，缸底刻一片雪花，龙如用同一只的无色玻璃，不刻；卡比是粉色瓷的胖星星，里面奶油色，口沿描一圈金，缸底烫金标志；食蛇者是发黑的钢，车出来的，外圈滚花
+// 烟灰缸（死亡搁浅那只在 iron.js）：女王是厚底的切面水晶，缸底刻一片雪花，龙如用同一只的无色玻璃，不刻；卡比是粉色瓷的胖星星，里面奶油色，口沿描一圈金，缸底烫金标志；食蛇者是发黑的钢，车出来的，外圈滚花
 import * as THREE from "three";
 import { makeCanvas, snow, star, starPath, logo } from "./print.js";
-import { fromCanvas } from "./tex.js";
-import { finish } from "./metal.js";
+import { fromCanvas, color, heights } from "./tex.js";
+import { finish } from "./metal.js"; import { iron } from "./iron.js";
 const plate = (g, r, y, fn, o = {}) => { const S = 640, c = makeCanvas(S, S), q = c.getContext("2d"); q.scale(S / (2 * r), S / (2 * r)); fn(q, r); const m = new THREE.Mesh(new THREE.CircleGeometry(r, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: fromCanvas(c, { up: false }), transparent: true, metalness: 0.9, roughness: 0.25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, ...o })); m.position.y = y; g.add(m); return m; };
 // 弹过灰以后缸底落的那层粉：scene.js 按弹了多少慢慢把 opacity 加上去
-const dust = (g, r, y) => { let s = 41; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), m = plate(g, r, y, (q) => {
+export const dust = (g, r, y) => { let s = 41; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), m = plate(g, r, y, (q) => {
   for (let i = 0; i < 26; i++) { const a = rnd() * 6.283, d = r * 0.55 * Math.sqrt(rnd()), x = r + Math.cos(a) * d, z = r + Math.sin(a) * d, w = r * (0.10 + rnd() * 0.26), k = q.createRadialGradient(x, z, 0, x, z, w), v = 70 + rnd() * 60; k.addColorStop(0, `rgba(${v},${v * 0.98},${v * 0.95},.34)`); k.addColorStop(1, `rgba(${v},${v},${v},0)`); q.fillStyle = k; q.fillRect(0, 0, 2 * r, 2 * r); }
   for (let i = 0; i < 2600; i++) { const a = rnd() * 6.283, d = r * 0.92 * rnd() ** 0.8, v = 60 + rnd() * 150, w = 0.004 + rnd() ** 4 * 0.026; q.fillStyle = `rgba(${v},${v * 0.985},${v * 0.96},${0.4 + rnd() * 0.5})`; q.save(); q.translate(r + Math.cos(a) * d, r + Math.sin(a) * d); q.rotate(rnd() * 6); q.fillRect(-w, -w * 0.4, 2 * w, 0.8 * w); q.restore(); } }, { metalness: 0, roughness: 1, opacity: 0, polygonOffsetFactor: -3 }); m.renderOrder = 2; g.userData.dust = m.material; };
 // 剖面：直线段接小圆角；贴图坐标改成厘米（一圈的弧长、沿剖面走了多远），车刀纹才均匀
@@ -75,4 +75,5 @@ function porcelain(g, th, env) {
   plate(g, 1.45, 0.25, (c, r) => { c.fillStyle = "#e0a83e"; logo(c, r, r, 1.75); for (const [x, y, s, t] of [[0.62, 0.72, 0.13, 0.2], [2.3, 0.62, 0.1, -0.3], [2.24, 2.18, 0.14, 0.3], [0.7, 2.24, 0.09, 0], [1.45, 2.42, 0.08, 0.4]]) star(c, x, y, s, t); }); Object.assign(g.userData, { r: 2.1, reach: 3.35, rim: 1.2, floor: 0.255 }); dust(g, 1.5, 0.256);
 }
 // 每一款都要交代 userData：r 影子多大；reach、rim、floor 最宽多少、口沿多高、缸底多高（烟碰到要让开）；dust 那层灰粉
-export function buildTray(th, env) { const g = new THREE.Group(); (th.emblem === "shell" ? gunmetal : th.emblem === "star" ? porcelain : crystal)(g, th, env); return g; }
+export async function loadTray(U, th) { if (th.emblem !== "mask") return null; const [map, [normal, orm], high] = await Promise.all([color("ash-c"), U.relief("ash-d"), heights("ash-h")]); return { map, normal, orm, high }; } // 缸底嵌着浮雕的那款，要先把图读好
+export function buildTray(th, env, plate) { const g = new THREE.Group(); ({ shell: gunmetal, star: porcelain, mask: iron }[th.emblem] || crystal)(g, th, env, plate); return g; }

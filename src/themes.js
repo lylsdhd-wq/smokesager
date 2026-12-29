@@ -3,4 +3,5 @@ import * as queen from "./themes/queen.js";
 import * as kirby from "./themes/kirby.js";
 import * as snake from "./themes/snake.js";
 import * as ryu from "./themes/ryu.js";
-export const THEMES = { queen: { id: "queen", ...queen }, kirby: { id: "kirby", ...kirby }, snake: { id: "snake", ...snake }, ryu: { id: "ryu", ...ryu } };
+import * as ds from "./themes/ds.js";
+export const THEMES = { queen: { id: "queen", ...queen }, kirby: { id: "kirby", ...kirby }, snake: { id: "snake", ...snake }, ryu: { id: "ryu", ...ryu }, ds: { id: "ds", ...ds } };

@@ -1,6 +1,6 @@
 // 龍が如く 14mg。图都是元梁给的，这里只排版：白盒，一整条龙从正面绕过棱角接到两侧、盒顶、盒底，下半身印淡，警示文压在上面；背面一个踢腿的黑影，字穿过腿的地方变白
 import { W, H, D } from "../geo.js";
-import { NOTICE_FRONT, NOTICE_BACK, AGE, logo, makeCanvas } from "../print.js";
+import { NOTICE_FRONT, NOTICE_BACK, AGE, logo, makeCanvas, dye } from "../print.js";
 
 export const LOOK = { film: "matte", amt: 0.42, base: "#f7f6f3", warnF: true, warnB: true, nf: 0, nb: 0, tip: "theme", ring: "silver", liner: "silver", tape: "silver" };
 export const FIXED = { brand: "RYU GA GOTOKU", kana: "龍が如く・14", maker: "KAMUROCHO TOBACCO", tar: 14, nic: 1.2, filter: "チャコールフィルター", count: 20, jan: "2000244", brandFx: "none" }; // 14、1.2 和活性炭滤嘴照桐生抽的セブンスター
@@ -12,7 +12,6 @@ export const liner = "#c3c5c8", label = "龙如", set = { // glass：烟灰缸�
 const INK = "#0d0c0d"; export const ink = () => INK; export const motif = () => {};
 
 const colour = (o, fn) => { if (o.plate === "color") { o.g.save(); fn(o.g); o.g.restore(); } };
-const dyed = new Map(), dye = (im, c) => { const k = c + im.width + "x" + im.height; let q = dyed.get(k); if (!q) { q = makeCanvas(im.width, im.height); const g = q.getContext("2d"); g.drawImage(im, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = c; g.fillRect(0, 0, q.width, q.height); dyed.set(k, q); } return q; };
 const wrap = (o, x, y) => colour(o, (g) => g.drawImage(o.art.wrap.img, x, y, 10.1, 11.1)); // tools/art_ryu.py 排好的一整张：左侧、正面、右侧排成一行，盒顶在上面
 
 export function front(o) { wrap(o, -D, -D); if (o.cfg.warnF) o.notice([[NOTICE_FRONT[o.cfg.nf], 14]], 5.72, H - 0.27, { ink: INK, glow: o.base, edge: 0.07, blur: 0.55 }); } // 龙的下半身印得淡，字直接压在上面

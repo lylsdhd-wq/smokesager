@@ -132,6 +132,8 @@ export class Sheet {
     g.shadowBlur = 0; g.shadowColor = "transparent";
   }
 }
+// 把一张透明底的图染成一个颜色
+const DYED = new WeakMap(); export const dye = (im, c) => { let all = DYED.get(im), q; if (!all) DYED.set(im, (all = {})); if ((q = all[c])) return q; q = all[c] = makeCanvas(im.width, im.height); const g = q.getContext("2d"); g.drawImage(im, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = c; g.fillRect(0, 0, q.width, q.height); return q; };
 // 标志：主题给的原图，按当时的颜色套色
 let LOGO = null; const LOGOS = new Map();
 export const setLogo = (img) => { LOGO = img; LOGOS.clear(); };
@@ -171,9 +173,9 @@ export const starPath = (r, turn = 0, n = 12) => { // 胖胖的圆角五角星�
 };
 export function star(o, x, y, r, turn = 0) { o.beginPath(); starPath(r, turn, 5).forEach(([a, b], i) => o[i ? "lineTo" : "moveTo"](x + a, y + b)); o.closePath(); o.fill(); }
 // 盒子里面：没涂布的白卡纸，墙角自己暗下去；盖子里侧烫一枚标志。返回颜色和「绿＝粗糙、蓝＝金属」
-export function paintInside(ink = "#e8edf3", w = 2.5) {
-  const S = 90, C = makeCanvas(SHEET_W * S, SHEET_H * S), F = makeCanvas(SHEET_W * S, SHEET_H * S), c = C.getContext("2d"), f = F.getContext("2d"); let s = 5; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  c.fillStyle = "#e9e5dc"; c.fillRect(0, 0, C.width, C.height); f.fillStyle = "#00d800"; f.fillRect(0, 0, F.width, F.height); for (const g of [c, f]) g.setTransform(S, 0, 0, S, 0, 0);
+export function paintInside(ink = "#e8edf3", w = 2.5, card = "#e9e5dc", S = 90) { // card：里面的卡纸什么颜色；S：每厘米多少像素
+  const C = makeCanvas(SHEET_W * S, SHEET_H * S), F = makeCanvas(SHEET_W * S, SHEET_H * S), c = C.getContext("2d"), f = F.getContext("2d"); let s = 5; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  c.fillStyle = card; c.fillRect(0, 0, C.width, C.height); f.fillStyle = "#00d800"; f.fillRect(0, 0, F.width, F.height); for (const g of [c, f]) { g.setTransform(S, 0, 0, S, 0, 0); g.imageSmoothingQuality = "high"; }
   for (let i = 0; i < 5200; i++) { const x = rnd() * SHEET_W, y = rnd() * SHEET_H, a = rnd() * 6.3, l = 0.04 + rnd() * 0.16; c.strokeStyle = rnd() < 0.5 ? "rgba(255,255,255,.30)" : `rgba(${120 + rnd() * 50},${104 + rnd() * 40},${80 + rnd() * 30},.16)`; c.lineWidth = 0.008 + rnd() * 0.012; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.8) * l * 1.6, y + Math.sin(a + 0.8) * l * 1.6); c.stroke(); }
   for (const p of Object.values(PANEL)) for (const [x0, y0, x1, y1] of [[p.x, 0, p.x + 0.55, 0], [p.x + p.w, 0, p.x + p.w - 0.55, 0], [0, p.y, 0, p.y + 0.55], [0, p.y + p.h, 0, p.y + p.h - 0.55]]) { const r = c.createLinearGradient(x0, y0, x1, y1); r.addColorStop(0, "rgba(46,44,52,.42)"); r.addColorStop(0.35, "rgba(46,44,52,.14)"); r.addColorStop(1, "rgba(46,44,52,0)"); c.fillStyle = r; c.fillRect(p.x, p.y, p.w, p.h); }
   const t = PANEL.top; for (const [g, col] of [[c, ink], [f, "#0030ff"]]) { g.save(); g.translate(t.x + t.w / 2, t.y + t.h / 2); g.rotate(INSIDE_TURN); g.scale(-1, 1); g.fillStyle = g.strokeStyle = col; logo(g, 0, 0, w); g.lineWidth = 0.018; g.strokeRect(-W / 2 + 0.42, -D / 2 + 0.34, W - 0.84, D - 0.68); g.restore(); }
@@ -185,14 +187,15 @@ export function motifTile(motif, ground, mark_, alpha) {
   for (const [x, y, r] of [[64, 64, 40], [192, 192, 40], [192, 64, 9], [64, 192, 9]]) motif(g, x, y, r); return c;
 }
 // Cigarette, unrolled, 84 mm long: v = 0 is the mouth end. 25 mm filter, tipping paper laps over the join.
+const mix = (hex, to, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = p(hex), b = p(to); return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
+export const paperOf = (cfg, th) => (cfg.tip !== "theme" ? "#fbfaf6" : th.paper || mix(cfg.base, "#ffffff", 0.9)); // 烟纸什么颜色
 // Returns the colour print and a plate for foil (blue = metal, green = roughness).
 export function cigTexture(cfg, th, art) {
   const cw = 640, cm = 272, ch = Math.round(8.4 * cm), tip = 3.15 * cm, C = makeCanvas(cw, ch), F = makeCanvas(cw, ch), g = C.getContext("2d"), f = F.getContext("2d"), theme = cfg.tip === "theme";
-  const mix = (hex, to, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), a = p(hex), b = p(to); return "#" + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, "0")).join(""); };
-  const metal = { gold: ["#c08a35", "#ffe9ac", "#e2b458"], silver: ["#aeb9c6", "#ffffff", "#cfd8e2"], none: null }[cfg.ring], light = th.paper || mix(cfg.base, "#ffffff", 0.9);
+  const metal = { gold: ["#c08a35", "#ffe9ac", "#e2b458"], silver: ["#aeb9c6", "#ffffff", "#cfd8e2"], none: null }[cfg.ring], light = paperOf(cfg, th);
   const both = (fn, foil = true) => { fn(g, "c"); if (foil) fn(f, "f"); }, shine = (o, y0, y1) => { if (!metal) return mix(cfg.base, "#ffffff", 0.5); const q = o.createLinearGradient(0, 0, cw, 0); for (let i = 0; i <= 8; i++) q.addColorStop(i / 8, metal[[0, 1, 2, 1][i % 4]]); return q; };
   const foil = (o, k) => (k === "c" ? shine(o) : metal ? "#0044bb" : "#00c800");
-  g.fillStyle = theme ? light : "#fbfaf6"; g.fillRect(0, 0, cw, ch); f.fillStyle = "#00c800"; f.fillRect(0, 0, cw, ch);
+  g.fillStyle = light; g.fillRect(0, 0, cw, ch); f.fillStyle = "#00c800"; f.fillRect(0, 0, cw, ch);
   for (let y = tip; y < ch; y += 7) { g.fillStyle = `rgba(110,112,120,${y % 14 < 7 ? 0.045 : 0.085})`; g.fillRect(0, y, cw, 3); }
   g.fillStyle = { theme: cfg.base, cork: "#d98f45", white: "#fdfcf8", black: "#16161a" }[cfg.tip]; g.fillRect(0, 0, cw, tip);
   let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -208,15 +211,5 @@ export function cigTexture(cfg, th, art) {
   th.cigName({ g, both, foil, metal, name, cw, tip, theme, art, cfg });
   return { color: C, foil: F };
 }
-export function endTexture(kind, hollow) {
-  const c = makeCanvas(256, 256), g = c.getContext("2d"); let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  g.fillStyle = kind === "filter" ? "#e4e0d6" : "#5a3517"; g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < (kind === "filter" ? 2600 : 420); i++) {
-    const x = rnd() * 256, y = rnd() * 256, a = rnd() * 7, l = kind === "filter" ? 4 : 14 + rnd() * 26;
-    g.strokeStyle = kind === "filter" ? (rnd() < 0.5 ? "rgba(255,255,255,.75)" : "rgba(120,112,96,.42)") : ["#9c6631", "#7a4a20", "#3a210d", "#b98445"][(rnd() * 4) | 0];
-    g.lineWidth = kind === "filter" ? 1 : 3 + rnd() * 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
-  }
-  if (hollow) { const q = g.createRadialGradient(128, 122, 6, 128, 128, 62); q.addColorStop(0, "#5a4a44"); q.addColorStop(0.7, "#8d7c70"); q.addColorStop(1, "#b9aa9b"); g.save(); g.shadowColor = "rgba(255,255,255,.9)"; g.shadowOffsetY = 3; g.shadowBlur = 2; g.fillStyle = q; star(g, 128, 128, 54, 0); g.restore(); } // 空心滤嘴：中间是星形的洞
-  g.strokeStyle = "#fbfaf6"; g.lineWidth = 9; g.beginPath(); g.arc(128, 128, 125, 0, 7); g.stroke();
-  return c;
-}
+// 空心滤嘴：棉芯中间一个星形的洞，凹凸图上洞里是平的
+export function hole(g, n, Z) { const m = Z / 2, k = Z / 256; n.fillStyle = "#8080ff"; star(n, m, m, 58 * k, 0); const q = g.createRadialGradient(m, m - 6 * k, 6 * k, m, m, 62 * k); q.addColorStop(0, "#3a2f2a"); q.addColorStop(0.7, "#7d6c60"); q.addColorStop(1, "#b9aa9b"); g.save(); g.shadowColor = "rgba(255,255,255,.9)"; g.shadowOffsetY = 3 * k; g.shadowBlur = 2 * k; g.fillStyle = q; star(g, m, m, 54 * k, 0); g.restore(); }
