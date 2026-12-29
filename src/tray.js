@@ -1,4 +1,4 @@
-// 烟灰缸：女王是厚底的切面水晶，缸底刻一片雪花；卡比是粉色瓷的胖星星，里面奶油色，口沿描一圈金，缸底烫金标志；食蛇者是发黑的钢，车出来的，外圈滚花
+// 烟灰缸：女王是厚底的切面水晶，缸底刻一片雪花，龙如用同一只的无色玻璃，不刻；卡比是粉色瓷的胖星星，里面奶油色，口沿描一圈金，缸底烫金标志；食蛇者是发黑的钢，车出来的，外圈滚花
 import * as THREE from "three";
 import { makeCanvas, snow, star, starPath, logo } from "./print.js";
 import { fromCanvas } from "./tex.js";
@@ -40,14 +40,14 @@ vec3 through(vec3 p, vec3 d){
  float ty = d.y < 0. ? -p.y / d.y : 9., a = dot(d.xz, d.xz), b = dot(p.xz, d.xz), c = dot(p.xz, p.xz) - 6.1, tr = (-b + sqrt(max(b * b - a * c, 0.))) / max(a, 1e-4), t = min(ty, tr); vec3 q = p + d * t, n;
  float blur = clamp(length(fwidth(q)) * 1.2, .06, .5);
  if (ty < tr) { float r = length(q.xz), s = atan(q.z, q.x) * 3.8197; float k = (abs(fract(s) - .5) - .25) * 2.6; n = normalize(vec3(-q.z, 0., q.x) / max(r, .01) * k * smoothstep(.1, .5, r) * (1. - smoothstep(.05, .22, length(fwidth(q)))) + vec3(q.x, 0., q.z) / max(r, .01) * .22 + vec3(0., -1., 0.)); } else n = cutOf(q);
- vec3 o = refract(d, -n, 1.53), tone = exp(-t * vec3(.46, .15, .05)), col, back = reflect(d, n); if (back.y < 0.) back.y = -back.y; float c0 = dot(d, n), over = smoothstep(-.10, .14, 2.341 * (1. - c0 * c0) - 1.); col = sky(back, blur) * over; // 全反射：亮
+ vec3 o = refract(d, -n, 1.53), tone = exp(-t * uTone), col, back = reflect(d, n); if (back.y < 0.) back.y = -back.y; float c0 = dot(d, n), over = smoothstep(-.10, .14, 2.341 * (1. - c0 * c0) - 1.); col = sky(back, blur) * over; // 全反射：亮
  if (over < 1.) { o = dot(o, o) < .001 ? normalize(d - n * c0) : o; vec3 bend = (o - d) * .045; vec3 m = sky(o, blur); vec3 out1 = .62 * vec3(sky(o - bend, blur).r, m.g, sky(o + bend, blur).b); col += mix(vec3(dot(out1, vec3(.3, .59, .11))), out1, .75) * (1. - over); } // 折出去：边上带一点点彩
  return tone * col; }`;
-function gem(env, flat, key) {
-  const uTurn = { value: new THREE.Matrix4() }, m = finish(new THREE.MeshPhysicalMaterial({ color: 0x05080d, metalness: 0, roughness: 0.035, ior: 1.54, envMap: env, envMapIntensity: 1.1, side: THREE.DoubleSide }), { key, from: 0.55, to: 1.15, vpars: "\nvarying vec3 vCam, vNo;", vertex: "\n vCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; vNo = normal;", pars: "\nuniform mat4 uTurn;" , after: `
+function gem(env, flat, key, tone = [0.46, 0.15, 0.05]) { // tone：每厘米吸掉多少红绿蓝，默认是冰蓝
+  const uTurn = { value: new THREE.Matrix4() }, m = finish(new THREE.MeshPhysicalMaterial({ color: 0x05080d, metalness: 0, roughness: 0.035, ior: 1.54, envMap: env, envMapIntensity: 1.1, side: THREE.DoubleSide }), { key, from: 0.55, to: 1.15, vpars: "\nvarying vec3 vCam, vNo;", vertex: "\n vCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.)).xyz; vNo = normal;", pars: "\nuniform mat4 uTurn; uniform vec3 uTone;" , after: `
  { vec3 I = normalize(vPos - vCam), n = ${flat ? "normalize(cross(dFdx(vPos), dFdy(vPos)))" : "normalize(vNo)"}; n *= dot(n, I) > 0. ? -1. : 1.; float f = .045 + .955 * pow(1. - max(dot(n, -I), 0.), 5.);
  outgoingLight += through(vPos, refract(I, n, .650)) * (1. - f) * 1.1; }` });
-  const base = m.onBeforeCompile; m.onBeforeCompile = (s) => { base(s); s.uniforms.uTurn = uTurn; s.fragmentShader = s.fragmentShader.replace("void main() {", GEM + "\nvoid main() {"); }; m.userData.turn = uTurn; return m;
+  const base = m.onBeforeCompile; m.onBeforeCompile = (s) => { base(s); s.uniforms.uTurn = uTurn; s.uniforms.uTone = { value: new THREE.Vector3(...tone) }; s.fragmentShader = s.fragmentShader.replace("void main() {", GEM + "\nvoid main() {"); }; m.userData.turn = uTurn; return m;
 }
 function crystal(g, th, env) {
   const N = CUTS, p = [], tri = (a, b, c) => p.push(...a, ...b, ...c), at = (r, y, k) => { const a = (k / N) * 2 * Math.PI; return [Math.cos(a) * r, y, Math.sin(a) * r]; }, rows = [[1.80, 0.0, 0], [2.40, 0.385, 0.5], [2.615, 0.77, 0]];
@@ -56,8 +56,8 @@ function crystal(g, th, env) {
   // 口沿和里面：打磨圆滑，口沿上四道搁烟的凹槽
   const lip = turnedOn([[2.55, 0.74], [2.60, 0.79, 0.02], [2.62, 1.03, 0.06], [2.55, 1.10, 0.05], [2.30, 1.10, 0.07], [2.18, 0.98, 0.16], [1.88, 0.34, 0.22], [1.62, 0.22, 0.25], [0.8, 0.22], [0, 0.22]], 192), q = lip.attributes.position; for (let i = 0; i < q.count; i++) { const x = q.getX(i), y = q.getY(i), z = q.getZ(i), r = Math.hypot(x, z); if (r < 1.9 || y < 0.75) continue; let d = 9; for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; if (x * Math.cos(a) + z * Math.sin(a) > 0) d = Math.min(d, Math.abs(-x * Math.sin(a) + z * Math.cos(a))); } const top = 1.10 - 0.27 * Math.sqrt(Math.max(0, 1 - (d / 0.42) ** 2)) * Math.min(1, Math.max(0, (0.46 - d) / 0.08)); if (y > top) q.setY(i, top - (1.10 - y) * 0.25); } lip.computeVertexNormals();
   { const n = lip.attributes.normal, k = q.count / 193; for (let j = 0; j < k; j++) { const a = j, b = 192 * k + j, x = n.getX(a) + n.getX(b), y = n.getY(a) + n.getY(b), z = n.getZ(a) + n.getZ(b), l = Math.hypot(x, y, z) || 1; for (const i of [a, b]) n.setXYZ(i, x / l, y / l, z / l); } }
-  const a = gem(env, true, "gemcut"), b = gem(env, false, "gemlip"); for (const [geo, m] of [[cut, a], [lip, b]]) { const o = new THREE.Mesh(geo, m); o.onBeforeRender = () => m.userData.turn.value.copy(o.matrixWorld); g.add(o); }
-  plate(g, 1.55, 0.228, (c, r) => { c.strokeStyle = th.set.trayInk; c.globalAlpha = 0.85; snow(c, r, r, 0.85); }, { metalness: 0.2, roughness: 0.7 }); Object.assign(g.userData, { r: 1.95, reach: 2.64, rim: 1.1, floor: 0.235 }); dust(g, 1.55, 0.236);
+  const { glass } = th.set, a = gem(env, true, "gemcut", glass), b = gem(env, false, "gemlip", glass); for (const [geo, m] of [[cut, a], [lip, b]]) { const o = new THREE.Mesh(geo, m); o.onBeforeRender = () => m.userData.turn.value.copy(o.matrixWorld); g.add(o); }
+  if (!glass) plate(g, 1.55, 0.228, (c, r) => { c.strokeStyle = th.set.trayInk; c.globalAlpha = 0.85; snow(c, r, r, 0.85); }, { metalness: 0.2, roughness: 0.7 }); Object.assign(g.userData, { r: 1.95, reach: 2.64, rim: 1.1, floor: 0.235 }); dust(g, 1.55, 0.236);
 }
 
 function porcelain(g, th, env) {

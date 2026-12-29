@@ -90,7 +90,7 @@ export class Sheet {
       fill(g, plate, p); th.side(kit(g, plate, p), "left"); g.translate(D, 0); g.rotate(Math.PI / 2); // a: down from the top, b: back from the front edge
       INTAKE.forEach((ln, i) => text(g, plate, ln, 2.5, 0.665 + i * 0.35, 7.7 * PT, { track: 0.02 }));
       text(g, plate, "タール", 6.3, 0.98, 7.7 * PT); text(g, plate, cfg.tar + "mg", 8.52, 0.98, 7.7 * PT, { align: "right" });
-      text(g, plate, "ニコチン", 6.3, 1.36, 7.7 * PT); text(g, plate, cfg.nic.toFixed(1) + "mg", 8.52, 1.36, 7.7 * PT, { align: "right" });
+      text(g, plate, "ニコチン", 6.3, 1.36, 7.7 * PT); text(g, plate, cfg.nic.toFixed(1) + "mg", 8.52, 1.36, 7.7 * PT, { align: "right" }); if (cfg.filter) text(g, plate, cfg.filter, 6.3, 1.74, 7.7 * PT, { max: 2.22 });
     });
     this.panel("right", (g, plate, p) => {
       fill(g, plate, p); th.side(kit(g, plate, p), "right");
@@ -109,7 +109,7 @@ export class Sheet {
     });
     this.panel("top", (g, plate, p) => { fill(g, plate, p); th.top(kit(g, plate, p)); });
     this.panel("bottom", (g, plate, p) => {
-      fill(g, plate, p);
+      fill(g, plate, p); th.bottom?.(kit(g, plate, p));
       if (plate === "color") {
         const m = cfg.code ? dataMatrix(cfg.code) : [], c = 0.92 / m.length; g.fillStyle = ink;
         m.forEach((r, y) => r.forEach((v, x) => { if (v) { g.beginPath(); g.arc(0.42 + (x + 0.5) * c, 0.42 + (y + 0.5) * c, c * 0.46, 0, 7); g.fill(); } }));
@@ -171,12 +171,12 @@ export const starPath = (r, turn = 0, n = 12) => { // 胖胖的圆角五角星�
 };
 export function star(o, x, y, r, turn = 0) { o.beginPath(); starPath(r, turn, 5).forEach(([a, b], i) => o[i ? "lineTo" : "moveTo"](x + a, y + b)); o.closePath(); o.fill(); }
 // 盒子里面：没涂布的白卡纸，墙角自己暗下去；盖子里侧烫一枚标志。返回颜色和「绿＝粗糙、蓝＝金属」
-export function paintInside(ink = "#e8edf3") {
+export function paintInside(ink = "#e8edf3", w = 2.5) {
   const S = 90, C = makeCanvas(SHEET_W * S, SHEET_H * S), F = makeCanvas(SHEET_W * S, SHEET_H * S), c = C.getContext("2d"), f = F.getContext("2d"); let s = 5; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   c.fillStyle = "#e9e5dc"; c.fillRect(0, 0, C.width, C.height); f.fillStyle = "#00d800"; f.fillRect(0, 0, F.width, F.height); for (const g of [c, f]) g.setTransform(S, 0, 0, S, 0, 0);
   for (let i = 0; i < 5200; i++) { const x = rnd() * SHEET_W, y = rnd() * SHEET_H, a = rnd() * 6.3, l = 0.04 + rnd() * 0.16; c.strokeStyle = rnd() < 0.5 ? "rgba(255,255,255,.30)" : `rgba(${120 + rnd() * 50},${104 + rnd() * 40},${80 + rnd() * 30},.16)`; c.lineWidth = 0.008 + rnd() * 0.012; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.8) * l * 1.6, y + Math.sin(a + 0.8) * l * 1.6); c.stroke(); }
   for (const p of Object.values(PANEL)) for (const [x0, y0, x1, y1] of [[p.x, 0, p.x + 0.55, 0], [p.x + p.w, 0, p.x + p.w - 0.55, 0], [0, p.y, 0, p.y + 0.55], [0, p.y + p.h, 0, p.y + p.h - 0.55]]) { const r = c.createLinearGradient(x0, y0, x1, y1); r.addColorStop(0, "rgba(46,44,52,.42)"); r.addColorStop(0.35, "rgba(46,44,52,.14)"); r.addColorStop(1, "rgba(46,44,52,0)"); c.fillStyle = r; c.fillRect(p.x, p.y, p.w, p.h); }
-  const t = PANEL.top; for (const [g, col] of [[c, ink], [f, "#0030ff"]]) { g.save(); g.translate(t.x + t.w / 2, t.y + t.h / 2); g.rotate(INSIDE_TURN); g.scale(-1, 1); g.fillStyle = g.strokeStyle = col; logo(g, 0, 0, 2.5); g.lineWidth = 0.018; g.strokeRect(-W / 2 + 0.42, -D / 2 + 0.34, W - 0.84, D - 0.68); g.restore(); }
+  const t = PANEL.top; for (const [g, col] of [[c, ink], [f, "#0030ff"]]) { g.save(); g.translate(t.x + t.w / 2, t.y + t.h / 2); g.rotate(INSIDE_TURN); g.scale(-1, 1); g.fillStyle = g.strokeStyle = col; logo(g, 0, 0, w); g.lineWidth = 0.018; g.strokeRect(-W / 2 + 0.42, -D / 2 + 0.34, W - 0.84, D - 0.68); g.restore(); }
   return [C, F];
 }
 const INSIDE_TURN = Math.PI;

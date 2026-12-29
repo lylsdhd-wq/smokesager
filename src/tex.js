@@ -6,6 +6,7 @@ async function bitmap(n) {
   const b = await grab(asset(n));
   try { return await createImageBitmap(b, { premultiplyAlpha: "none", colorSpaceConversion: "none" }); } catch { const im = new Image(), u = URL.createObjectURL(b); im.src = u; await im.decode(); URL.revokeObjectURL(u); return im; }
 }
+export async function heights(n) { const im = await bitmap(n), c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0); im.close?.(); const { data, width: w, height: h } = g.getImageData(0, 0, c.width, c.height), v = new Uint8Array(w * h); for (let i = 0; i < v.length; i++) v[i] = data[i * 4]; return { w, h, v }; } // 高低图：只读一次，拿去顶网格
 const upright = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, -1); t.offset.set(0, 1); return t; };
 export async function color(n, { mips = true, srgb = true, aniso = 4 } = {}) {
   const im = await bitmap(n), t = new THREE.Texture(im); t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = mips; if (!mips) t.minFilter = THREE.LinearFilter; t.anisotropy = aniso; t.aspect = im.height / im.width; t.needsUpdate = true;

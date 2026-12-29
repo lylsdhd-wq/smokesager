@@ -7,7 +7,7 @@ import { PANEL, SHEET_W, SHEET_H } from "../src/geo.js";
 window.bake = async (id, over = {}) => {
   const th = THEMES[id], { LOOK, FIXED } = th;
   for (const [n, f] of [["Gothic", "gothic"], ["Title", "title"], ["Num", "num"], ["Code", "code"]]) { const ff = new FontFace(n, `url(/fonts/${f}.woff2)`, { weight: "100 900" }); document.fonts.add(ff); await ff.load(); } if (th.titleFile) { const ff = new FontFace(th.titleFile[0], `url(/assets/${id}/${th.titleFile[1]})`); document.fonts.add(ff); await ff.load(); }
-  const cfg = { ...LOOK, ...FIXED, ...over, code: "", lot: "", best: "" }, art = await loadArt(th, (n) => "/assets/" + (id === "queen" ? "" : id + "/") + n + ".webp"), S = new Sheet(160); S.draw(cfg, th, art); const cig = cigTexture(cfg, th, art), ins = paintInside(th.inside), film = filmPlates(PANEL, SHEET_W, SHEET_H), out = {};
+  const cfg = { ...LOOK, ...FIXED, ...over, code: "", lot: "", best: "" }, art = await loadArt(th, (n) => "/assets/" + (id === "queen" ? "" : id + "/") + n + ".webp"), S = new Sheet(160); S.draw(cfg, th, art); const cig = cigTexture(cfg, th, art), ins = paintInside(th.inside, th.insideW), film = filmPlates(PANEL, SHEET_W, SHEET_H), out = {};
   for (const [k, c] of Object.entries({ sheet: S.color, foil: S.foil, relief: S.relief, cig: cig.color, cigf: cig.foil, inside: ins[0], insidef: ins[1], film })) out[k] = c.toDataURL("image/png");
   return out;
 };

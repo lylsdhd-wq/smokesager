@@ -7,6 +7,7 @@ function opaque(c) {
   return [x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h];
 }
 export const loadLogo = async (at) => setLogo(await picture(at("logo")));
+export const loadFoot = async (th, at) => (th.bottom ? { foot: { img: await picture(at("foot")) } } : null); // 盒底的底图
 export async function loadArt(th, at) { // at：名字 → 网址，可以是异步的
   const list = await Promise.all(th.sources.map(async (n) => { const img = await picture(at(n)); return [n, { img, box: opaque(img) }]; })), art = Object.fromEntries(list); setLogo(art.logo.img); return art;
 }
