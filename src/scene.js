@@ -131,7 +131,7 @@ export async function mount(kit) {
     if (mode === "smoke") return cg.lit || cg.shown ? { h: 17.2, w: 9.4, x: 0, y: 2.5 } : { h: 13.4, w: 8.6, x: 0.3, y: 2.0 };
     if (mode === "lighter") return zip.open ? { h: 11.2, w: 9, x: -0.7, y: (GROUND + LH / 2) * c + 1.1 } : { h: 8.6, w: 6.4, x: 0, y: (GROUND + LH / 2) * c };
     if (held) return { h: 11.4, w: 6.7, x: 0, y: 0.35 };
-    return { h: H * (1.24 + lidAt * 0.2), w: 7.2, x: 0, y: lidAt * 0.55 + up * 0.5 };
+    return { h: H * (1.24 + lidAt * 0.2), w: 7.2, x: -lidAt * Math.sin(view.yaw), y: lidAt * 0.55 + up * 0.5 };
   };
   const qa = new THREE.Quaternion(), XX = V(1, 0, 0), spot = V(), tail_ = () => -CL / 2 + live.S.burnt - live.S.ash;
   const afloat = (g) => { // 整根烟都不能插进桌子和烟灰缸：离缸越近，要抬得越高，到缸沿正上方时刚好过得去
@@ -144,6 +144,7 @@ export async function mount(kit) {
   function tick(t) {
     raf = 0; if (dead) return; const dt = Math.min(40, last ? t - last : 16), s = dt / 1000; last = t; let on = false;
     for (const r of [...runs]) { r.t += dt; if (r.t >= 0) r.fn(Math.min(1, r.t / r.ms)); if (r.t >= r.ms) { runs.delete(r); r.done(); } on = true; }
+    if (tour) { advanceTour(t); on = true; }
     if (held && !acting) { const w = cg.spin; if (!dragging && Math.abs(w.x) + Math.abs(w.y) > 0.00002) { spin(w.x * dt, w.y * dt); const f = 0.9955 ** dt; w.x *= f; w.y *= f; on = true; } } else if (!dragging && mode !== "smoke") { goal.yaw += vel.yaw * dt; goal.pitch += vel.pitch * dt; const f = 0.994 ** dt; vel.yaw *= f; vel.pitch *= f; } goal.pitch = clamp(goal.pitch, -1.25, 1.42);
     const k = 1 - Math.exp(-dt / (dragging ? 28 : 95)); for (const n in view) { const d = goal[n] - view[n]; if (Math.abs(d) > 0.0004) { view[n] += d * k; on = true; } else view[n] = goal[n]; }
     { const w = ((Math.abs(view.yaw - turned.yaw) + Math.abs(view.pitch - turned.pitch)) * 16.7) / Math.max(dt, 4); Object.assign(turned, { yaw: view.yaw, pitch: view.pitch }); spun = w > spun ? spun + (w - spun) * 0.7 : spun + (w - spun) * (1 - Math.exp(-dt / 150)); shine.value = 1 / (1 + (spun / 0.022) ** 2); if (shine.value < 0.995) on = true; else shine.value = 1; } // 转多快：反光跟着散开、收拢
@@ -151,7 +152,10 @@ export async function mount(kit) {
       on = true; for (let n = Math.ceil(dt / 9), h = s / n; n--; ) { const was = lidAt; lidV += (lidGo ? (1 - lidAt) * 190 - lidV * 17 : -lidAt * 130 - lidV * 9) * h; lidAt += lidV * h; if (lidGo && was < 1 && lidAt >= 1 && lidV > 0.8) sfx.lidStop(lidV); if (lidAt < 0) { lidAt = 0; if (lidV < -0.8) sfx.lidShut(-lidV); lidV *= -0.16; } }
     } else { lidAt = lidGo; lidV = 0; } lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * Math.min(1, lidAt * 6)); guts.visible = lidGuts.visible = lidAt > 0.002 || lidGo > 0.5;
     { const b = held ? 1 : 0; if (Math.abs(b - back) > 0.002) { back += (b - back) * (1 - Math.exp(-dt / 240)); on = true; } else back = b; }
-    const g = want(), q = shot.h ? 1 - Math.exp(-dt / 260) : 1; for (const n in shot) { const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
+    const g = want(), q = shot.h ? 1 - Math.exp(-dt / 260) : 1;
+    // 盒盖打开后重心偏向背面，环绕时横移要跟上转角，否则边缘会出画。
+    if (tour && lidGo) shot.x = g.x;
+    for (const n in shot) { const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
     if (Math.abs(dimGo - dim) > 0.002) { dim += (dimGo - dim) * (1 - Math.exp(-dt / 320)); on = true; } else dim = dimGo;
     if (zip?.group.visible && zip.step(dt)) on = true; if (smoulder(dt, s)) on = true;
     const more = on || dragging; tickN++; draw(!more || tickN % (mode === "smoke" && !acting ? 3 : 2) === 0); /* 倒影是糊的，动的时候隔一帧画一次，停下那一帧一定画 */ if (more) raf = requestAnimationFrame(tick); kit.beat?.(t);
@@ -311,25 +315,109 @@ export async function mount(kit) {
   }
   lighterB.onclick = () => toLighter(true);
 
-  /* 手指：盒子、打火机、拿在手里的烟都能转、能捏大；抽烟时按住是吸，拖着走是拿着烟晃 */
-  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(), ptr = new Map(); let down = null, pinch = null; const off = (e, o, y = 0) => { const r = canvas.getBoundingClientRect(), v = o.localToWorld(V(0, y, 0)).project(cam); return [e.clientX - r.left - ((v.x + 1) / 2) * r.width, e.clientY - r.top - ((1 - v.y) / 2) * r.height]; }, hit = (e, list) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
-  // 只有两根手指都真的在动才算捏合。握手机的手掌碰到屏幕边、系统漏报了抬手，都会多出一个不动的点，不能当成第二根手指
-  const grip = (p, moved = 0) => ({ id: p.id, lx: p.x, ly: p.y, x: p.x, y: p.y, t: performance.now(), moved }), still = (p) => { vel.yaw = vel.pitch = cg.spin.x = cg.spin.y = 0; return p; }, drop0 = () => { ptr.clear(); pinch = null; if (down) { clearTimeout(down.timer); if (down.nip) relax(); if (mode === "smoke") { cg.offGo.set(0, 0, 0); draw_(false); } } down = null; dragging = false; };
+  // 展示只驱动已有视角，沿同一方向绕一圈，最后停在方便操作的角度。
+  let tour = null, pending = null;
+  const canTour = () => mode === "pack" && !held && !acting && !dead;
+  function showcase() {
+    still();
+    const turn = Math.PI * 2, front = Math.round(view.yaw / turn) * turn;
+    const pitch = lidGo ? 0.42 : 0.13;
+    // 时间、相对正面的偏航、俯角、倍率。开盖时给盖子留出空间。
+    const frames = [
+      [0, view.yaw - front, view.pitch, view.zoom],
+      [1100, -0.16, 0.08, lidGo ? 1 : 1.07],
+      [2050, 0.24, 0.16, lidGo ? 0.93 : 1.12],
+      [3850, Math.PI - 0.16, 0.05, lidGo ? 0.89 : 1.01],
+      [4600, Math.PI + 0.19, 0.15, lidGo ? 0.9 : 1.04],
+      [6350, turn - 0.72, lidGo ? 0.73 : 0.48, lidGo ? 0.86 : 1],
+      [7400, turn - 0.42, pitch, 1],
+    ];
+    if (calm) frames.splice(1, frames.length - 1, [600, -0.42, pitch, 1]);
+    tour = { start: null, front, frames };
+    wake();
+  }
+  function advanceTour(now) {
+    if (!canTour()) return stopTour();
+    tour.start ??= now; // 首次编译着色器可能很慢，从实际能画的第一帧计时
+    const { front, frames } = tour, elapsed = now - tour.start;
+    while (frames.length > 2 && elapsed >= frames[1][0]) frames.shift();
+    const [a, b] = frames, t = Math.min(1, (elapsed - a[0]) / (b[0] - a[0]));
+    const mix = (i) => a[i] + (b[i] - a[i]) * t * t * (3 - 2 * t);
+    goal.yaw = front + mix(1); goal.pitch = mix(2); goal.zoom = mix(3);
+    Object.assign(view, goal);
+    if (t === 1) tour = null;
+  }
+  function stopTour() {
+    if (!tour) return;
+    tour = null;
+    Object.assign(goal, view, { zoom: 1 });
+  }
+  function clearTap() { clearTimeout(pending?.timer); pending = null; }
+  function packTap(e, interrupted) {
+    if (!canTour()) { tap(e); return wake(); }
+    const point = { clientX: e.clientX, clientY: e.clientY };
+    pending = { ...point, type: e.pointerType, timer: setTimeout(() => {
+      pending = null;
+      if (!interrupted && canTour()) { tap(point); wake(); }
+    }, 280) };
+  }
+
+  /* 单指转动；第二根手指落下就取消本次操作。 */
+  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(); let down = null; const off = (e, o, y = 0) => { const r = canvas.getBoundingClientRect(), v = o.localToWorld(V(0, y, 0)).project(cam); return [e.clientX - r.left - ((v.x + 1) / 2) * r.width, e.clientY - r.top - ((1 - v.y) / 2) * r.height]; }, hit = (e, list) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
+  const still = () => { vel.yaw = vel.pitch = cg.spin.x = cg.spin.y = 0; };
+  function drop0() {
+    if (down) { clearTimeout(down.timer); if (down.nip) relax(); if (mode === "smoke") { cg.offGo.set(0, 0, 0); draw_(false); } }
+    down = null; dragging = false;
+  }
+  document.addEventListener("pointerdown", (e) => {
+    if (e.target !== canvas || !e.isPrimary || e.button !== 0) {
+      clearTap(); stopTour(); drop0();
+    }
+  }, true);
+  document.addEventListener("click", (e) => {
+    if (e.target !== canvas) { clearTap(); stopTour(); }
+  }, true);
   canvas.addEventListener("pointerdown", (e) => {
-    try { canvas.setPointerCapture(e.pointerId); } catch {} if (e.isPrimary) drop0(); if (ptr.size > 1 || (mode === "smoke" && down)) return; const p = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, far: 0, edge: e.clientX < 22 || e.clientX > innerWidth - 22 }; ptr.set(p.id, p);
-    if (ptr.size === 2) { for (const q of ptr.values()) { q.x0 = q.x; q.y0 = q.y; q.far = 0; } down = null; still(); pinch = { on: false }; return; }
-    down = still(grip(p)); dragging = true; if (onBead(e)) { const d = down; d.nip = true; press(); d.timer = setTimeout(() => { if (down === d && d.nip) { d.nip = false; d.done = true; crack(); } }, 190); } else if (mode === "smoke") { const d = down; d.o = cg.off.clone(); d.timer = setTimeout(() => { if (down === d && d.moved < 10) draw_(true); }, 170); } wake();
+    if (!e.isPrimary || e.button !== 0) return;
+    drop0();
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    const x = e.clientX, y = e.clientY;
+    const twice = !!pending && pending.type === e.pointerType && Math.hypot(x - pending.clientX, y - pending.clientY) <= 32;
+    const interrupted = !!tour;
+    clearTap(); stopTour(); still();
+    down = { id: e.pointerId, lx: x, ly: y, x, y, t: performance.now(), moved: 0, twice, interrupted };
+    dragging = true;
+    if (onBead(e)) { const d = down; d.nip = true; press(); d.timer = setTimeout(() => { if (down === d && d.nip) { d.nip = false; d.done = true; crack(); } }, 190); } else if (mode === "smoke") { const d = down; d.o = cg.off.clone(); d.timer = setTimeout(() => { if (down === d && d.moved < 10) draw_(true); }, 170); }
+    if (!canTour() || interrupted) wake();
   });
   canvas.addEventListener("pointermove", (e) => {
-    const p = ptr.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; p.far = Math.max(p.far, Math.hypot(p.x - p.x0, p.y - p.y0));
-    if (pinch) { const [a, b] = [...ptr.values()], o = a === p ? b : a, d = Math.hypot(a.x - b.x, a.y - b.y); if (!pinch.on) { if (a.far > 3 && b.far > 3 && !a.edge && !b.edge) Object.assign(pinch, { on: true, d, zoom: goal.zoom }); else if (p.far > 12 && !p.edge) { ptr.delete(o.id); pinch = null; down = grip(p, 99); dragging = true; } return; } goal.zoom = clamp((pinch.zoom * d) / pinch.d, 0.7, held ? 5 : 4); return wake(); } if (!down || down.id !== p.id) return;
+    if (!down || down.id !== e.pointerId) return;
+    wake();
     const dx = e.clientX - down.lx, dy = e.clientY - down.ly, t = performance.now(), g = Math.max(8, t - (down.pt || down.t)); down.moved += Math.abs(dx) + Math.abs(dy); down.lx = e.clientX; down.ly = e.clientY; down.pt = t; if (down.nip && down.moved > 14) { down.nip = false; clearTimeout(down.timer); relax(); }
     if (mode === "smoke") { if (cg.hold || down.moved < 10 || acting) return; cg.offGo.set(clamp(down.o.x + (e.clientX - down.x) * cg.cm, -3.2, 4.2), clamp(down.o.y - (e.clientY - down.y) * cg.cm, -2.2, 6.5), 0); return; }
     if (held) { if (acting) return; const k = 0.0115 / Math.sqrt(view.zoom); spin(dx * k, dy * k); cg.spin.x = cg.spin.x * 0.6 + ((dx * k) / g) * 0.4; cg.spin.y = cg.spin.y * 0.6 + ((dy * k) / g) * 0.4; return; }
     goal.yaw += dx * 0.0095; goal.pitch += dy * 0.0075; vel.yaw = vel.yaw * 0.6 + ((dx * 0.0095) / g) * 0.4; vel.pitch = vel.pitch * 0.6 + ((dy * 0.0075) / g) * 0.4;
   });
-  const lift = (e) => { ptr.delete(e.pointerId); if (pinch) { pinch = null; const p = [...ptr.values()][0]; if (p) { down = grip(p, 99); dragging = true; } else dragging = false; return; } if (!down || down.id !== e.pointerId) return; const d = down; down = null; dragging = false; if (d.nip) { clearTimeout(d.timer); d.done = true; crack(); } if (d.done) { cg.offGo.set(0, 0, 0); return wake(); } if (mode === "smoke") { clearTimeout(d.timer); cg.offGo.set(0, 0, 0); return draw_(false); } if (performance.now() - (d.pt || 0) > 80) still(); if (d.moved < 8 && performance.now() - d.t < 500 && e.type === "pointerup") tap(e); wake(); };
-  canvas.addEventListener("pointerup", lift); canvas.addEventListener("pointercancel", lift); canvas.addEventListener("wheel", (e) => { e.preventDefault(); goal.zoom = clamp(goal.zoom * Math.exp(-e.deltaY * 0.0012), 0.7, held ? 5 : 4); wake(); }, { passive: false });
+  const lift = (e) => {
+    if (!down || down.id !== e.pointerId) return;
+    if (e.type !== "pointerup") return drop0();
+    const d = down; down = null; dragging = false;
+    if (d.nip) { clearTimeout(d.timer); d.done = true; crack(); }
+    if (d.done) { cg.offGo.set(0, 0, 0); return wake(); }
+    if (mode === "smoke") { clearTimeout(d.timer); cg.offGo.set(0, 0, 0); return draw_(false); }
+    if (performance.now() - (d.pt || 0) > 80) still();
+    if (d.moved < 8 && performance.now() - d.t < 500) {
+      if (d.twice && canTour()) showcase();
+      else return packTap(e, d.interrupted);
+    }
+    wake();
+  };
+  for (const name of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(name, lift);
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault(); if (e.ctrlKey) return;
+    clearTap(); stopTour();
+    goal.zoom = clamp(goal.zoom * Math.exp(-e.deltaY * 0.0012), 0.7, held ? 5 : 4); wake();
+  }, { passive: false });
   function tap(e) {
     if (acting || held) return;
     if (mode === "lighter") { if (zip.open && !cg.flameGo && Math.hypot(...off(e, zip.wheel)) < 30) return spark(); return hit(e, zip.parts) && cap(!zip.open); } // 火石轮很小，点到旁边一点也算
@@ -358,7 +446,7 @@ export async function mount(kit) {
   await ink(); await tapeUp(); const gone = Math.min(20, mine().gone || 0); if (stage === 3) for (const c of cigs.slice(0, gone)) { c.gone = true; c.visible = false; } setStage(stage); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on"); setTimeout(() => !dead && document.documentElement.classList.add("live"), 1200); // 画面出来以后撤掉垫底的封面图，万一哪帧没跟上，露出来的是暗底
   requestAnimationFrame(() => requestAnimationFrame(() => rest().then(() => { if (stage >= 2 && !lidGo && !acting) { pop(true); goal.pitch = 0.42; paint(); wake(); } })));
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dead = true; document.documentElement.classList.remove("live"); kit.lost(); });
-  const hush = () => { drop0(); draw_(false); if (document.hidden) { quiet("inS", "outS"); if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
+  const hush = () => { clearTap(); stopTour(); drop0(); draw_(false); if (document.hidden) { quiet("inS", "outS"); if (cg.flameGo && mode === "lighter") { douse(); paint(); } } else wake(); }; document.addEventListener("visibilitychange", hush); addEventListener("pageshow", wake);
   // 改过外观的，架子上也摆他改的样子：转到正面截一张，再原样转回来，屏幕上看不出来
   function look() {
     if (plain() && cfg.film === th.LOOK.film) return null; const was = [{ ...view }, { ...shot }, lid.rotation.x, guts.visible, lidGuts.visible, root.position.y]; Object.assign(view, { yaw: 0, pitch: 0.02, zoom: 1 }); lid.rotation.x = 0; guts.visible = lidGuts.visible = false; Object.assign(shot, { h: H * 1.24, w: 7.2, x: 0, y: 0 }); draw(false);

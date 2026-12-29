@@ -1,7 +1,7 @@
 /* 界面只有白色和玻璃，三款烟盒都一样，不跟主题变色 */
 :root { --bg: #05080d; --text: #f0f4fa; --muted: rgba(255, 255, 255, 0.52); --ease: cubic-bezier(0.32, 0.72, 0, 1); --ease-in: cubic-bezier(0.4, 0, 0.7, 0.2); --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif; color-scheme: dark; }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 500 15px/1.4 var(--sans); -webkit-text-size-adjust: 100%; overscroll-behavior: none; touch-action: manipulation; }
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 500 15px/1.4 var(--sans); -webkit-text-size-adjust: 100%; overscroll-behavior: none; touch-action: pan-x pan-y; }
 button, input { font: inherit; color: inherit; }
 #app { position: fixed; inset: 0; height: 100vh; height: 100lvh; }
 #stage { position: absolute; inset: 0; overflow: hidden; background: var(--bg) url("__POSTER__") center / cover; }
@@ -10,14 +10,14 @@ button, input { font: inherit; color: inherit; }
 [data-theme="ryu"] #stage { background-image: url("__POSTER_RYU__"); }
 [data-theme="ds"] #stage { background-image: url("__POSTER_DS__"); }
 .live #stage { background-image: none !important; }
-#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s var(--ease); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s var(--ease); }
 #stage canvas.on { opacity: 1; }
 #stage canvas:active { cursor: grabbing; }
 #ui { position: absolute; left: 0; right: 0; top: 0; height: 100svh; height: 100dvh; display: flex; flex-direction: column; justify-content: space-between; max-width: 560px; margin: 0 auto; pointer-events: none; }
 #top { min-height: calc(env(safe-area-inset-top) + 60px); }
 #bar { min-height: 52px; margin: 0 20px calc(14px + env(safe-area-inset-bottom)); }
 /* 按键。只有图标，没有字 */
-.key { position: absolute; z-index: 3; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: rgba(255, 255, 255, 0.94); cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform 0.42s cubic-bezier(0.34, 1.7, 0.5, 1), opacity 0.28s var(--ease), background-color 0.2s; }
+.key { position: absolute; z-index: 3; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: rgba(255, 255, 255, 0.94); cursor: pointer; pointer-events: auto; touch-action: pan-x pan-y; transition: transform 0.42s cubic-bezier(0.34, 1.7, 0.5, 1), opacity 0.28s var(--ease), background-color 0.2s; }
 .key .ic { grid-area: 1 / 1; display: block; }
 .ic.in { animation: in 0.34s cubic-bezier(0.34, 1.5, 0.5, 1) both; }
 .ic.out { animation: out 0.18s ease-in both; }
@@ -91,7 +91,7 @@ button, input { font: inherit; color: inherit; }
 .shelf .wall::-webkit-scrollbar { display: none; }
 .wood { position: absolute; left: 0; right: 0; top: 0; background-repeat: repeat-y; }
 .wood::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(5, 1, 0, 0.62), transparent 34%, transparent 62%, rgba(5, 1, 0, 0.7)); }
-.slot { position: absolute; width: 50%; padding: 0; border: 0; background: none; cursor: pointer; transition: filter 0.35s var(--ease); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.slot { position: absolute; width: 50%; padding: 0; border: 0; background: none; cursor: pointer; transition: filter 0.35s var(--ease); }
 .slot .shade { position: absolute; inset: 0; width: 100%; height: 100%; }
 .slot .pack { --p: 100%; position: absolute; transition: transform 0.3s var(--ease); }
 .slot .pack img { position: absolute; inset: 0; width: 100%; height: 100%; }

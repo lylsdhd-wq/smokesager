@@ -1,4 +1,14 @@
 import { el, key } from "./ui.js"; import { mount } from "./scene.js"; import { missing, pull, settle } from "./store.js"; import { THEMES } from "./themes.js"; import { openShelf, preload } from "./shelf.js";
+// Safari 可能忽略 viewport 的缩放限制。单指仍能滚动面板、拖滑块。
+const prevent = (e) => { if (e.cancelable) e.preventDefault(); };
+for (const name of ["gesturestart", "gesturechange", "gestureend", "selectstart", "contextmenu"])
+  document.addEventListener(name, prevent, { passive: false });
+for (const name of ["touchstart", "touchmove"])
+  document.addEventListener(name, (e) => {
+    if (e.touches.length > 1 || e.target.closest?.("#stage")) prevent(e);
+  }, { passive: false, capture: true });
+document.addEventListener("wheel", (e) => { if (e.ctrlKey) prevent(e); }, { passive: false });
+
 const $ = (s) => document.querySelector(s), top = $("#top"), bar = $("#bar"), KEY = "sager.pack", calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 // 上面三个不常点，只有图标；下面两个常点，左边是退，右边是往下走
 const small = (n, label, cls) => { const b = key("small " + cls, n, label); b.disabled = true; top.append(b); return b; }, packB = small("shelf", "选烟盒", "a"), lighterB = small("lighter", "打火机", "b"), setB = small("look", "外观", "c"), big = (cls) => { const b = key("big off " + cls); b.disabled = true; bar.append(b); return b; }, backB = big("l"), goB = big("r");
