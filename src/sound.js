@@ -139,4 +139,5 @@ export const sfx = {
   ash: () => play("ash",1,-.25),
   stub: dish => play("stub_"+dish,1,-.24),
   dish: dish => play("dish_"+dish,1,-.24),
+  bead: () => play("bead"),
 };

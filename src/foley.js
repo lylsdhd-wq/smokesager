@@ -221,6 +221,18 @@ export const FOLEY = {
   dish_glass: [2, 1040, .049, .25, glide("glass", 900, .79)],
   dish_brass: [2, 1110, .048, .25, glide("brass", 900, .74)],
   dish_china: [2, 1040, .049, .25, glide("china", 900, .68)],
+  // 空铁皮桶拖过来放稳：桶底闷响一声，薄铁皮跟着轻轻一颤，吊环再碰一下。
+  dish_tin: [2, 1120, .044, .22, ({layer,ring,random}) => {
+    layer("rub", 0, .22, .70, 60*random(), 900, u => ease(u*10)*(1-u)**1.6);
+    layer("patina", 0, .50, .42+random()*.04, 0, 615, u => ease(u*7)*(1-u)**.8);
+    layer("drag", 60, .10, .46, 0, 620, u => pulse(u)*(1-u));
+    layer("base", 851, .30, .88);
+    ring(858, 236, .105, 24);
+    ring(859, 497, .046, 19);
+    ring(860, 912, .017, 14);
+    layer("hinge", 918+random()*14, .040, .66, 28, 70, u => (1-u)**1.5);
+    ring(924, 1480, .009, 15);
+  }],
   flint: [4, 230, .061, .30, ({layer,ring,random}, i) => {
     layer(i%2 ? "wheel" : "wheel2", 0, .69, i%2 ? 1.06 : 1.19, i%2 ? 12 : 40);
     layer("scrape", 0, .24, 1.05, 75, 147, pulse);
@@ -247,6 +259,22 @@ export const FOLEY = {
   stub_glass: stub("glass", "stone"),
   stub_brass: stub("brass", "patina"),
   stub_china: stub("china", "ceramic"),
+  // 烟头压在铁皮上，只有很轻的一声闷响，剩下是灰和纸在铁面上蹭。
+  stub_tin: [2, 295, .020, .095, ({layer,ring,random}) => {
+    layer("knock", 0, .070, .94, 5, 60, u => (1-u)**1.3);
+    ring(3, 430+random()*24, .014, 13);
+    ring(4, 905, .005, 9);
+    layer("patina", 8, .062, .90, 52+random()*24, 190, u => pulse(u)*(1-u));
+    layer("rub", 6, .21, .53, 190+random()*145, 270, u => ease(6*u)*(1-u)**1.7);
+  }],
+  // 隔着棉芯把小珠捏破：短短一声闷的「啪」，跟着一点汁水渗开。不尖，也不响。
+  bead: [3, 150, .028, .16, ({layer,ring,random}) => {
+    layer("pop", 0, .25, .68+random()*.08, 6, 52, u => (1-u)**1.7);
+    layer("knock", 1, .34, 1.30+random()*.10, 4, 46, u => (1-u)**1.8);
+    ring(3, 930+random()*130, .052, 5);
+    ring(4, 410, .080, 8);
+    layer("crush", 24, .070, .58, 150+random()*130, 110, u => pulse(u)*(1-u));
+  }],
 };
 
 // 从气流素材的不同位置重叠取样，速度略有变化。最后 300ms 与开头等功率交叉淡化。
