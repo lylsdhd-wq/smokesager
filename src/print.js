@@ -104,8 +104,9 @@ export class Sheet {
       }
       text(g, plate, "お問い合わせ先  0120-000-000", 0.36, 1.86, 0.19, { max: 2.15 });
       th.mark(kit(g, plate, p), "side");
-      text(g, plate, (cfg.kana ? cfg.kana + "・" : "") + "ボックス  " + cfg.count + "本入", 2.92, 1.3, 0.22, { max: 3.4 });
-      text(g, plate, cfg.maker, 2.92, 1.66, 0.2, { font: TITLE, weight: 700, track: 0.08, max: 3.4 });
+      const [r1, r2, r3] = cfg.pack ? [1.25, 1.54, 1.85] : [1.3, 1.3, 1.66]; if (cfg.pack) text(g, plate, cfg.kana, 2.92, r1, 0.22, { max: 3.5 }); // 商品名长的分两行
+      text(g, plate, (cfg.pack || (cfg.kana ? cfg.kana + "・" : "") + "ボックス") + "  " + cfg.count + "本入", 2.92, r2, 0.22, { max: 3.4 });
+      text(g, plate, cfg.maker, 2.92, r3, 0.2, { font: TITLE, weight: 700, track: 0.08, max: 3.4 });
     });
     this.panel("top", (g, plate, p) => { fill(g, plate, p); th.top(kit(g, plate, p)); });
     this.panel("bottom", (g, plate, p) => {
@@ -114,10 +115,10 @@ export class Sheet {
         const m = cfg.code ? dataMatrix(cfg.code) : [], c = 0.92 / m.length; g.fillStyle = ink;
         m.forEach((r, y) => r.forEach((v, x) => { if (v) { g.beginPath(); g.arc(0.42 + (x + 0.5) * c, 0.42 + (y + 0.5) * c, c * 0.46, 0, 7); g.fill(); } }));
       }
-      text(g, plate, cfg.code.replace(/(...)(?=.)/g, "$1 "), 0.4, 1.68, 0.24, { font: CODE, max: 1.6, keep: true });
-      th.mark(kit(g, plate, p), "bottom"); text(g, plate, "BOX", 2.78, 1.5, 0.2, { font: NUM, align: "center", track: 0.2 });
-      text(g, plate, "賞味期限", 4.45, 0.72, 0.25, { align: "center", fx: cfg.brandFx });
-      text(g, plate, cfg.best, 4.45, 1.13, 0.33, { font: CODE, align: "center" }); text(g, plate, cfg.lot, 4.45, 1.5, 0.33, { font: CODE, align: "center" });
+      const code = cfg.code.replace(/(...)(?=.)/g, "$1 "); if (th.tidy) [code.slice(0, 7), code.slice(8)].forEach((t, i) => text(g, plate, t, 0.41, 1.62 + i * 0.26, 0.24, { font: CODE, max: 0.94, keep: true })); else text(g, plate, code, 0.4, 1.68, 0.24, { font: CODE, max: 1.6, keep: true });
+      th.mark(kit(g, plate, p), "bottom"); text(g, plate, "BOX", th.tidy ? 2.66 : 2.78, th.tidy ? 1.92 : 1.5, 0.2, { font: NUM, align: "center", track: 0.2 });
+      const [bx, by] = th.tidy ? [4.52, 0.42] : [4.45, 0]; text(g, plate, "賞味期限", bx, 0.72 + by, 0.25, { align: "center", fx: cfg.brandFx });
+      text(g, plate, cfg.best, bx, 1.13 + by, 0.33, { font: CODE, align: "center" }); text(g, plate, cfg.lot, bx, 1.5 + by, 0.33, { font: CODE, align: "center" });
     });
   }
   // statutory text: broken between phrases, set as large as it can be without costing an extra line (never more than 1.5 pt under the standard size)

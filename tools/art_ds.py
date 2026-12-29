@@ -1,8 +1,9 @@
-import cv2, numpy as np, os, sys
+import cv2, numpy as np, os, sys, math
+from PIL import Image, ImageDraw, ImageFont
 from skimage.graph import MCP_Geometric # pip install scikit-image
 # 死亡搁浅的印刷底图，都从 tools/ds/ 里元梁给的图拼出来。cd tools && python3 art_ds.py [输出目录]，然后照手册重出印张
 #   front 正面的希格斯（底是透明的，露出盒色）；face 金面具，烫金用；hang 吊着的标志；logo 线往下流的标志，盒底和盖子里用；void 虚爆标志；kojima 工作室标志；small 小白手；band 烟嘴前面那道条上的字，从元梁那张胶带色卡上抠的
-#   neck 开盖以后露出来的内衬；bead 爆珠洇开的手印；tape 拆封带
+#   neck 开盖以后露出来的内衬；bead 爆珠洇开的手印；tape 拆封带；taste 正面标志下面那行口味；capsule 背面警示文上面那行爆珠说明
 O=(sys.argv[1] if len(sys.argv)>1 else '../assets/ds').rstrip('/')+'/'; os.makedirs(O,exist_ok=True); S=160; W,H,D=5.5,8.8,2.3; BASE='#fe7700'
 ss=lambda a,b,t:(lambda q:q*q*(3-2*q))(np.clip((t-a)/(b-a),0,1)); hexc=lambda h:np.array([int(h[i:i+2],16)/255 for i in (5,3,1)],np.float32); rd=lambda n:cv2.imread(f'ds/{n}.webp',-1).astype(np.float32)/255; mk=lambda n:rd(n)[...,0]; to=lambda v:(np.clip(v,0,1)*255+.5).astype(np.uint8)
 wr=lambda n,q,k=92:cv2.imwrite(O+n+'.webp',to(q),[cv2.IMWRITE_WEBP_QUALITY,k]); fit=lambda q,w:cv2.resize(q,(w,round(w*q.shape[0]/q.shape[1])),interpolation=cv2.INTER_AREA); mono=lambda a:np.dstack([np.zeros(a.shape[:2]+(3,),np.float32),a])
@@ -30,4 +31,20 @@ def strip(Q=512,K=3,PER=3.12,HI=.30,CAP=.168):
     for d,L in ((-.052,.44),(0,.41),(.052,.38)): cv2.line(a,p(2.67,HI/2+d),p(2.67+L,HI/2+d),1.,round(.013*px),cv2.LINE_AA,3)
     return cv2.resize(a,(round(PER*Q),round(HI*Q)),interpolation=cv2.INTER_AREA).clip(0,1)[...,None]
 a=strip(); wr('tape',hexc(BASE)*(1-a)+.0706*a,93); # 色卡上的 Orange 配它原来的黑字，跟盒子一个橙（元梁定的，黄、黑底橘字、红橙都做过）
-print({f[:-5]:os.path.getsize(O+f)//1024 for f in ('front.webp','face.webp','neck.webp','hang.webp','logo.webp','void.webp','kojima.webp','small.webp','bead.webp','tape.webp')})
+# 口味和爆珠怎么标，照真的爆珠烟（元梁让查的）：正面是牌子下面一行细字，前头一颗小爆珠，后头跟着焦油数，像マールボロ「ICE BLAST 8」；背面警示文上面一行，炸开的爆珠图标、「○○ カプセル 搭載」、一个箭头框写什么时候捏，像メビウス オプション
+def art(w,h,out,fn,K=3): # 按厘米画，裁掉空边，出 out 像素宽的蒙版
+    s=out*K/w; im=Image.new('L',(out*K,round(h*s)),0); d=ImageDraw.Draw(im); fn(d,s); im=im.crop(im.getbbox()); w,h=im.width/s,im.height/s; return cv2.resize(np.asarray(im).astype(np.float32)/255,(out,round(h*s/K)),interpolation=cv2.INTER_AREA)
+def words(d,s,t,x,base,cap,font,track=0.,fat=0.,fill=255,ref='H',mid=False): # x、base：左边、基线，厘米；cap：ref 这个字多高
+    f=ImageFont.truetype(font,1000); b=f.getbbox(ref,anchor='ls'); f=ImageFont.truetype(font,round(cap*s/(b[3]-b[1])*1000)); w=[f.getlength(c)/s+track for c in t]; x-=sum(w)/2 if mid else 0
+    for c,a in zip(t,w): d.text((x*s,base*s),c,fill,font=f,anchor='ls',stroke_width=round(fat*s)); x+=a
+    return x-track
+dot=lambda d,s,x,y,r,v=255:d.ellipse([(x-r)*s,(y-r)*s,(x+r)*s,(y+r)*s],fill=v)
+def flavor(d,s): c=.125; dot(d,s,.125,c,.115); dot(d,s,.125,c,.094,0); dot(d,s,.125,c,.066); x=words(d,s,'SEA SALT CITRUS',.42,c+.085,.17,'ds/gruppo.ttf',.085,.006); words(d,s,'8',x+.28,c+.085,.17,'ds/gruppo.ttf',0,.006)
+def crush(d,s):
+    c=.40; dot(d,s,c,c,.105); go=lambda t,a:((c+math.cos(a)*t)*s,(c+math.sin(a)*t)*s)
+    for i in range(16): a=2*math.pi*(i+.5)/16; k=.385*(1,.80,.94,.72)[i%4]; d.polygon([go(.165,a-.058),go(k,a-.105),go(k,a+.105),go(.165,a+.058)],fill=255)
+    for i,t in enumerate(('海塩シトラス','カプセル','搭載')): words(d,s,t,.90,.250+.247*i,.215,'ds/gothic-b.ttf',.004,ref='塩')
+    d.polygon([(q*s,r*s) for q,r in ((2.70,.40),(2.93,.04),(4.86,.04),(4.86,.76),(2.93,.76))],fill=255)
+    for i,t in enumerate(('火をつける前に','つぶしてください')): words(d,s,t,3.875,.355+.285*i,.215,'ds/gothic-b.ttf',.004,fill=0,ref='塩',mid=True)
+wr('taste',mono(art(5.3,.25,1440,flavor)),95); wr('capsule',mono(art(4.88,.80,1440,crush)),95)
+print({f[:-5]:os.path.getsize(O+f)//1024 for f in ('front.webp','face.webp','neck.webp','hang.webp','logo.webp','void.webp','kojima.webp','small.webp','bead.webp','tape.webp','taste.webp','capsule.webp')})
