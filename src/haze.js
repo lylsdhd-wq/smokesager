@@ -2,7 +2,7 @@
 //   线烟，从烟头升起来。一条跟着烟头走过的路弯曲的带子，每一段记得自己是哪一刻冒出来的，刚出来是一根细线，越往上散得越开、卷出一缕缕薄纱。
 //   吐出来的烟，十几团软的云片，边走边长大、边被云纹蚀掉，不留硬边。
 import * as THREE from "three";
-const N = 56, LIFE = 5.6, PUFFS = 30;
+const N = 56, LIFE = 5.6, PUFFS = 48;
 export class Haze {
   constructor(world, cloud) {
     const g = (this.g = new THREE.BufferGeometry()), ix = []; this.pos = new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage); this.k = new THREE.BufferAttribute(new Float32Array(N * 8), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute("position", this.pos); g.setAttribute("k", this.k); this.m = new THREE.BufferAttribute(new Float32Array(N * 2), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute("m", this.m); for (let i = 0; i < N - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix);
