@@ -1,0 +1,42 @@
+--- /home/claude/smokesager/src/print.js	2026-12-30 14:16:44.532035738 +0900
++++ src/print.js	2026-12-30 16:42:09.227792658 +0900
+@@ -116,9 +116,9 @@
+         m.forEach((r, y) => r.forEach((v, x) => { if (v) { g.beginPath(); g.arc(0.42 + (x + 0.5) * c, 0.42 + (y + 0.5) * c, c * 0.46, 0, 7); g.fill(); } }));
+       }
+       const code = cfg.code.replace(/(...)(?=.)/g, "$1 "); if (th.tidy) [code.slice(0, 7), code.slice(8)].forEach((t, i) => text(g, plate, t, 0.41, 1.62 + i * 0.26, 0.24, { font: CODE, max: 0.94, keep: true })); else text(g, plate, code, 0.4, 1.68, 0.24, { font: CODE, max: 1.6, keep: true });
+-      th.mark(kit(g, plate, p), "bottom"); text(g, plate, "BOX", th.tidy ? 2.66 : 2.78, th.tidy ? 1.92 : 1.5, 0.2, { font: NUM, align: "center", track: 0.2 });
+-      const [bx, by] = th.tidy ? [4.52, 0.42] : [4.45, 0]; text(g, plate, "賞味期限", bx, 0.72 + by, 0.25, { align: "center", fx: cfg.brandFx });
+-      text(g, plate, cfg.best, bx, 1.13 + by, 0.33, { font: CODE, align: "center" }); text(g, plate, cfg.lot, bx, 1.5 + by, 0.33, { font: CODE, align: "center" });
++      th.mark(kit(g, plate, p), "bottom"); const T = th.tidy && { mid: 2.66, at: [4.52, 0.42], cap: 0.25, num: 0.33, step: 0.37, ...th.tidy }; /* 主题可以自己写：mid 中线，at 日期往哪挪，cap、num 两种字多大 */ text(g, plate, "BOX", T ? T.mid : 2.78, T ? 1.92 : 1.5, 0.2, { font: NUM, align: "center", track: 0.2 });
++      const [bx, by] = T ? T.at : [4.45, 0], num = T ? T.num : 0.33, step = T ? T.step : 0.37; text(g, plate, "賞味期限", bx, 0.72 + by, T ? T.cap : 0.25, { align: "center", fx: cfg.brandFx });
++      text(g, plate, cfg.best, bx, 0.76 + step + by, num, { font: CODE, align: "center" }); text(g, plate, cfg.lot, bx, 0.76 + 2 * step + by, num, { font: CODE, align: "center" });
+     });
+   }
+   // statutory text: broken between phrases, set as large as it can be without costing an extra line (never more than 1.5 pt under the standard size)
+@@ -194,12 +194,13 @@
+ };
+ export function star(o, x, y, r, turn = 0) { o.beginPath(); starPath(r, turn, 5).forEach(([a, b], i) => o[i ? "lineTo" : "moveTo"](x + a, y + b)); o.closePath(); o.fill(); }
+ // 盒子里面：没涂布的白卡纸，墙角自己暗下去；盖子里侧烫一枚标志。返回颜色和「绿＝粗糙、蓝＝金属」
+-export function paintInside(ink = "#e8edf3", w = 2.5, card = "#e9e5dc", S = 90) { // card：里面的卡纸什么颜色；S：每厘米多少像素
++export function paintInside(ink = "#e8edf3", w = 2.5, card = "#e9e5dc", S = 90, paint = null) { // card：里面的卡纸什么颜色；S：每厘米多少像素
+   const C = makeCanvas(SHEET_W * S, SHEET_H * S), F = makeCanvas(SHEET_W * S, SHEET_H * S), c = C.getContext("2d"), f = F.getContext("2d"); let s = 5; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+   c.fillStyle = card; c.fillRect(0, 0, C.width, C.height); f.fillStyle = "#00d800"; f.fillRect(0, 0, F.width, F.height); for (const g of [c, f]) { g.setTransform(S, 0, 0, S, 0, 0); g.imageSmoothingQuality = "high"; }
+   for (let i = 0; i < 5200; i++) { const x = rnd() * SHEET_W, y = rnd() * SHEET_H, a = rnd() * 6.3, l = 0.04 + rnd() * 0.16; c.strokeStyle = rnd() < 0.5 ? "rgba(255,255,255,.30)" : `rgba(${120 + rnd() * 50},${104 + rnd() * 40},${80 + rnd() * 30},.16)`; c.lineWidth = 0.008 + rnd() * 0.012; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.8) * l * 1.6, y + Math.sin(a + 0.8) * l * 1.6); c.stroke(); }
+   for (const p of Object.values(PANEL)) for (const [x0, y0, x1, y1] of [[p.x, 0, p.x + 0.55, 0], [p.x + p.w, 0, p.x + p.w - 0.55, 0], [0, p.y, 0, p.y + 0.55], [0, p.y + p.h, 0, p.y + p.h - 0.55]]) { const r = c.createLinearGradient(x0, y0, x1, y1); r.addColorStop(0, "rgba(46,44,52,.42)"); r.addColorStop(0.35, "rgba(46,44,52,.14)"); r.addColorStop(1, "rgba(46,44,52,0)"); c.fillStyle = r; c.fillRect(p.x, p.y, p.w, p.h); }
+-  const t = PANEL.top; for (const [g, col] of [[c, ink], [f, "#0030ff"]]) { g.save(); g.translate(t.x + t.w / 2, t.y + t.h / 2); g.rotate(INSIDE_TURN); g.scale(-1, 1); g.fillStyle = g.strokeStyle = col; logo(g, 0, 0, w); g.lineWidth = 0.018; g.strokeRect(-W / 2 + 0.42, -D / 2 + 0.34, W - 0.84, D - 0.68); g.restore(); }
++  const t = PANEL.top; if (paint) { paint(c, f); return [C, F]; } // paint：主题自己画盖子里面，坐标是展开图的厘米
++  for (const [g, col] of [[c, ink], [f, "#0030ff"]]) { g.save(); g.translate(t.x + t.w / 2, t.y + t.h / 2); g.rotate(INSIDE_TURN); g.scale(-1, 1); g.fillStyle = g.strokeStyle = col; logo(g, 0, 0, w); g.lineWidth = 0.018; g.strokeRect(-W / 2 + 0.42, -D / 2 + 0.34, W - 0.84, D - 0.68); g.restore(); }
+   return [C, F];
+ }
+ const INSIDE_TURN = Math.PI;
+--- /home/claude/smokesager/tools/prints.entry.js	2026-12-30 03:51:21.514927047 +0900
++++ tools/prints.entry.js	2026-12-30 16:33:07.757554970 +0900
+@@ -7,7 +7,7 @@
+ window.bake = async (id, over = {}) => {
+   const th = THEMES[id], { LOOK, FIXED } = th;
+   for (const [n, f] of [["Gothic", "gothic"], ["Title", "title"], ["Num", "num"], ["Code", "code"]]) { const ff = new FontFace(n, `url(/fonts/${f}.woff2)`, { weight: "100 900" }); document.fonts.add(ff); await ff.load(); } if (th.titleFile) { const ff = new FontFace(th.titleFile[0], `url(/assets/${id}/${th.titleFile[1]})`); document.fonts.add(ff); await ff.load(); }
+-  const cfg = { ...LOOK, ...FIXED, ...over, code: "", lot: "", best: "" }, art = await loadArt(th, (n) => "/assets/" + (id === "queen" ? "" : id + "/") + n + ".webp"), S = new Sheet(160); S.draw(cfg, th, art); const cig = cigTexture(cfg, th, art), ins = paintInside(th.inside, th.insideW, th.card, th.insideS), film = filmPlates(PANEL, SHEET_W, SHEET_H), out = {};
++  const cfg = { ...LOOK, ...FIXED, ...over, code: "", lot: "", best: "" }, art = await loadArt(th, (n) => "/assets/" + (id === "queen" ? "" : id + "/") + n + ".webp"), S = new Sheet(160); S.draw(cfg, th, art); const cig = cigTexture(cfg, th, art), ins = paintInside(th.inside, th.insideW, th.card, th.insideS, th.lining && ((c, f) => th.lining(c, f, art))), film = filmPlates(PANEL, SHEET_W, SHEET_H), out = {};
+   for (const [k, c] of Object.entries({ sheet: S.color, foil: S.foil, relief: S.relief, cig: cig.color, cigf: cig.foil, inside: ins[0], insidef: ins[1], film })) out[k] = c.toDataURL("image/png");
+   return out;
+ };
