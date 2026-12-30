@@ -1,0 +1,4 @@
+// 从拿烟到掐灭：手里那根烟、放在烟灰缸边上抽、吐一口烟、掐到一半、掐灭以后。node shoot/smoke.mjs <主题> <前缀>
+import { open, adv, done, tap, calm, still, pack } from "./lib.mjs"; const [, , id = "ds", pre = "/tmp/smoke"] = process.argv, p = await open({ w: 402, h: 714, dpr: 2, save: pack(id, 3) }), shot = (n) => p.screenshot({ path: `${pre}-${n}.png` });
+await still(p); await calm(p); await shot("open"); await p.evaluate(() => sager.next()); await calm(p, 600); await shot("hold"); await p.evaluate(() => sager.crack()); await adv(p, 1600); await shot("crack"); await tap(p, "点烟"); await adv(p, 9000); await shot("rest");
+await p.evaluate(() => { sager.cg.breath = 0.9; sager.cg.wait = 0.01; }); await adv(p, 1000, 17); await shot("breath1"); await adv(p, 900, 17); await shot("breath2"); await adv(p, 3500); await tap(p, "灭烟"); await adv(p, 1400, 17); await shot("stub"); await adv(p, 2200, 17); await shot("out"); await done();
