@@ -1,8 +1,14 @@
 // 爆珠：滤嘴里藏着一颗。捏下去那一截会瘪，捏破以后墨从小手周围洇开，长成一只大手，再顺着往下滴。
+//   VA-11 HALL-A 那支不洇墨（BEADPOP）：捏的是印着的那罐 Karmotrine，从脚底一格一格换成蓝仙子，冒几粒气泡。换上来的样子是整张烟身贴图的另一版（cig-p）
 //   手里拿的那支和点着的那支共用这一组数：uC 洇开多少、uS 捏得多瘪、uH 小手亮一下的提示；uBox 手印在烟身贴图上的位置（中线、上沿、宽、高）；uAt 捏在哪（高度，朝哪边）
 import * as THREE from "three";
-export const bead = { uC: { value: 0 }, uS: { value: 0 }, uH: { value: 0 }, tP: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uAt: { value: new THREE.Vector3(0, 0, 1) }, uInk: { value: new THREE.Color(0x090809) } };
+export const bead = { uC: { value: 0 }, uS: { value: 0 }, uH: { value: 0 }, tP: { value: null }, uBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uAt: { value: new THREE.Vector3(0, 0, 1) }, uInk: { value: new THREE.Color(0x090809) }, of: "" };
 const VS = "#ifdef BEAD\nuniform float uS; uniform vec3 uAt;\n#endif\n", FS = "#ifdef BEAD\nuniform float uC, uH; uniform sampler2D tP; uniform vec4 uBox; uniform vec3 uInk;\n#endif\n";
+const POP = `
+ { vec2 k = vec2(fract(vMapUv.x - uBox.x + .5) - .5, vMapUv.y - uBox.y) / uBox.zw + vec2(.5, 0.); if (uC + uH > 0. && k.x > -.1 && k.x < 1.1 && k.y > -.75 && k.y < 1.02) {
+  vec2 c = floor(clamp(k, 0., .999) * vec2(20., 38.)); float r = fract(sin(dot(c, vec2(12.99, 78.23))) * 43758.5), box = step(-.06, k.x) * step(k.x, 1.06) * step(-.04, k.y) * step(k.y, 1.04), t = .14 + .56 * (1. - (c.y + .5) / 38.) + .15 * r; // 越靠脚底变得越早
+  vec3 to = texture2D(tP, vMapUv).rgb; float can = box * smoothstep(.02, .10, dot(abs(to - diffuseColor.rgb), vec3(1.))), on = smoothstep(t, t + .012, uC); beadGlow = (vec3(.10, .52, 1.) * smoothstep(t - .13, t, uC) * smoothstep(t + .20, t, uC) + vec3(.55, .80, 1.) * uH * .55) * can; diffuseColor.rgb = mix(diffuseColor.rgb, to, on * box);
+  c = floor(k * vec2(20., 38.)); float rise = floor(c.y + uC * 64.), fizz = step(.905, fract(sin(dot(vec2(c.x, rise), vec2(41.3, 289.1))) * 43758.5)) * step(1., c.x) * step(c.x, 18.) * smoothstep(.22, .38, uC) * smoothstep(1., .62, uC) * step(c.y, 5.) * smoothstep(-28., -4., c.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .52, 1.), fizz * .9); beadGlow += vec3(.05, .28, .8) * fizz; } }`;
 const BENT = `#include <beginnormal_vertex>
 #ifdef BEAD
  { float d = position.y - uAt.x, g = exp(-d * d / .11), k = dot(objectNormal.xz, uAt.yz); objectNormal.y -= uS * 1.9 * d * g * k * k; objectNormal = normalize(objectNormal); }
@@ -10,11 +16,13 @@ const BENT = `#include <beginnormal_vertex>
 #ifdef BEAD
  { float d = position.y - uAt.x, g = exp(-d * d / .11); vec2 e = uAt.yz, f = vec2(-e.y, e.x); float a = dot(transformed.xz, e), b = dot(transformed.xz, f); transformed.xz = e * a * (1. - .28 * uS * g) + f * b * (1. + .11 * uS * g); }
 #endif`, SOAK = `#include <map_fragment>
- float inkP = 0.;
-#ifdef BEAD
+ float inkP = 0.; vec3 beadGlow = vec3(0.);
+#ifdef BEADPOP
+${POP}
+#elif defined(BEAD)
  { vec2 k = vec2(fract(vMapUv.x - uBox.x + .5) - .5, vMapUv.y - uBox.y) / uBox.zw + vec2(.5, 0.); if (uC + uH > 0. && k.x > 0. && k.x < 1. && k.y > 0. && k.y < 1.) { vec3 p = texture2D(tP, k).rgb; inkP = p.r * smoothstep(p.g * .95, p.g * .95 + .05, uC); diffuseColor.rgb = mix(diffuseColor.rgb, uInk, inkP); diffuseColor.rgb += p.b * uH; } }
 #endif`, WET = "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .22, inkP); // 墨是湿的";
 export function squeezable(m) { // 给烟身的材质加上「能捏」。没有爆珠的主题不带 BEAD，跟以前一模一样
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.onBeforeCompile = (s) => { was(s); Object.assign(s.uniforms, bead); s.vertexShader = VS + s.vertexShader.replace("#include <beginnormal_vertex>", BENT).replace("#include <begin_vertex>", DENT); s.fragmentShader = FS + s.fragmentShader.replace("#include <map_fragment>", SOAK).replace("#include <roughnessmap_fragment>", WET); }; m.customProgramCacheKey = () => key() + "-bead"; return m;
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.onBeforeCompile = (s) => { was(s); const { of, ...u } = bead; Object.assign(s.uniforms, u); s.vertexShader = VS + s.vertexShader.replace("#include <beginnormal_vertex>", BENT).replace("#include <begin_vertex>", DENT); s.fragmentShader = FS + s.fragmentShader.replace("#include <map_fragment>", SOAK).replace("#include <roughnessmap_fragment>", WET).replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += beadGlow;"); }; m.customProgramCacheKey = () => key() + "-bead"; return m;
 }
-export const loaded = (m, on) => { if (!!m.defines?.BEAD === on) return; m.defines = { ...m.defines }; if (on) m.defines.BEAD = 1; else delete m.defines.BEAD; m.needsUpdate = true; };
+export const loaded = (m, on, pop = false) => { if (!!m.defines?.BEAD === on && !!m.defines?.BEADPOP === pop) return; m.defines = { ...m.defines }; for (const [k, v] of [["BEAD", on], ["BEADPOP", pop]]) if (v) m.defines[k] = 1; else delete m.defines[k]; m.needsUpdate = true; };

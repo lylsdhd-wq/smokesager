@@ -1,5 +1,5 @@
 # VA-11 HALL-A 蓝盒的底图，都从 tools/va/ 里元梁给的图拼出来：只裁、放、调明暗，字是排版。cd tools && python3 art_va.py [输出目录]，然后照手册重出印张
-#   wrap 整张展开的颜色，plate 同样大小的工艺版（红起鼓、绿烫箔、蓝镭射）；neck 开盖以后露出来的内衬；tape 拆封带；fore 盒盖里面的黑猫；logo 平的标志
+#   wrap 整张展开的颜色，plate 同样大小的工艺版（红起鼓、绿烫箔、蓝镭射）；neck 开盖以后露出来的内衬；tape 拆封带；fore 盒盖里面的黑猫；logo 平的标志；foot 盒底那一块，喷码在手机上现印
 # 六面怎么分（元梁定的）：正面 Jill 和口味，人只在正面、到边截断，不溢到侧边；背面是坐在吧台上那张，整面铺满，警示文白字；左侧一枚小标签；右侧爆珠说明；盒顶、盒底是彩色像素标志；盒盖里面整片黑，黑猫从烟后面探出来
 # 坐标都是厘米，原点在正面左上角：左侧 x<0，右侧 x>5.5，背面 x>7.8，盒顶 y<0，盒底 y>8.8
 import cv2, numpy as np, os, sys
@@ -63,8 +63,9 @@ def flat(p,c,x,y,w,foil=False,up=.6): # 平的标志
 def place(q,x0,y0): o=np.zeros((CH,CW)+q.shape[2:],np.float32); o[y0:y0+q.shape[0],x0:x0+q.shape[1]]=q; return o
 def jp(p,t,x,y,size,c=INK,align='l',K=6): # 日文：y 是字面框的顶
     f=ImageFont.truetype(F+'jp.ttf',round(size*S*K)); w=f.getlength(t); im=Image.new('L',(int(w)+40,round(size*1.5*S*K)),0); ImageDraw.Draw(im).text((20,round(size*.12*S*K)),t,255,font=f); m=np.asarray(im).astype(np.float32)/255; w/=S*K; x0=x-20/(S*K)-(w/2 if align=='c' else w if align=='r' else 0); _,a=paste(np.dstack([m*0,m*0,m*0,m]),x0,y-size*.12,im.width/(S*K)); p.over(c,a); return w
-def colour(p,cx,cy,w,holo=True): # 彩色像素标志，整张原样
-    q=rd('logo-c'); h=w*q.shape[0]/q.shape[1]; c,a=paste(q,cx-w/2,cy-h/2,w); p.over(c,a); p.flat(a); p.up(a*.35); cy_=((c[...,0]>.62)&(c[...,1]>.5)&(c[...,2]<.55)).astype(np.float32)*a
+FOOT=(.255,(W-.84)/4.3161) # 盒底标志的上沿、高：跟正面的标志一样宽，左右对着喷码和日期的边。它、下面那行小字、盒边之间三处空一样大，小字的位置写在主题的 row
+def colour(p,cx,cy,w,holo=True): # 彩色像素标志。上面那条黑条不要（元梁说的，留着就放不大），裁到字的四边，居中才准
+    q=rd('logo-c')[286:]; ys,xs=[np.where((q[...,3]>.1).any(i))[0] for i in (1,0)]; q=q[ys[0]:ys[-1]+1,xs[0]:xs[-1]+1]; h=w*q.shape[0]/q.shape[1]; c,a=paste(q,cx-w/2,cy-h/2,w); p.over(c,a); p.flat(a); p.up(a*.35); cy_=((c[...,0]>.62)&(c[...,1]>.5)&(c[...,2]<.55)).astype(np.float32)*a
     if holo: p.holo(G(cy_,.6))
 def lockup(p,x,y,cell=3): # 酒杯和两行字：字的顶跟杯口齐，字的底跟杯底齐
     w,h=glass(p,'fairy',x,y+32*cell/S,cell,align='l'); gap=.135; lead=.115; cap=(h-.02-lead)/2; t,_=words('BLUE FAIRY',x+w+gap,y+.01,cap,**NAME); p.over(INK,t); t,_=words('MENTHOL 8',x+w+gap,y+h-.01-cap,cap,**NAME); p.over(INK,t); return w,h
@@ -90,5 +91,5 @@ def ribbon(hi=.22,n=4): # 拆封带：他那块 OPEN 招牌的中间一段，上
     q=cv2.imread(A+'open.webp',-1); k=q.shape[1]/2576; cut=lambda x0,x1:q[round(103*k):round(1184*k),round(x0*k):round(x1*k),:3]; word=cut(290,2290); gap=cut(765,845); Q=512*2; h=round(hi*Q); w=round(3.12*Q/n); a=round(word.shape[1]*h/word.shape[0]); t=np.hstack([cv2.resize(word,(a,h),interpolation=cv2.INTER_AREA),cv2.resize(gap,(w-a,h),interpolation=cv2.INTER_AREA)]); r=np.hstack([t]*n); cv2.imwrite(O+'tape.webp',cv2.resize(r,(r.shape[1]//2,h//2),interpolation=cv2.INTER_AREA),[cv2.IMWRITE_WEBP_QUALITY,101])
 to=lambda a:(np.clip(a,0,1)*255+.5).astype(np.uint8); wr=lambda n,a:cv2.imwrite(O+n+'.webp',a,[cv2.IMWRITE_WEBP_QUALITY,101]) # 像素格子一压就花，存无损
 if __name__=='__main__':
-    bare=front(True); wr('neck',to(bare.C[round((D+.6)*S):round((D+3.2)*S)])); p=front(); back(p); colour(p,W/2,-D/2,4.3); colour(p,W/2,H+D/2,2.10); sticker(p); capsule_note(p)
-    wr('wrap',to(p.C)); wr('plate',to(np.dstack([p.O,p.F,p.R]))); ribbon(); wr('fore',cv2.imread(A+'fore.webp')); wr('logo',cv2.imread(A+'logo-f.webp',-1)); print({f:os.path.getsize(O+f)//1024 for f in sorted(os.listdir(O)) if f.split('.')[0] in ('neck','wrap','plate','tape','fore','logo')})
+    bare=front(True); wr('neck',to(bare.C[round((D+.6)*S):round((D+3.2)*S)])); p=front(); back(p); colour(p,W/2,-D/2,W-.84); colour(p,W/2,H+FOOT[0]+FOOT[1]/2,W-.84); sticker(p); capsule_note(p)
+    whole=to(p.C); cv2.imwrite(O+'wrap.webp',whole,[cv2.IMWRITE_WEBP_QUALITY,96]); wr('foot',whole[round((D+H)*S):,round(D*S):round((D+W)*S)]); wr('plate',to(np.dstack([p.O,p.F,p.R]))); ribbon(); wr('fore',cv2.imread(A+'fore.webp')); wr('logo',cv2.imread(A+'logo-f.webp',-1)); print({f:os.path.getsize(O+f)//1024 for f in sorted(os.listdir(O)) if f.split('.')[0] in ('neck','wrap','foot','plate','tape','fore','logo')})

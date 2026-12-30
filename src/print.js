@@ -111,11 +111,13 @@ export class Sheet {
     this.panel("top", (g, plate, p) => { fill(g, plate, p); th.top(kit(g, plate, p)); });
     this.panel("bottom", (g, plate, p) => {
       fill(g, plate, p); th.bottom?.(kit(g, plate, p));
-      if (plate === "color") {
-        const m = cfg.code ? dataMatrix(cfg.code) : [], c = 0.92 / m.length; g.fillStyle = ink;
-        m.forEach((r, y) => r.forEach((v, x) => { if (v) { g.beginPath(); g.arc(0.42 + (x + 0.5) * c, 0.42 + (y + 0.5) * c, c * 0.46, 0, 7); g.fill(); } }));
+      const code = cfg.code.replace(/(...)(?=.)/g, "$1 "), dots = (x0, y0, s) => { if (plate !== "color" || !cfg.code) return; const m = dataMatrix(cfg.code), c = s / m.length; g.fillStyle = ink; m.forEach((r, y) => r.forEach((v, x) => { if (v) { g.beginPath(); g.arc(x0 + (x + 0.5) * c, y0 + (y + 0.5) * c, c * 0.46, 0, 7); g.fill(); } })); };
+      if (th.row) { // 标志横着放开，喷码和日期在它下面收成一行：小字两行，上下跟点阵码齐。row：上沿、多高、字多大
+        const { y, h, s } = th.row, cap = s * 0.73, R = W - 0.42, put = (t, x, b, o) => text(g, plate, t, x, b, s, { font: CODE, ...o }); th.mark(kit(g, plate, p), "bottom"); dots(0.42, y, h); put(code.slice(0, 7), 0.42 + h + 0.1, y + cap); put(code.slice(8), 0.42 + h + 0.1, y + h); text(g, plate, "BOX", W / 2 + 0.02, y + h, 0.2, { font: NUM, align: "center", track: 0.2 });
+        const w = put(cfg.best, R, y + cap, { align: "right" }); if (w) text(g, plate, "賞味期限", R - w - 0.09, y + cap, s * 0.84, { align: "right", fx: cfg.brandFx }); put(cfg.lot, R, y + h, { align: "right" }); return;
       }
-      const code = cfg.code.replace(/(...)(?=.)/g, "$1 "); if (th.tidy) [code.slice(0, 7), code.slice(8)].forEach((t, i) => text(g, plate, t, 0.41, 1.62 + i * 0.26, 0.24, { font: CODE, max: 0.94, keep: true })); else text(g, plate, code, 0.4, 1.68, 0.24, { font: CODE, max: 1.6, keep: true });
+      dots(0.42, 0.42, 0.92);
+      if (th.tidy) [code.slice(0, 7), code.slice(8)].forEach((t, i) => text(g, plate, t, 0.41, 1.62 + i * 0.26, 0.24, { font: CODE, max: 0.94, keep: true })); else text(g, plate, code, 0.4, 1.68, 0.24, { font: CODE, max: 1.6, keep: true });
       th.mark(kit(g, plate, p), "bottom"); text(g, plate, "BOX", th.tidy ? 2.66 : 2.78, th.tidy ? 1.92 : 1.5, 0.2, { font: NUM, align: "center", track: 0.2 });
       const [bx, by] = th.tidy ? [4.52, 0.42] : [4.45, 0]; text(g, plate, "賞味期限", bx, 0.72 + by, 0.25, { align: "center", fx: cfg.brandFx });
       text(g, plate, cfg.best, bx, 1.13 + by, 0.33, { font: CODE, align: "center" }); text(g, plate, cfg.lot, bx, 1.5 + by, 0.33, { font: CODE, align: "center" });
@@ -194,12 +196,13 @@ export const starPath = (r, turn = 0, n = 12) => { // 胖胖的圆角五角星�
 };
 export function star(o, x, y, r, turn = 0) { o.beginPath(); starPath(r, turn, 5).forEach(([a, b], i) => o[i ? "lineTo" : "moveTo"](x + a, y + b)); o.closePath(); o.fill(); }
 // 盒子里面：没涂布的白卡纸，墙角自己暗下去；盖子里侧烫一枚标志。返回颜色和「绿＝粗糙、蓝＝金属」
-export function paintInside(ink = "#e8edf3", w = 2.5, card = "#e9e5dc", S = 90) { // card：里面的卡纸什么颜色；S：每厘米多少像素
+export function paintInside(ink = "#e8edf3", w = 2.5, card = "#e9e5dc", S = 90, paint = null) { // card：里面的卡纸什么颜色；S：每厘米多少像素
   const C = makeCanvas(SHEET_W * S, SHEET_H * S), F = makeCanvas(SHEET_W * S, SHEET_H * S), c = C.getContext("2d"), f = F.getContext("2d"); let s = 5; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   c.fillStyle = card; c.fillRect(0, 0, C.width, C.height); f.fillStyle = "#00d800"; f.fillRect(0, 0, F.width, F.height); for (const g of [c, f]) { g.setTransform(S, 0, 0, S, 0, 0); g.imageSmoothingQuality = "high"; }
   for (let i = 0; i < 5200; i++) { const x = rnd() * SHEET_W, y = rnd() * SHEET_H, a = rnd() * 6.3, l = 0.04 + rnd() * 0.16; c.strokeStyle = rnd() < 0.5 ? "rgba(255,255,255,.30)" : `rgba(${120 + rnd() * 50},${104 + rnd() * 40},${80 + rnd() * 30},.16)`; c.lineWidth = 0.008 + rnd() * 0.012; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * l, y + Math.sin(a) * l, x + Math.cos(a + 0.8) * l * 1.6, y + Math.sin(a + 0.8) * l * 1.6); c.stroke(); }
   for (const p of Object.values(PANEL)) for (const [x0, y0, x1, y1] of [[p.x, 0, p.x + 0.55, 0], [p.x + p.w, 0, p.x + p.w - 0.55, 0], [0, p.y, 0, p.y + 0.55], [0, p.y + p.h, 0, p.y + p.h - 0.55]]) { const r = c.createLinearGradient(x0, y0, x1, y1); r.addColorStop(0, "rgba(46,44,52,.42)"); r.addColorStop(0.35, "rgba(46,44,52,.14)"); r.addColorStop(1, "rgba(46,44,52,0)"); c.fillStyle = r; c.fillRect(p.x, p.y, p.w, p.h); }
-  const t = PANEL.top; for (const [g, col] of [[c, ink], [f, "#0030ff"]]) { g.save(); g.translate(t.x + t.w / 2, t.y + t.h / 2); g.rotate(INSIDE_TURN); g.scale(-1, 1); g.fillStyle = g.strokeStyle = col; logo(g, 0, 0, w); g.lineWidth = 0.018; g.strokeRect(-W / 2 + 0.42, -D / 2 + 0.34, W - 0.84, D - 0.68); g.restore(); }
+  const t = PANEL.top; if (paint) { paint(c, f); return [C, F]; } // paint：主题自己画盖子里面，坐标是展开图的厘米
+  for (const [g, col] of [[c, ink], [f, "#0030ff"]]) { g.save(); g.translate(t.x + t.w / 2, t.y + t.h / 2); g.rotate(INSIDE_TURN); g.scale(-1, 1); g.fillStyle = g.strokeStyle = col; logo(g, 0, 0, w); g.lineWidth = 0.018; g.strokeRect(-W / 2 + 0.42, -D / 2 + 0.34, W - 0.84, D - 0.68); g.restore(); }
   return [C, F];
 }
 const INSIDE_TURN = Math.PI;
@@ -212,7 +215,7 @@ const mix = (hex, to, t) => { const p = (h) => [1, 3, 5].map((i) => parseInt(h.s
 export const paperOf = (cfg, th) => (cfg.tip !== "theme" ? "#fbfaf6" : th.paper || mix(cfg.base, "#ffffff", 0.9)); // 烟纸什么颜色
 // Returns the colour print and a plate for foil (blue = metal, green = roughness).
 export function cigTexture(cfg, th, art) {
-  const cw = 640, cm = 272, ch = Math.round(8.4 * cm), tip = 3.15 * cm, C = makeCanvas(cw, ch), F = makeCanvas(cw, ch), g = C.getContext("2d"), f = F.getContext("2d"), theme = cfg.tip === "theme";
+  const cw = 640, cm = 272, ch = Math.round(8.4 * cm), tip = 3.15 * cm, fine = th.fine || 1, C = makeCanvas(cw * fine, Math.round(ch * fine)), F = makeCanvas(cw, ch), g = C.getContext("2d"), f = F.getContext("2d"), theme = cfg.tip === "theme"; g.scale(fine, fine); // fine：图案特别小的主题，颜色那张印细一点
   const metal = { gold: ["#c08a35", "#ffe9ac", "#e2b458"], silver: ["#aeb9c6", "#ffffff", "#cfd8e2"], none: null }[cfg.ring], light = paperOf(cfg, th);
   const both = (fn, foil = true) => { fn(g, "c"); if (foil) fn(f, "f"); }, shine = (o, y0, y1) => { if (!metal) return mix(cfg.base, "#ffffff", 0.5); const q = o.createLinearGradient(0, 0, cw, 0); for (let i = 0; i <= 8; i++) q.addColorStop(i / 8, metal[[0, 1, 2, 1][i % 4]]); return q; };
   const foil = (o, k) => (k === "c" ? shine(o) : metal ? "#0044bb" : "#00c800");
@@ -222,7 +225,7 @@ export function cigTexture(cfg, th, art) {
   let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   if (cfg.tip === "cork") for (let i = 0; i < 620; i++) { g.fillStyle = rnd() < 0.68 ? "rgba(255,214,150,.42)" : "rgba(142,78,28,.3)"; g.beginPath(); g.ellipse(rnd() * cw, rnd() * tip, 4 + rnd() * 14, 4 + rnd() * 10, rnd() * 3, 0, 7); g.fill(); }
   if (theme) {
-    const k = { g, f, both, foil, metal, light, cw, tip, art, cfg }; th.cigTip(k); th.cigBand(k);
+    const k = { g, f, both, foil, metal, light, cw, ch, tip, art, cfg }; th.cigTip(k); th.cigBand(k);
     for (let r = 0; r < 9; r++) for (let i = 0; i < 4; i++) { g.globalAlpha = 0.1; g.fillStyle = g.strokeStyle = cfg.base; th.motif(g, ((i + (r % 2) / 2) * cw) / 4 + 60, tip + 210 + r * 142, 30); g.globalAlpha = 1; } // 纸里的水印
   } else if (metal) both((o, k) => { o.fillStyle = foil(o, k); o.fillRect(0, tip - 40, cw, 20); o.fillRect(0, tip - 12, cw, 6); });
   g.fillStyle = "rgba(0,0,0,.09)"; g.fillRect(cw / 2, 0, 2, ch); // glue seam

@@ -8,7 +8,7 @@ export const COLORS = [["#fe7700", "橙"], ["#101012", "黑"], ["#f3f2ee", "海�
 export const sources = ["logo", "front", "face", "hang", "void", "kojima", "small", "band", "taste", "capsule"];
 export const frame = "#8d7a4a", inside = "#17120c", card = "#f27d1c", insideW = 2.6, insideS = 130, emblem = "mask", glare = 0.5, gild = 0.75, faceOut = Math.PI / 2; // card：盒子里面的卡纸也是橙的；gild：金面具上沙沙的烫印颗粒
 export const high = "flat", arch = true, shut = true; // 打火机：粗拉丝，图案是平的；盖顶是一道弧，照他发的那只量的；深色的壳，盖缝是暗的
-export const neck = [0.6, 3.2], strip = { top: 2.08, h: 0.30, per: 3.12, from: 2.55, dot: "#fe7700" }, capsule = { u: 0.715, y: 378, w: 376, h: 376 * 557 / 384, at: 2.35 }; // neck：内衬露出来的那截离盒顶几厘米到几厘米；strip：自己印的拆封带，一条细的黄胶带，见 tape.js；capsule：小手印在烟身贴图上的位置，at 是离烟嘴几厘米
+export const neck = [0.6, 3.2], strip = { top: 2.08, h: 0.30, per: 3.12, from: 2.55, dot: "#fe7700" }, capsule = { u: 0.715, y: 378, w: 376, h: 376 * 557 / 384, at: 2.35, shades: true }; // neck：内衬露出来的那截离盒顶几厘米到几厘米；strip：自己印的拆封带，一条细的黄胶带，见 tape.js；capsule：小手印在烟身贴图上的位置，at 是离烟嘴几厘米
 export const dish = "pail";
 export const liner = "#c3c5c8", label = "搁浅", set = { smoke: [1, 1, 1], tray: 0x1a1a1c, trayInk: "#aeb2b8", lamp: [0xfffaf4, 1.06], beam: [0.06, 0.066, 0.072], amb: [0.2, 0.215, 0.23], stone: [0.0085, 0.009, 0.0105, 0.032, 0.036, 0.04, 0.04, 0.046, 0.05] };
 export const ink = (cfg) => inkOn(cfg.base), motif = () => {};

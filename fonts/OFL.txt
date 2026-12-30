@@ -1,5 +1,5 @@
 gothic: BIZ UDPGothic; title: Cormorant Garamond; num: Jost; code: Share Tech Mono.
-Used while printing (tools/ds): BIZ UDPGothic Bold, Gruppo. (tools/va): Bebas Neue, VT323.
+Used while printing (tools/ds): BIZ UDPGothic Bold, Gruppo. (tools/va): Bebas Neue, VT323, Dela Gothic One, Oswald, BIZ UDPGothic Bold.
 Subsets of fonts published under the SIL Open Font License 1.1, https://openfontlicense.org
 
 assets/env.webp is based on a Poly Haven light capture (CC0).

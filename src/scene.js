@@ -129,7 +129,7 @@ export async function mount(kit) {
       replace(cigSide, "map", q.cig[0]); replace(cigSide, "metalnessMap", q.cig[1]);
       cigSide.roughnessMap = cigSide.bumpMap = cigSide.metalnessMap;
       replace(endB, "map", q.leaf); live.dress(endB);
-      loaded(live.rodM, !!th.capsule); loaded(heldSide, !!th.capsule);
+      const pop = !!th.capsule?.pop, beads = !!th.capsule && (!pop || cfg.tip === "theme"); loaded(live.rodM, beads, beads && pop); loaded(heldSide, beads, beads && pop); // 换了别的烟嘴纸，印着的那罐就没了，也不用变
       for (const k of ["map", "metalnessMap", "roughnessMap", "bumpMap"]) heldSide[k] = th.capsule ? cigSide[k] : null;
       heldSide.needsUpdate = true;
     }
@@ -182,8 +182,8 @@ export async function mount(kit) {
     const [m, metal, inC, inF, plate, pics, handprint, shades] = await gather([
       light(renderer, P, U, "env-m"), loadLighter(U, t), color("inside-c"), U.mask("inside-f"),
       loadTray(U, t), images.load(false),
-      t.capsule && !bead.tP.value ? color("bead", { srgb: false }) : null,
-      t.capsule && !haze.shades ? loadShades() : null,
+      t.capsule && bead.of !== t.id ? color(t.capsule.pop ? "cig-p" : "bead", { srgb: !!t.capsule.pop }) : null, // 捏破以后换上来的图，每个爆珠主题一张
+      t.capsule?.shades && !haze.shades ? loadShades() : null,
     ]);
     let lighter, bowl, tips;
     const drop = () => {
@@ -216,7 +216,7 @@ export async function mount(kit) {
     haze.u.uTint.value.fromArray(th.set.smoke || [1, 1, 1]);
     if (th.capsule) {
       const { u, y, w, h, at } = th.capsule;
-      if (handprint) bead.tP.value = handprint;
+      if (handprint) { free(bead.tP.value); bead.tP.value = handprint; bead.of = th.id; }
       bead.uBox.value.set(u, y / 2285, w / 640, h / 2285);
       bead.uAt.value.set(CL / 2 - at, Math.sin(u * 2 * Math.PI), Math.cos(u * 2 * Math.PI));
       if (shades) {
@@ -459,7 +459,7 @@ export async function mount(kit) {
       if (cg.wait < 1e-9) {
         cg.wait = 0; cg.out = cg.len = 0.7 + cg.breath * 2.1;
         cg.load = cg.breath; cg.mouth = Math.random() - 0.5;
-        if (live.S.popped && remaining < cg.len) haze.shades?.call(Math.min(1, cg.load), { x: 0.55 + cg.mouth * 0.5, y: -3.5, z: 5.5 });
+        if (live.S.popped && th.capsule?.shades && remaining < cg.len) haze.shades?.call(Math.min(1, cg.load), { x: 0.55 + cg.mouth * 0.5, y: -3.5, z: 5.5 });
       }
     }
     if (cg.out) { // 从镜头这边（嘴的位置，画面下缘）往画面里吐，气流自己会卷
@@ -554,7 +554,7 @@ export async function mount(kit) {
   }
 
   /* 点烟、抽、掐 */
-  const dish = () => (th.dish === "pail" ? "tin" : th.emblem === "star" ? "china" : th.emblem === "shell" ? "brass" : "glass");
+  const dish = () => (th.dish ? "tin" : th.emblem === "star" ? "china" : th.emblem === "shell" ? "brass" : "glass");
   async function toSmoke() {
     const span = clock.sequence(calm ? 120 : Infinity);
     acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; g.visible = true; c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0, popped: !!(th.capsule && c.popped) }); bead.uS.value = bead.uH.value = 0; cg.dust = cg.last = 0; Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();
