@@ -2,7 +2,7 @@
 #   350 毫升罐，直径 66 毫米，一圈 20.73 厘米，正反两面一样，各是一条白边（1.865）加一幅封面画（8.5）。单位厘米，y 从桌面往上；画的下沿在 1.2。整罐都排了，应用里只用剪剩的下面 5.2 厘米
 import cv2,numpy as np,sys,os
 from PIL import Image,ImageDraw,ImageFont
-S=200; WU=10.365; ST=1.865; Y0,Y1=1.2,10.2; W,H=round(WU*S),round((Y1-Y0)*S); O=(sys.argv[1] if len(sys.argv)>1 else '../assets/va').rstrip('/')+'/'; os.makedirs(O,exist_ok=True); f=lambda n,px:ImageFont.truetype('va/'+{'osw':'oswald'}.get(n,n)+'.ttf',round(px))
+S=int(os.environ.get('S',200)); WU=10.365; ST=1.865; Y0,Y1=1.2,10.2; W,H=round(WU*S),round((Y1-Y0)*S); O=(sys.argv[1] if len(sys.argv)>1 else '../assets/va').rstrip('/')+'/'; os.makedirs(O,exist_ok=True); f=lambda n,px:ImageFont.truetype('va/'+{'osw':'oswald'}.get(n,n)+'.ttf',round(px))
 c=cv2.imread('va/ost.webp')[...,:3]; k=c.shape[1]/1188; c=c[round(6*k):round(1258*k),round(9*k):round(1181*k)]; ah,aw=c.shape[:2]
 # 「COMPLETE SOUND COLLECTION」那行拿掉：天空是一大片软的颜色，直接补平
 m=np.zeros((ah,aw),np.uint8); x0,x1,y0,y1=[round(v*k) for v in (200,662,214,262)]; reg=c[y0:y1,x0:x1].astype(np.float32); bl=cv2.medianBlur(c,61)[y0:y1,x0:x1].astype(np.float32); d=np.abs(reg-bl).max(-1)>14; m[y0:y1,x0:x1]=cv2.dilate(d.astype(np.uint8),np.ones((7,7))); c=cv2.inpaint(c,m,7,cv2.INPAINT_TELEA)
