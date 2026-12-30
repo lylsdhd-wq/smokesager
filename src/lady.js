@@ -7,7 +7,7 @@ export function lacquer(m, T, { w, h, gloss = 0.07, pearl = 0.42, grain = 1 } = 
   finish(m, { key: "lacquer" + gloss + pearl + grain, from: 0.86, to: 1.55, vpars: "\nattribute vec3 aT; centroid varying vec3 vTg;", vertex: "\n vTg = normalMatrix * aT;", pars: `
 centroid varying vec3 vTg;`, shade: `
  float mat4th = texture2D(roughnessMap, vRoughnessMapUv).r, shell = smoothstep(.60, .92, mat4th), bare = smoothstep(.16, .40, mat4th) * (1. - smoothstep(.55, .75, mat4th));
- { vec3 V = normalize(vViewPosition), N = normalize(vNormal), Tg = normalize(vTg), Bt = cross(N, Tg); float nv = clamp(dot(N, V), 0., 1.); vec2 q = vNormalMapUv * vec2(${F(w)}, ${F(h)});
+ { vec3 V = normalize(vViewPosition), N = normalize(vNormal), Tg = normalize(vTg), Bt = cross(N, Tg); float nv = clamp(dot(N, V), 0., 1.); vec2 q = vNormalMapUv.y < .06 ? vPos.xz : vNormalMapUv * vec2(${F(w)}, ${F(h)}); // 盖顶和底面的贴图坐标是压成一条线的，珠光粉照实际位置撒
  vec3 s = sand(q * 1.7); float lac = 1. - max(shell, bare);
  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * vec3(.34, .22, .62), diffuseColor.rgb * vec3(1.02, 1., 1.03), smoothstep(.10, .95, nv)) * (1. + .11 * s.y * ${F(grain)}), lac);
  normal = normalize(normal + (Tg * s.x + Bt * s.y) * .055 * ${F(grain)} * lac); metalnessFactor = mix(${F(pearl)}, 1., bare);

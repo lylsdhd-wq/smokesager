@@ -21,14 +21,16 @@ function shell(rows, { inside = false, capTop = false, capBottom = false, inset 
 
 // 照真机的外形：盖顶是一道弧，四个角更圆。弧和圆角都是从照片上量的（厘米）
 export const bow = (x) => 0.0327 * Math.abs(x) ** 2.6;
-function cased(lid) { // lid：盖子，还是机身。rows 从下往上；每一圈按朝左右还是朝前后，用不同的圆角
-  const M = new Mesher(), base = ringOf(LW, LD, 0, 0.18, true, 9), rx = lid ? 0.19 : 0.24, rz = lid ? 0.14 : 0.11, lip = 0.022, N = 9; let prev = null, last;
+function cased(lid) { // lid：盖子，还是机身。rows 从下往上；离顶（底）越近收得越小，左右、前后各用各的圆角，每一圈都是一个圆角矩形，角上才不会打折漏缝
+  const C = 0.18, M = new Mesher(), base = ringOf(LW, LD, 0, C, true, 9), rx = lid ? 0.19 : 0.24, rz = lid ? 0.14 : 0.11, lip = 0.022, N = 12, lim = (v, m) => Math.min(m, Math.max(-m, v)); let prev = null, last;
   const row = (at) => { const cur = base.map((p) => { const [x, y, z, nx, ny, nz] = at(p), l = Math.hypot(nx, ny, nz); return M.v(x, y, z, nx / l, ny / l, nz / l, p.u / P, 1 - (LH - y) / SH, p.nz, 0, -p.nx); }); if (prev) for (let i = 0; i + 1 < cur.length; i++) M.quad(prev[i], prev[i + 1], cur[i + 1], cur[i]); prev = cur; };
   const edge = (i) => { const a = (Math.PI / 2) * (i / 3), d = lip * (1 - Math.cos(a)), s = lid ? -1 : 1; row((p) => [p.x - p.nx * d, lid ? SPLIT + 0.02 + lip * (1 - Math.sin(a)) : SPLIT - lip * (1 - Math.sin(a)), p.z - p.nz * d, p.nx * Math.cos(a), s * Math.sin(a), p.nz * Math.cos(a)]); };
-  const turn = (i) => { const a = (Math.PI / 2) * (i / N), c = Math.cos(a), s = Math.sin(a); row((p) => { const r = rz + (rx - rz) * p.nx * p.nx, x = p.x - p.nx * r * (1 - c), z = p.z - p.nz * r * (1 - c); return lid ? [x, LH - r + r * s - bow(x), z, p.nx * c + s * 0.085 * Math.abs(x) ** 1.6 * Math.sign(x), s, p.nz * c] : [x, r - r * s, z, p.nx * c, -s, p.nz * c]; }); if (i === N) last = prev.map((_, j) => { const p = base[j], r = rz + (rx - rz) * p.nx * p.nx; return [p.x - p.nx * r, p.z - p.nz * r]; }); };
+  const arc = (r, h) => { const s = Math.max(0, 1 - h / r), c = Math.sqrt(1 - s * s); return [r * (1 - c), c, s]; }; // 离顶 h 的地方：收进多少，朝外几分，朝上几分
+  const turn = (i) => { const h = rx * (1 - Math.sin((Math.PI / 2) * (i / N))), [dx, cx, sx] = arc(rx, h), [dz, cz, sz] = arc(rz, h), q = C - Math.min(dx, dz), X = LW / 2 - dx - q, Z = LD / 2 - dz - q, spot = (p) => [lim(p.x - p.nx * C, X) + p.nx * q, lim(p.z - p.nz * C, Z) + p.nz * q];
+    row((p) => { const [x, z] = spot(p), up = p.nx * p.nx * sx + p.nz * p.nz * sz; return lid ? [x, LH - h - bow(x), z, p.nx * cx + up * 0.085 * Math.abs(x) ** 1.6 * Math.sign(x), up, p.nz * cz] : [x, h, z, p.nx * cx, -up, p.nz * cz]; }); if (i === N) last = base.map(spot); };
   if (lid) { for (let i = 3; i >= 0; i--) edge(i); for (let i = 0; i <= N; i++) turn(i); } else { for (let i = N; i >= 0; i--) turn(i); for (let i = 0; i <= 3; i++) edge(i); }
   // 顶面、底面：前后对着的两点连成一条一条
-  const cols = last.map(([x, z], j) => [x, z, j]).filter((q) => q[1] >= 0).sort((a, b) => a[0] - b[0]), y0 = lid ? 0 : 0, v = (x, z) => { const s = 0.085 * Math.abs(x) ** 1.6 * Math.sign(x), l = Math.hypot(s, 1); return M.v(x, lid ? LH - bow(x) : y0, z, lid ? s / l : 0, lid ? 1 / l : -1, 0, (x + LW) / (P * 1.2), 0.25 / SH, 1, 0, 0); }; let a = null;
+  const cols = last.filter((q) => q[1] >= 0).sort((a, b) => a[0] - b[0] || (a[0] < 0 ? a[1] - b[1] : b[1] - a[1])), v = (x, z) => { const s = 0.085 * Math.abs(x) ** 1.6 * Math.sign(x), l = Math.hypot(s, 1); return M.v(x, lid ? LH - bow(x) : 0, z, lid ? s / l : 0, lid ? 1 / l : -1, 0, (x + LW) / (P * 1.2), 0.25 / SH, 1, 0, 0); }; let a = null;
   for (const [x, z] of cols) { const b = [v(x, z), v(x, -z)]; if (a) lid ? M.quad(a[0], b[0], b[1], a[1]) : M.quad(a[0], a[1], b[1], b[0]); a = b; } return M.build();
 }
 
