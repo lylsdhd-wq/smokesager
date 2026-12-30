@@ -46,14 +46,18 @@ const lengths = {
 export function split(wav) {
   const header = new DataView(wav);
   // assets/foley.wav 是固定格式的 44 字节头 WAV，避免手机解码时重采样影响剪辑点。
-  if (header.getUint16(20, true) !== 1 || header.getUint16(22, true) !== 1 ||
-      header.getUint32(24, true) !== SR || header.getUint16(34, true) !== 16 ||
-      header.getUint32(36) !== 0x64617461) throw Error("foley.wav 格式不符");
+  if (wav.byteLength < 44 || header.getUint32(0) !== 0x52494646 || header.getUint32(4, true) !== wav.byteLength - 8 ||
+      header.getUint32(8) !== 0x57415645 || header.getUint32(12) !== 0x666d7420 || header.getUint32(16, true) !== 16 ||
+      header.getUint16(20, true) !== 1 || header.getUint16(22, true) !== 1 ||
+      header.getUint32(24, true) !== SR || header.getUint32(28, true) !== SR*2 ||
+      header.getUint16(32, true) !== 2 || header.getUint16(34, true) !== 16 ||
+      header.getUint32(36) !== 0x64617461 || header.getUint32(40, true) !== wav.byteLength - 44) throw Error("foley.wav 格式不符");
   const pcm = new Int16Array(wav, 44), clips = {};
   let start = 0;
   for (const [name, ms] of Object.entries(lengths)) {
     const end = start + ms * SR / 1000;
     clips[name] = pcm.subarray(start, end);
+    if (!clips[name].some(Boolean)) throw Error("foley.wav 片段空白");
     start = end;
   }
   if (start !== pcm.length) throw Error("foley.wav 长度不符");
@@ -116,13 +120,17 @@ function master(x, rms, peak) {
   return x;
 }
 
-function glide(material, ms, speed) {
+// 烟灰缸的摩擦和落稳共用配平，分界两边均收至零。落稳部分由位置动画的完成帧单独播放。
+export const DISH_LAND = 850;
+function glide(material, speed, ms = DISH_LAND, contact = DISH_LAND) {
   return ({layer,ring,random}) => {
     layer("rub", 0, 0.22, speed, 60*random(), ms, u => ease(u*10)*(1-u)**1.6);
     const surface = {glass:"stone", china:"ceramic", brass:"patina", hinge:"drag", flick:"insert"}[material];
     layer(surface, 0, .63, speed*(.84+random()*.08), 0, ms, u => ease(u*7)*(1-u)**.8);
-    layer(material, ms-45, 0.22, 0.95+random()*0.06);
-    ring(ms-36, 320, 0.035, 9);
+    // 保留瓷底的低频，补一小段中频摩擦，在小扬声器上也能听见滑动。
+    if (material === "china") layer("drag", 90, .36, .6, 95, 260, pulse);
+    layer(material, contact, material === "china" ? .36 : .22, .95+random()*.06);
+    ring(contact+9, 320, .035, 9);
   };
 }
 
@@ -137,9 +145,9 @@ function stub(material, surface) {
 
 // 份数、时长、短时均方根上限、峰值上限、分层方法
 export const FOLEY = {
-  tape: [2, 1190, .080, .39, ({layer,random}) => {
-    layer("strip", 0, .92, .92, 0, 1150, u => .18+.82*pulse(u)**2);
-    layer("stock", 300+random()*35, .49, .73, 0, 515, pulse);
+  tape: [2, 1190, .080, .39, ({layer}, i) => {
+    layer("strip", 0, .92, .92, i*18, 1150, u => .18+.82*pulse(u)**2);
+    layer("stock", i ? 333 : 316, .49, .73, 0, 515, pulse);
     layer("tick", 1086, .27, .94);
   }],
   film: [3, 895, .058, .32, ({layer,random}, i) => {
@@ -174,9 +182,9 @@ export const FOLEY = {
     layer("insert", 0, .66, 1.04, 90+random()*120, 300, pulse);
     layer("flick", 262, .22, .73);
   }],
-  put: [3, 235, .050, .28, ({layer,ring,random}) => {
-    layer("base", 0, .5, .85);
-    layer("tick", 12+random()*12, .3, .78);
+  put: [3, 235, .050, .28, ({layer,ring}, i) => {
+    layer("base", 0, .5, .85, i*1.5);
+    layer("tick", [20,13,24][i], .3, .78);
     ring(16, 265, .19, 13);
   }],
   pick: [2, 272, .046, .26, ({layer,random}) => {
@@ -185,9 +193,9 @@ export const FOLEY = {
     layer("rub", 22, .32, .8, random()*620, 230, pulse);
   }],
   // 铰链先脱扣，撞停的那一帧才响盖子。裁掉原素材开头的空白。
-  zipLift: [3, 135, .062, .36, ({layer,ring,random}) => {
-    layer("hinge", 0, .77, 1.04, 28);
-    layer("spring", 4+random()*3, .29, 1.02, 39);
+  zipLift: [3, 135, .062, .36, ({layer,ring}, i) => {
+    layer("hinge", 0, .77, 1.04, [28,27,29][i]);
+    layer("spring", [6,4,7][i], .29, 1.02, 39);
     layer("tooth", 9, .12, .97, 15);
     ring(5, 1720, .083, 6);
     ring(6, 3940, .069, 4);
@@ -204,9 +212,9 @@ export const FOLEY = {
     ring(4, 4230*pitch, .105, 26);
     ring(3, 5560*pitch, .066, 10);
   }],
-  zipShut: [3, 220, .071, .45, ({layer,ring,random}) => {
-    layer("close", 0, .52, 1, 11);
-    layer("spring", 7+random()*3, .32, 1, 40);
+  zipShut: [3, 220, .071, .45, ({layer,ring}, i) => {
+    layer("close", 0, .52, 1, [11,10,12][i]);
+    layer("spring", [7.25,8.5,10][i], .32, 1, 40);
     layer("hinge", 9, .29, 1.02, 28, 27);
     layer("knock", 0, .31, .92, 6);
     // 合盖后被机身压住，金属声收得比开盖快。
@@ -216,22 +224,22 @@ export const FOLEY = {
     ring(3, 3780, .133, 9);
     ring(10, 3150, .078, 8);
   }],
-  zipGlide: [2, 730, .057, .30, glide("hinge", 620, .86)],
-  packGlide: [2, 730, .051, .28, glide("flick", 620, .71)],
-  dish_glass: [2, 1040, .049, .25, glide("glass", 900, .79)],
-  dish_brass: [2, 1110, .048, .25, glide("brass", 900, .74)],
-  dish_china: [2, 1040, .049, .25, glide("china", 900, .68)],
+  zipGlide: [2, 730, .057, .30, glide("hinge", .86, 620, 575)],
+  packGlide: [2, 730, .051, .28, glide("flick", .71, 620, 575)],
+  dish_glass: [2, 1040, .049, .25, glide("glass", .79)],
+  dish_brass: [2, 1110, .048, .25, glide("brass", .74)],
+  dish_china: [2, 1040, .049, .25, glide("china", .68)],
   // 空铁皮桶拖过来放稳：桶底闷响一声，薄铁皮跟着轻轻一颤，吊环再碰一下。
   dish_tin: [2, 1120, .044, .22, ({layer,ring,random}) => {
-    layer("rub", 0, .22, .70, 60*random(), 900, u => ease(u*10)*(1-u)**1.6);
+    layer("rub", 0, .22, .70, 60*random(), DISH_LAND, u => ease(u*10)*(1-u)**1.6);
     layer("patina", 0, .50, .42+random()*.04, 0, 615, u => ease(u*7)*(1-u)**.8);
     layer("drag", 60, .10, .46, 0, 620, u => pulse(u)*(1-u));
-    layer("base", 851, .30, .88);
-    ring(858, 236, .105, 24);
-    ring(859, 497, .046, 19);
-    ring(860, 912, .017, 14);
-    layer("hinge", 918+random()*14, .040, .66, 28, 70, u => (1-u)**1.5);
-    ring(924, 1480, .009, 15);
+    layer("base", DISH_LAND, .30, .88);
+    ring(DISH_LAND+7, 236, .105, 24);
+    ring(DISH_LAND+8, 497, .046, 19);
+    ring(DISH_LAND+9, 912, .017, 14);
+    layer("hinge", DISH_LAND+67+random()*14, .040, .66, 28, 70, u => (1-u)**1.5);
+    ring(DISH_LAND+73, 1480, .009, 15);
   }],
   flint: [4, 230, .061, .30, ({layer,ring,random}, i) => {
     layer(i%2 ? "wheel" : "wheel2", 0, .69, i%2 ? 1.06 : 1.19, i%2 ? 12 : 40);

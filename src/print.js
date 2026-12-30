@@ -134,12 +134,32 @@ export class Sheet {
   }
 }
 // 把一张透明底的图染成一个颜色
-const DYED = new WeakMap(); export const dye = (im, c) => { let all = DYED.get(im), q; if (!all) DYED.set(im, (all = {})); if ((q = all[c])) return q; q = all[c] = makeCanvas(im.width, im.height); const g = q.getContext("2d"); g.drawImage(im, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = c; g.fillRect(0, 0, q.width, q.height); return q; };
-// 标志：主题给的原图，按当时的颜色套色
-let LOGO = null; const LOGOS = new Map();
-export const setLogo = (img) => { LOGO = img; LOGOS.clear(); };
-export function logo(g, cx, cy, w) { // cy：字身的中线
-  if (!LOGO) return 0; const col = String(g.fillStyle); let c = col[0] === "#" ? LOGOS.get(col) : null; if (!c) { c = makeCanvas(LOGO.width, LOGO.height); const o = c.getContext("2d"); o.drawImage(LOGO, 0, 0); o.globalCompositeOperation = "source-in"; o.fillStyle = col[0] === "#" ? col : "#e9c877"; o.fillRect(0, 0, c.width, c.height); if (col[0] === "#") LOGOS.set(col, c); }
+// 染色只在同步绘制期间复用。预算 16 MiB，超大的图只保留当前一张，不缩小原图。
+const dyed = [], budget = 4 * 1024 * 1024;
+let pixels = 0;
+function discardOldest() {
+  const { canvas } = dyed.shift();
+  pixels -= canvas.width * canvas.height;
+  canvas.width = canvas.height = 0;
+}
+export function clearDyes() { while (dyed.length) discardOldest(); }
+export function dye(im, color) {
+  const i = dyed.findIndex((d) => d.im === im && d.color === color);
+  if (i >= 0) { const d = dyed.splice(i, 1)[0]; dyed.push(d); return d.canvas; }
+  const area = im.width * im.height;
+  while (dyed.length && pixels + area > budget) discardOldest();
+  const canvas = makeCanvas(im.width, im.height), g = canvas.getContext("2d");
+  g.drawImage(im, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = color;
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  dyed.push({ im, color, canvas }); pixels += area;
+  return canvas;
+}
+// 标志：主题给的原图，按当时的颜色套色。
+let LOGO = null;
+export const setLogo = (img) => { LOGO = img; };
+export function logo(g, cx, cy, w) {
+  if (!LOGO) return 0;
+  const col = String(g.fillStyle), c = dye(LOGO, col[0] === "#" ? col : "#e9c877");
   const h = (w * LOGO.height) / LOGO.width; g.drawImage(c, cx - w / 2, cy - h * 0.46, w, h); return h;
 }
 function phrases(g, t, w, s) { // fewest lines first, then the most even ones; a closing mark may hang past the edge

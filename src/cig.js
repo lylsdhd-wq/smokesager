@@ -6,10 +6,11 @@ export const CL = 8.4, CR = 0.374, MAX = 5.0; // cm that can burn before the fil
 
 // 烟丝：一条条卷曲的薄片。真的烟灰就是它们烧白以后互相纠着，不是一根光滑的柱子
 let seed = 77; const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const shredSteps = 7, shredVertices = 2 * (shredSteps + 1);
 class Shreds {
   constructor() { this.p = []; this.n = []; this.o = []; this.s = []; this.i = []; }
   add(at, len, wide, mid) { // at(t) → [位置, 外法线]，t 从 -0.5 到 0.5
-    const K = 7, base = this.p.length / 3, sd = rnd(), a = new THREE.Vector3(), b = new THREE.Vector3(), w = new THREE.Vector3(), n = new THREE.Vector3(), twist = (rnd() - 0.5) * 2.4, tilt = (rnd() - 0.5) * 1.1;
+    const K = shredSteps, base = this.p.length / 3, sd = rnd(), a = new THREE.Vector3(), b = new THREE.Vector3(), w = new THREE.Vector3(), n = new THREE.Vector3(), twist = (rnd() - 0.5) * 2.4, tilt = (rnd() - 0.5) * 1.1;
     for (let k = 0; k <= K; k++) { const t = k / K - 0.5; a.set(...at(t - 0.04)[0]); b.set(...at(t + 0.04)[0]); const [p, m] = at(t); b.sub(a).normalize(); n.set(...m).normalize().applyAxisAngle(b, tilt + twist * t); w.crossVectors(b, n).normalize(); n.crossVectors(w, b); const h = wide * (0.5 - 0.28 * (2 * Math.abs(t)) ** 3); for (const s of [-1, 1]) { this.p.push(p[0] + w.x * h * s, p[1] + w.y * h * s, p[2] + w.z * h * s); this.n.push(n.x + w.x * s * 0.35, n.y + w.y * s * 0.35, n.z + w.z * s * 0.35); this.o.push(...mid); this.s.push(sd); } }
     for (let k = 0; k < K; k++) { const u = base + k * 2; this.i.push(u, u + 1, u + 2, u + 1, u + 3, u + 2); }
   }
@@ -37,12 +38,12 @@ const NOEMBER = THREE.ShaderChunk.lights_fragment_begin.replace("getPointLightIn
 // 掐灭时的变形。uW：弯的方向（烟身自己的横截面里）、弯多少、压短多少；uF：朝上的方向和缸底多高。
 //   烧线往上 1 厘米以内先一节节压短，再折弯，最后碰到缸底的那点摊平，不会插进去
 const BEND = 1.0, ARC = 0.62;
-const WARP = `uniform vec4 uW, uF;
+const WARP = `uniform vec4 uW, uF; uniform vec2 uSag;
 vec3 warp(vec3 p, inout vec3 n, float y){ if (uK < .001) return p; float s = y - uB, near = 1. - smoothstep(0., 1.15, s); p.y += uW.w * near * near; p.xz *= 1. + uK * near * .055 * sin(s * 31. + 2. * sin(p.x * 9.));
  float d = max(${BEND.toFixed(2)} - (p.y - uB), 0.), A = uW.z, a = A * min(d / ${ARC}, 1.), rest = max(d - ${ARC}, 0.); vec3 c = vec3(0., p.y, 0.), e = vec3(uW.x, 0., uW.y), w = vec3(-uW.y, 0., uW.x);
  if (d > 0. && A > .001) { float R = ${ARC} / A, side = R * (1. - cos(a)) + rest * sin(A), down = R * sin(a) + rest * cos(A); c = e * side + vec3(0., uB + ${BEND.toFixed(2)} - down, 0.); vec3 u = e * cos(a) + vec3(0., sin(a), 0.), up = -e * sin(a) + vec3(0., cos(a), 0.); p = c + u * dot(p, e) + w * dot(p, w); n = u * dot(n, e) + w * dot(n, w) + up * n.y; }
  float h = dot(p, uF.xyz) - uF.w; if (h < .05) { float lift = .05 * exp(h / .05 - 1.) - h; p += uF.xyz * lift; vec3 o = p - c; o -= uF.xyz * dot(o, uF.xyz); p += o * min(lift * 1.1, .5); } return p; }`;
-const SAG = "transformed.x += pow(max(uB - AT, 0.), 2.) * .05 * uL;";
+const SAG = "transformed.xz += pow(max(uB - AT, 0.), 2.) * uSag;";
 
 const PALE = "smoothstep(.3, .7, metalnessFactor) * (1. - smoothstep(.30, .55, (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), .001)))", CIGSAND = SAND(`vMapUv * vec2(${(2 * Math.PI * CR).toFixed(3)}, ${CL.toFixed(1)})`, PALE);
 export const onPaper = { value: 1 }; // 烟嘴换用更亮的灯以后（主题的 bright），把照在纸上的那份压回来，不然白纸会爆
@@ -50,7 +51,7 @@ const PAPER = "#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix
 export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.uniforms.uPaper = onPaper; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper;\n" + GRIT).replace("#include <aomap_fragment>", PAPER).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
 
 export function buildLive(side, filterEnd, TOP, LEAF) {
-  const u = { uB: { value: -CL / 2 }, uE: { value: -CL / 2 - 1 }, uG: { value: 0 }, uL: { value: 0 }, uT: { value: 0 }, uK: { value: 0 }, uW: { value: new THREE.Vector4(1, 0, 0, 0) }, uF: { value: new THREE.Vector4(0, 1, 0, -99) } }, group = new THREE.Group();
+  const u = { uB: { value: -CL / 2 }, uE: { value: -CL / 2 - 1 }, uG: { value: 0 }, uL: { value: 0 }, uT: { value: 0 }, uK: { value: 0 }, uSag: { value: new THREE.Vector2() }, uW: { value: new THREE.Vector4(1, 0, 0, 0) }, uF: { value: new THREE.Vector4(0, 1, 0, -99) } }, group = new THREE.Group();
   const patch = (m, key, vs, fs) => { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u, { uGrit: grit, uCalm: calm }); vs(s); s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${COAL}\n${NOISE}`).replace("#include <lights_fragment_begin>", NOEMBER); fs(s); }; m.customProgramCacheKey = () => key; return m; };
   // 烟身：纸，加上被烟丝盖着的灰芯
   const rodM = squeezable(patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), "rod", (s) => { s.uniforms.uPaper = onPaper; s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nuniform float uB, uE, uL, uK; varying float vY, vA; varying float vC; ${NOISE}\n${WARP}`).replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -65,24 +66,77 @@ export function buildLive(side, filterEnd, TOP, LEAF) {
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n if (vC > .01) { vec3 crease = normalize(cross(dFdx(-vViewPosition), dFdy(-vViewPosition))); normal = normalize(mix(normal, crease, min(vC * 1.3, .9))); }\n#ifdef USE_MAP\n" + CIGSAND + "\n#endif").replace("#include <common_>", GRIT)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 1., max(ash, brown));").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor *= 1. - max(ash, max(brown, black));").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += fireK;"); }));
   // 盖在外面的烟丝，和最前头那一簇
-  const shredM = (tip) => patch(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), tip ? "crown" : "shreds", (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uB, uE, uL, uG, uK; attribute vec3 aO; attribute float aS; varying float vY, vS;").replace("#include <begin_vertex>", tip ? `#include <begin_vertex>
- vS = aS; vY = uE + position.y; float on = uL * step(uE + .03, uB) * (1. - smoothstep(.0, .35, uK)); transformed = mix(aO, transformed, on * mix(.8, 1.15, aS)); transformed.x += pow(max(uB - uE, 0.), 2.) * .05;` : `#include <begin_vertex>
+  const shredM = (tip) => patch(new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), tip ? "crown" : "shreds", (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uB, uE, uL, uG, uK; uniform vec2 uSag; attribute vec3 aO; attribute float aS; varying float vY, vS;").replace("#include <begin_vertex>", tip ? `#include <begin_vertex>
+ vS = aS; vY = uE + position.y; float on = uL * step(uE + .03, uB) * (1. - smoothstep(.0, .35, uK)); transformed = mix(aO, transformed, on * mix(.8, 1.15, aS)); transformed.xz += pow(max(uB - uE, 0.), 2.) * uSag;` : `#include <begin_vertex>
  vS = aS; vY = position.y; float old = smoothstep(0., 1.4, uB - aO.y), on = uL * step(uE - .02 + .09 * aS, aO.y) * smoothstep(uB + .01, uB - .05, aO.y) * (1. - smoothstep(.0, .35, uK)); transformed = aO + (transformed - aO) * on; transformed.xz *= (1. - .07 * old + .05 * old * (aS - .5)) * mix(.55, 1., on); ${SAG.replace("AT", "position.y")}`); }, (s) => {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vY, vS;").replace("#include <color_fragment>", `#include <color_fragment>
  float d = uB - vY + .05 * (vS - .5), burntOut = smoothstep(.03, .34, d); float tone = fract(vS * 7.31), pale = mix(.24, .52, tone * tone) * (tone < .16 ? .34 : 1.); diffuseColor.rgb = mix(vec3(.045, .040, .038), vec3(pale, pale * .985, pale * .955), burntOut) * (.82 + .36 * sn(vec2(vS * 40., vY * 30.)));
  vec3 fireK = coal(d, fract(vS * 3.7)) * mix(.34, 1., smoothstep(.4, 1.1, uG));`).replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += fireK;"); });
   const rod = new THREE.Mesh(new THREE.CylinderGeometry(CR, CR, CL, 40, 150, true), rodM), shreds = new THREE.Mesh(wound(), shredM(false)), tuft = new THREE.Mesh(crown(), shredM(true)), end = new THREE.Mesh(TOP, filterEnd), raw = new THREE.Mesh(LEAF, null); // 两头的形状在 ends.js，自己带着位置
   // 头上那簇底下垫一块暗的，免得看穿
-  const plug = new THREE.Mesh(new THREE.CircleGeometry(CR * 0.84, 24).rotateX(Math.PI / 2), patch(new THREE.MeshStandardMaterial({ roughness: 1, color: 0x2c2a29 }), "plug", (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uB, uE, uK;\n" + WARP).replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed.x += pow(max(uB - uE, 0.), 2.) * .05; vec3 wn = objectNormal; transformed.y += uE + .055; transformed = warp(transformed, wn, uE + .055); vNormal = normalize(normalMatrix * wn);"); }, (s) => { s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += coal(uB - uE, .8) * .8;"); }));
+  const plug = new THREE.Mesh(new THREE.CircleGeometry(CR * 0.84, 24).rotateX(Math.PI / 2), patch(new THREE.MeshStandardMaterial({ roughness: 1, color: 0x2c2a29 }), "plug", (s) => { s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uB, uE, uK;\n" + WARP).replace("#include <begin_vertex>", "#include <begin_vertex>\n transformed.xz += pow(max(uB - uE, 0.), 2.) * uSag; vec3 wn = objectNormal; transformed.y += uE + .055; transformed = warp(transformed, wn, uE + .055); vNormal = normalize(normalMatrix * wn);"); }, (s) => { s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += coal(uB - uE, .8) * .8;"); }));
   shreds.frustumCulled = tuft.frustumCulled = plug.frustumCulled = rod.frustumCulled = false; group.add(rod, shreds, tuft, plug, end, raw); group.visible = false;
   const S = { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0 }, iq = new THREE.Quaternion(), dv = new THREE.Vector3();
-  // 变形以后烟身正中那条线走到哪（跟上面着色器里的算法一样），y：没变形时的高度
-  const middle = (y, v) => { const B = -CL / 2 + S.burnt; if (S.crush < 0.001) return v.set(0, y, 0); const s = Math.min(1, Math.max(0, (y - B) / 1.15)), near = 1 - s * s * (3 - 2 * s), Y = y + S.short * near * near, d = Math.max(BEND - (Y - B), 0), A = S.bend; if (!d || A < 0.001) return v.set(0, Y, 0); const a = A * Math.min(d / ARC, 1), rest = Math.max(d - ARC, 0), R = ARC / A, side = R * (1 - Math.cos(a)) + rest * Math.sin(A); return v.set(u.uW.value.x * side, B + BEND - R * Math.sin(a) - rest * Math.cos(A), u.uW.value.y * side); };
-  return { group, rod, rodM, S, fluff: [shreds, tuft], middle,
+  // 世界里的重力投到烟支横截面上。保留投影的长度，烟竖起来时灰尾自然回正。
+  const sag = u.uSag.value, gravity = () => {
+    dv.set(0, -1, 0).applyQuaternion(iq.copy(group.quaternion).invert());
+    sag.set(dv.x, dv.z).multiplyScalar(0.05 * Math.max(0, 1 - S.crush / 0.35));
+  };
+  // 和顶点着色器共用下垂方向，烟源、掉灰和碰撞跟着灰尾走。
+  const middle = (y, v) => {
+    const B = -CL / 2 + S.burnt, over = Math.min(S.ash, Math.max(0, B - y)) ** 2;
+    const x = sag.x * over, z = sag.y * over;
+    if (S.crush < 0.001) return v.set(x, y, z);
+    const s = Math.min(1, Math.max(0, (y - B) / 1.15)), near = 1 - s * s * (3 - 2 * s), Y = y + S.short * near * near, d = Math.max(BEND - (Y - B), 0), A = S.bend;
+    if (!d || A < 0.001) return v.set(x, Y, z);
+    const w = u.uW.value, radial = (w.x * x + w.y * z) * (1 + S.crush * near * 0.055 * Math.sin((y - B) * 31 + 2 * Math.sin(x * 9)));
+    const a = A * Math.min(d / ARC, 1), rest = Math.max(d - ARC, 0), R = ARC / A;
+    const side = R * (1 - Math.cos(a)) + rest * Math.sin(A) + radial * Math.cos(a);
+    return v.set(w.x * side, B + BEND - R * Math.sin(a) - rest * Math.cos(A) + radial * Math.sin(a), w.y * side);
+  };
+  // 只在捻灭之前量一次。和上面两个烟丝着色器一样展开灰冠和侧面的烟丝，
+  // 再沿重力方向找最先触到缸底的点。此时烟头还未经压缩。
+  const contact = (v) => {
+    gravity();
+    const B = -CL / 2 + S.burnt, E = B - S.ash, drop = S.ash ** 2;
+    const k = (CR * 0.84) / (Math.hypot(dv.x, dv.z) || 1);
+    v.set(dv.x * k + sag.x * drop, E + 0.055, dv.z * k + sag.y * drop);
+    let low = v.dot(dv);
+    // 朝下超过 30° 时，只需要最前面 6 mm。侧丝最多向前伸 1.9 mm，
+    // 比灰芯宽不到 1.3 mm，再往后就不可能比灰芯的下沿更低。
+    const limit = dv.y < -0.5 ? Math.min(B + 0.01, E + 0.6) : B + 0.01;
+    for (const mesh of [tuft, shreds]) {
+      const tip = mesh === tuft;
+      if (tip && S.ash < 0.03) continue;
+      const { position, aO, aS } = mesh.geometry.attributes, p = position.array;
+      // 同一根烟丝的收缩中心、展开量都相同。侧面烟丝按高度排列，可提前结束。
+      for (let i = 0; i < position.count; i += shredVertices) {
+        const y = aO.getY(i), t = aS.getX(i);
+        if (!tip) {
+          if (y >= limit) break;
+          if (y < E - 0.02 + 0.09 * t) continue;
+        }
+        const scale = tip ? 0.8 + 0.35 * t : THREE.MathUtils.smoothstep(B - y, -0.01, 0.05);
+        const old = tip ? 0 : THREE.MathUtils.smoothstep(B - y, 0, 1.4);
+        const r = tip ? 1 : (1 - 0.07 * old + 0.05 * old * (t - 0.5)) * (0.55 + 0.45 * scale);
+        const x0 = aO.getX(i) * (1 - scale) * r, z0 = aO.getZ(i) * (1 - scale) * r;
+        const y0 = y * (1 - scale) + (tip ? E + 0.02 : 0);
+        for (let j = i * 3; j < (i + shredVertices) * 3; j += 3) {
+          const d = tip ? drop : Math.max(0, B - p[j + 1]) ** 2;
+          const x = x0 + p[j] * scale * r + sag.x * d, z = z0 + p[j + 2] * scale * r + sag.y * d, h = y0 + p[j + 1] * scale;
+          const down = x * dv.x + h * dv.y + z * dv.z;
+          if (down > low) { low = down; v.set(x, h, z); }
+        }
+      }
+    }
+    return v.applyQuaternion(group.quaternion).add(group.position);
+  };
+  return { group, rod, rodM, S, fluff: [shreds, tuft], middle, gravity, contact,
     // 转成这个朝向时往哪边弯：朝地面那边。floor：缸底多高
-    settle(floor) { iq.copy(group.quaternion).invert(); dv.set(0, -1, 0).applyQuaternion(iq); const l = Math.hypot(dv.x, dv.z) || 1; u.uW.value.set(dv.x / l, dv.z / l, S.bend, S.short); u.uF.value.set(-dv.x, -dv.y, -dv.z, floor - group.position.y); }, tipOf: (v) => middle(-CL / 2 + S.burnt - S.ash, v), dress(leaf) { rodM.map = side.map; rodM.metalnessMap = rodM.roughnessMap = rodM.bumpMap = side.metalnessMap; rodM.bumpScale = side.bumpScale; rodM.needsUpdate = true; raw.material = leaf; },
-    update(t) { u.uT.value = t; u.uL.value = S.lit || S.burnt > 0 ? 1 : 0; u.uB.value = -CL / 2 + S.burnt; u.uE.value = u.uB.value - S.ash; u.uG.value = S.heat; u.uK.value = S.crush; const on = S.burnt > 0; plug.visible = on; { const n = shreds.geometry.index.count / 42, at = (y) => Math.max(0, Math.min(n, Math.floor(((y + CL / 2 + 0.05) / (MAX + 0.4)) * n))), i0 = at(u.uE.value - 0.12), i1 = at(u.uB.value + 0.06); shreds.geometry.setDrawRange(i0 * 42, (i1 - i0) * 42); } /* 烟丝是按高低排的，只画烧到的那一截 */ shreds.visible = tuft.visible = on && S.crush < 0.35; tuft.position.y = u.uE.value + 0.02; raw.visible = !on; },
-    end(v) { return group.localToWorld(S.crush ? middle(u.uE.value, v) : v.set(0, u.uE.value - 0.05, 0)); }, coal(v) { return group.localToWorld(S.crush ? middle(u.uB.value, v) : v.set(0, u.uB.value - 0.1, 0)); } };
+    settle(floor) { gravity(); const l = Math.hypot(dv.x, dv.z) || 1; u.uW.value.set(dv.x / l, dv.z / l, S.bend, S.short); u.uF.value.set(-dv.x, -dv.y, -dv.z, floor - group.position.y); }, tipOf: (v) => middle(-CL / 2 + S.burnt - S.ash, v), dress(leaf) { rodM.map = side.map; rodM.metalnessMap = rodM.roughnessMap = rodM.bumpMap = side.metalnessMap; rodM.bumpScale = side.bumpScale; rodM.needsUpdate = true; raw.material = leaf; },
+    update(t) { gravity(); u.uT.value = t; u.uL.value = S.lit || S.burnt > 0 ? 1 : 0; u.uB.value = -CL / 2 + S.burnt; u.uE.value = u.uB.value - S.ash; u.uG.value = S.heat; u.uK.value = S.crush; const on = S.burnt > 0; plug.visible = on; { const n = shreds.geometry.index.count / 42, at = (y) => Math.max(0, Math.min(n, Math.floor(((y + CL / 2 + 0.05) / (MAX + 0.4)) * n))), i0 = at(u.uE.value - 0.12), i1 = at(u.uB.value + 0.06); shreds.geometry.setDrawRange(i0 * 42, (i1 - i0) * 42); } /* 烟丝是按高低排的，只画烧到的那一截 */ shreds.visible = tuft.visible = on && S.crush < 0.35; tuft.position.y = u.uE.value + 0.02; raw.visible = !on; },
+    end(v) { middle(-CL / 2 + S.burnt - S.ash, v); if (!S.crush) v.y -= 0.05; return group.localToWorld(v); },
+    coal(v) { middle(-CL / 2 + S.burnt, v); if (!S.crush) v.y -= 0.1; return group.localToWorld(v); } };
 }
 
 // 捻的时候从烟头里挤出来的碎烟丝，有几粒还红着，滚两下就灭

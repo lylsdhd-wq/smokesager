@@ -1,6 +1,16 @@
 // 死亡搁浅的铁皮桶烟灰缸：老式白铁皮桶，照元梁给的照片做的。桶身压一圈竖棱，上下滚两道箍，口沿卷边，两边吊环；桶口搁一块带孔的镀锌内盘，弹的灰从孔里漏下去；正面喷着虚爆标志
 import * as THREE from "three"; import { finish } from "./metal.js"; import { dust } from "./tray.js"; import { fillet, built } from "./iron.js";
 export const H = 3.36; const N = 22, OUT = 0.05, IN = 0.045, PLATE = 2.97, HOLE = 0.60, FAR = 1.64, SMALL = 0.15; // 桶多高；几道棱、鼓出来多少、凹进去多少；内盘多高、中间的孔多大、外圈的小孔离中心多远、多大
+// 和内盘及桶内壁共用同一份尺寸。掉进孔的灰只会沿斜壁滑到桶底。
+export const pailPlate = {
+  height: PLATE + 0.006, bottom: 0.2,
+  open(x, z) {
+    if (Math.hypot(x, z) < HOLE) return true;
+    const a = Math.round(Math.atan2(x, z) / (Math.PI / 4)) * (Math.PI / 4);
+    return Math.hypot(x - Math.sin(a) * FAR, z - Math.cos(a) * FAR) < SMALL;
+  },
+  radius(y) { return y < 0.4 ? 1.72 + 0.08 * (y - 0.13) / 0.27 : 1.80 + 0.32 * (y - 0.4) / (PLATE - 0.43); },
+};
 const wall = (y) => 1.80 + 0.42 * (y / H), arc = (x, y, r, a, b, n) => Array.from({ length: n + 1 }, (_, i) => { const t = ((a + ((b - a) * i) / n) * Math.PI) / 180; return [x + Math.cos(t) * r, y + Math.sin(t) * r]; }), D = Math.PI / 180;
 const mend = (g, rows) => { const n = g.attributes.normal, last = n.count - rows; for (let j = 0; j < rows; j++) { const v = [0, 1, 2].map((c) => n.getComponent(j, c) + n.getComponent(last + j, c)), l = Math.hypot(...v) || 1; for (const o of [j, last + j]) n.setXYZ(o, v[0] / l, v[1] / l, v[2] / l); } return g; }; // 头尾接缝处的法线合成一个
 const spin = (pts, seg) => { const p = [], u = [], ix = [], n = pts.length; let s = 0; const run = pts.map((q, i) => (s += i ? Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) : 0)); for (let i = 0; i <= seg; i++) { const a = (i / seg) * 2 * Math.PI; pts.forEach(([r, y], j) => { p.push(Math.sin(a) * r, y, Math.cos(a) * r); u.push(a * 2, run[j]); }); } for (let i = 0; i < seg; i++) for (let j = 0; j + 1 < n; j++) { const a = i * n + j, b = a + n; ix.push(a, b, a + 1, b, b + 1, a + 1); } return mend(built(p, ix, null, u), n); };
@@ -49,6 +59,5 @@ vec2 cell(vec2 p){ vec2 c = floor(p), f = p - c, id = c; float d = 9.; for (int 
   for (const s of [-1, 1]) { const o = new THREE.Group(), y = 2.58, r = wall(y) + 0.10, strap = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.26, 4, 14).rotateZ(Math.PI / 2).scale(1, 1.5, 0.5), wire), loop = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.042, 14, 56), wire); loop.position.set(0, -0.36, 0.05); loop.rotation.x = 0.04; o.add(strap, loop); o.position.set(Math.sin(s * 80 * D) * r, y, Math.cos(s * 80 * D) * r); o.rotation.y = s * 80 * D; g.add(o); }
   // 弹过灰以后落的那层粉，孔里没有
   dust(g, 1.98, PLATE + 0.006); { const m = g.children[g.children.length - 1].material, c = m.map.image, q = c.getContext("2d"), S = c.width / (2 * 1.98); q.setTransform(S, 0, 0, S, c.width / 2, c.width / 2); q.globalCompositeOperation = "destination-out"; for (const [x, z, r] of [[0, 0, HOLE + 0.03], ...Array.from({ length: 8 }, (_, i) => [Math.sin((i * Math.PI) / 4) * FAR, Math.cos((i * Math.PI) / 4) * FAR, SMALL + 0.01])]) { q.beginPath(); q.arc(x, z, r, 0, 7); q.fill(); } m.map.needsUpdate = true; }
-  const open = (x, z) => { const r = Math.hypot(x, z); if (r < HOLE) return true; const a = Math.round(Math.atan2(x, z) / (Math.PI / 4)) * (Math.PI / 4); return Math.hypot(x - Math.sin(a) * FAR, z - Math.cos(a) * FAR) < SMALL; };
-  Object.assign(g.userData, { r: 1.75, reach: 2.36, rim: H, floor: PLATE + 0.012, spot: [-0.86, -0.62], tall: H, at: (x, z) => (open(x, z) ? 0.2 : PLATE + 0.006) }); // spot：掐在大孔和小孔中间；at：掉进孔里的灰一直落到桶底
+  Object.assign(g.userData, { r: 1.75, reach: 2.36, rim: H, floor: PLATE + 0.012, spot: [-0.86, -0.62], tall: H, plate: pailPlate });
 }

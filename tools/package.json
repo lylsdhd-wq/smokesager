@@ -1,1 +1,1 @@
-{ "name": "smokesager-tools", "private": true, "type": "module", "scripts": { "bundle": "node build.mjs" }, "dependencies": { "esbuild": "^0.25.0", "three": "0.170.0" } }
+{ "name": "smokesager-tools", "private": true, "type": "module", "scripts": { "bundle": "node build.mjs", "test": "node --test interaction.test.mjs test-*.mjs && node foley.mjs" }, "dependencies": { "esbuild": "^0.25.0", "three": "0.170.0" } }

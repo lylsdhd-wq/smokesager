@@ -76,17 +76,30 @@ void main(){ vec2 e = vec2(uAsp, 1.), d = (uB.xy - uA.xy) * e; float k = clamp(d
   // 换主题：背景图、光束、桌面石头的颜色
   const dress = ({ beam = [0.075, 0.115, 0.15], amb = [0.2, 0.3, 0.4], stone = [0.01, 0.0125, 0.017, 0.036, 0.046, 0.06, 0.03, 0.046, 0.062] }, sky) => { back.material.uniforms.uBeam.value.fromArray(beam); U.uAmb.value.fromArray(amb); U.uDark.value.fromArray(stone); U.uPale.value.fromArray(stone, 3); U.uVein.value.fromArray(stone, 6); if (sky) { back.material.uniforms.t.value.dispose(); back.material.uniforms.t.value = sky; } };
   // 动的时候降清晰度：不动画布，只在大图的左下角用小一点的地方画，最后放大铺满
-  let K = 1; const scale = (k) => { K = k; if (!full) return; const w = Math.round(res.w * k), h = Math.round(res.h * k); full.viewport.set(0, 0, w, h); U.uRes.value.set(w, h); const e = [w / res.w, h / res.h]; bright.uniforms.uK.value.set(...e); last.uniforms.uK.value.set(...e); };
+  let K = 1;
+  const scale = (k, resized = false) => {
+    if (K === k && !resized) return false;
+    K = k;
+    if (!full) return false;
+    const w = Math.max(1, Math.round(res.w * k)), h = Math.max(1, Math.round(res.h * k));
+    full.viewport.set(0, 0, w, h); U.uRes.value.set(w, h);
+    bright.uniforms.uK.value.set(w / res.w, h / res.h);
+    last.uniforms.uK.value.copy(bright.uniforms.uK.value);
+    return true;
+  };
   return { world, U, back, table, last, res, dress, inkOn, get full() { return full; },
-    // 画布大小只在窗口真的变了才改：一改画布就被清空，不马上重画就会闪一帧黑。返回改没改，改了的人负责当场画一帧
-    size(w, h, pr) { const W = Math.round(w * pr), H = Math.round(h * pr); if (W === res.w && H === res.h) return false; renderer.setPixelRatio(1); renderer.setSize(W, H, false); res.w = W; res.h = H; css = { w, h }; free(); full = target(W, H, { depthBuffer: true, samples, resolveDepthBuffer: false, resolveStencilBuffer: false }); half = target(W / 2, H / 2, { depthBuffer: true }); fresh = true; mist = target(W / 3, H / 3); soft = [4, 8, 16].map((k) => target(W / k, H / k)); for (let i = 0, a = W / 2, b = H / 2; i < 5; i++, a /= 2, b /= 2) lv.push([target(a, b), target(a, b)]); U.uRes.value.set(W, H); [U.tR.value, U.tA.value, U.tB.value, U.tC.value] = [half, ...soft].map((t) => t.texture); scale(K); return true; }, scale,
+    // 这里只换离屏缓冲，等 render 的最后一道工序再改画布大小。
+    size(w, h, pr) { const W = Math.round(w * pr), H = Math.round(h * pr); if (W === res.w && H === res.h) return false; res.w = W; res.h = H; css = { w, h }; free(); full = target(W, H, { depthBuffer: true, samples, resolveDepthBuffer: false, resolveStencilBuffer: false }); half = target(W / 2, H / 2, { depthBuffer: true }); fresh = true; mist = target(W / 3, H / 3); soft = [4, 8, 16].map((k) => target(W / k, H / k)); for (let i = 0, a = W / 2, b = H / 2; i < 5; i++, a /= 2, b /= 2) lv.push([target(a, b), target(a, b)]); U.uRes.value.set(W, H); [U.tR.value, U.tA.value, U.tB.value, U.tC.value] = [half, ...soft].map((t) => t.texture); scale(K, true); return true; }, scale,
     // mirror：这一帧要不要重画倒影；hide：不进倒影的东西
     render(cam, pitch, ty, { mirror = true, hide = [], fog = null, ink = null } = {}) { cam_ = cam;
-      if (fresh) { mirror = true; fresh = false; } M.makeRotationX(pitch); world.matrix.copy(M); table.position.y = back.position.y = ty; const show = Math.max(0, Math.min(1, (pitch + 0.1) / 0.13)); U.uA.value = show; back.material.uniforms.uHide.value = 0; table.visible = show > 0.01; renderer.setClearColor(0x000000, 1);
+      if (fresh) mirror = true;
+      M.makeRotationX(pitch); world.matrix.copy(M); table.position.y = back.position.y = ty; const show = Math.max(0, Math.min(1, (pitch + 0.1) / 0.13)); U.uA.value = show; back.material.uniforms.uHide.value = 0; table.visible = show > 0.01; renderer.setClearColor(0x000000, 1);
       if (mirror && show > 0.01 && pitch > 0.005) { F.makeScale(1, -1, 1); F.elements[13] = 2 * ty; world.matrix.multiply(F); table.visible = false; const on = hide.map((o) => o.visible); hide.forEach((o) => (o.visible = false)); scene.updateMatrixWorld(true); renderer.setRenderTarget(half); renderer.render(scene, cam); hide.forEach((o, i) => (o.visible = on[i])); table.visible = true; world.matrix.copy(M); let from = half; for (const to of soft) { step(down, from, to); from = to; } }
       back.material.uniforms.uHide.value = show; const foggy = !!fog?.visible, inked = !!ink?.on, marks = inked && ink.ink.visible; if (foggy) fog.visible = false; if (marks) ink.ink.visible = false; scene.updateMatrixWorld(true); renderer.setRenderTarget(full); renderer.render(scene, cam);
       last.uniforms.uM.value = foggy ? 1 : 0; if (foggy) last.uniforms.m.value = alone(fog, mist); last.uniforms.uI.value = inked ? 1 : 0; if (marks) ink.ink.visible = true; if (inked) inkOn(cam, ink); // 吐出来的烟一层叠一层，单独画小一号再盖上来，它本来就是糊的，看不出差别。墨（shades.js）再盖在烟上面，烟浓的地方透一点
       step(bright, full, lv[0][0]); for (let i = 1; i < 5; i++) step(down, lv[i - 1][0], lv[i][0]); let prev = lv[4][0]; for (let i = 3; i >= 0; i--) { up.uniforms.t.value = lv[i][0].texture; up.uniforms.u.value = prev.texture; up.uniforms.px.value.set(1 / prev.width, 1 / prev.height); P.run(up, lv[i][1]); prev = lv[i][1]; }
+      // 旋转屏幕后先在离屏缓冲完成新画面，最后再调画布，尽量缩短默认缓冲被清空的时间。
+      if (fresh) { renderer.setSize(res.w, res.h, false); fresh = false; }
       last.uniforms.t.value = full.texture; last.uniforms.px.value.set(1 / res.w, 1 / res.h); last.uniforms.b.value = prev.texture; P.run(last, null);
     } };
 }

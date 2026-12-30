@@ -32,7 +32,11 @@ export function collar(cfg, art) { const S = 160, [a, b] = neck, c = makeCanvas(
 export const paper = "#ebe6da", holes = [1.22, 1.32]; const AT = capsule.u, WET = "#004a00", SATIN = "#007400";
 export function cigTip({ g, f, cw, tip, art }) {
   g.fillStyle = "#ff6d00"; g.fillRect(0, 0, cw, tip); f.fillStyle = "#008c00"; f.fillRect(0, 0, cw, tip); const im = art.hang.img, s = 0.76 * cw / 2828, w = im.width * s, h = im.height * s; // 2828：他那张图一整张的宽，正好卷一圈
-  for (const d of [-cw, 0, cw]) for (const [a, b] of [[-0.6, 0], [0.6, 0], [0, 0], [0, 0.6]]) for (const [o, c] of [[g, "#0b0a0b"], [f, WET]]) o.drawImage(dye(im, c), AT * cw - 1391 * s + a + d, b - 6, w, h); // 线太细，四面各描半个像素
+  // 线太细，四面各描半个像素。一种颜色一次画完，避免来回给整张大图套色。
+  for (const [o, c] of [[g, "#0b0a0b"], [f, WET]]) {
+    const stamped = dye(im, c);
+    for (const d of [-cw, 0, cw]) for (const [a, b] of [[-0.6, 0], [0.6, 0], [0, 0], [0, 0.6]]) o.drawImage(stamped, AT * cw - 1391 * s + a + d, b - 6, w, h);
+  }
 }
 export function cigBand({ g, f, cw, tip, art }) { const b = art.band.img, bh = (cw * b.height) / b.width; g.fillStyle = "#121212"; g.fillRect(0, tip, cw, bh); f.fillStyle = "#008c00"; f.fillRect(0, tip, cw, bh); for (const d of [-cw, 0, cw]) for (const [o, c] of [[g, "#ff6400"], [f, SATIN]]) o.drawImage(dye(b, c), (AT - 0.5) * cw + d, tip, cw, bh); const { w, y } = capsule, im = art.small.img, h = (w * im.height) / im.width; for (const d of [-cw, 0]) for (const [o, c] of [[g, "#ffffff"], [f, SATIN]]) o.drawImage(dye(im, c), AT * cw - w / 2 + d, y, w, h); }
 export function cigName() {}

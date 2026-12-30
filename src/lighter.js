@@ -1,7 +1,7 @@
 // A flip-top windproof lighter in the same theme. 57 x 38 x 13 mm, five-barrel hinge, sixteen-hole chimney.
 import * as THREE from "three";
 import { ringOf, Mesher } from "./geo.js"; import { finish } from "./metal.js";
-import { buildInsert } from "./insert.js"; import { color, free, heights } from "./tex.js"; import { starPath } from "./print.js";
+import { buildInsert } from "./insert.js"; import { color, free, heights, gather } from "./tex.js"; import { starPath } from "./print.js";
 
 export const LW = 3.8, LH = 5.7, LD = 1.3, SPLIT = 3.52;
 const P = 2 * (LW + LD), SH = LH + 0.5, R = 0.24;
@@ -34,7 +34,7 @@ function cased(lid) { // lid：盖子，还是机身。rows 从下往上；每�
 
 // 外壳是离线做好的深雕（zip-c 颜色、zip-d 斜率/粗糙度/珐琅层，crown-* 是王冠徽章）。学高级款的做法：正面不印人，
 //   用她卡上那圈银框做深雕窗格，银熏黑底，窗里是放射机刻纹盖透明冰蓝珐琅，王冠是贴上去的立体金属（镶过冰晶，元梁嫌廉价，拿掉了）；背面只刻签名和标志。
-export async function loadLighter(U, th) { const badge = th.emblem || "crown", crowned = badge === "crown", [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO], high] = await Promise.all([color("zip-c"), U.relief("zip-d"), crowned ? color("crown-c") : null, crowned ? U.relief("crown-d") : [], U.relief("steel-d"), th.high === true ? heights("zip-h") : null]), pin = th.pin ? await Promise.all([color("pin-c"), U.relief("pin-d")]) : null; const [wear, fall] = U.wear(normal, orm); return { badge, map, normal, orm, wear, fall, crown, crownN, crownO, steelN, steelO, high, plain: !!th.high, shut: th.shut, arch: th.arch, pinAt: th.pin, pin: pin?.[0], pinN: pin?.[1][0], pinO: pin?.[1][1], sheen: { value: 0.62 } }; }
+export async function loadLighter(U, th) { const badge = th.emblem || "crown", crowned = badge === "crown", [map, [normal, orm], crown, [crownN, crownO], [steelN, steelO], high, pin] = await gather([color("zip-c"), U.relief("zip-d"), crowned ? color("crown-c") : null, crowned ? U.relief("crown-d") : [], U.relief("steel-d"), th.high === true ? heights("zip-h") : null, th.pin ? gather([color("pin-c"), U.relief("pin-d")]) : null]); const [wear, fall] = U.wear(normal, orm); return { badge, map, normal, orm, wear, fall, crown, crownN, crownO, steelN, steelO, high, plain: !!th.high, shut: th.shut, arch: th.arch, pinAt: th.pin, pin: pin?.[0], pinN: pin?.[1][0], pinO: pin?.[1][1], sheen: { value: 0.62 } }; }
 // 立体的胖星星：一圈圈往里收、往上鼓
 function puffy(r, h, turn = 0.16) {
   const ring = starPath(r, turn, 9), n = ring.length, K = 14, p = [], ix = []; for (let k = 0; k <= K; k++) { const t = Math.cos((k / K) * Math.PI * 0.5) ** 0.72, z = h * Math.sin((k / K) * Math.PI * 0.5) ** 0.92; for (const [x, y] of ring) p.push(x * t, -y * t, z); }

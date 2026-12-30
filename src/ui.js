@@ -19,17 +19,76 @@ export function key(cls, n, label, on) { const b = el("button", "key " + cls); b
 // 按下回弹：iPhone 上 :active 不可靠，按下时加 .is-pressed，放开后留 120 毫秒
 document.addEventListener("pointerdown", (e) => { const b = e.target.closest?.("button"); if (!b || b.disabled) return; b.classList.add("is-pressed"); navigator.vibrate?.(6); const t0 = performance.now(), up = () => { setTimeout(() => b.classList.remove("is-pressed"), Math.max(0, 120 - (performance.now() - t0))); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); }; addEventListener("pointerup", up); addEventListener("pointercancel", up); });
 // 外观面板里的一行：左边名字，右边选项。选项是字（亮的是选中的）或者色点
-export const row = (label, ...k) => { const r = el("div", "row"); r.append(el("span", "name", label), ...k); return r; };
-const choose = (cls, make) => (list, get, set) => { const s = el("div", cls), paint = () => list.forEach(([v], i) => { const on = v === get(); s.children[i].classList.toggle("on", on); s.children[i].setAttribute("aria-pressed", String(on)); }); for (const [v, n, c] of list) { const b = make(n, c || v); b.type = "button"; b.onclick = () => (set(v), paint()); s.append(b); } paint(); return s; };
+export const row = (label, ...k) => { const r = el("div", "row"); r.setAttribute("role", "group"); r.setAttribute("aria-label", label); r.append(el("span", "name", label), ...k); return r; };
+const choose = (cls, make) => (list, get, set) => { const s = el("div", cls), paint = () => list.forEach(([v], i) => { const on = v === get(); s.children[i].classList.toggle("on", on); s.children[i].setAttribute("aria-pressed", String(on)); }); for (const [v, n, c] of list) { const b = make(n, c || v); b.type = "button"; b.onclick = () => (set(v), paint()); s.append(b); } s.paint = paint; paint(); return s; };
 export const words = choose("words", (n) => el("button", null, n));
 export const dots = choose("dots", (n, c) => { const b = el("button"); b.setAttribute("aria-label", n); b.style.setProperty("--c", c); return b; });
 export const slider = (label, max, value, set) => { const r = Object.assign(el("input", "range no-drag"), { type: "range", min: 0, max, step: max / 100, value }), fill = () => r.style.setProperty("--v", (r.value / max) * 100 + "%"); r.setAttribute("aria-label", label); r.put = (v) => { r.value = v; fill(); }; r.oninput = () => { fill(); set(+r.value); }; fill(); return r; };
-// 半屏面板：往下拖、点外面、按返回都能收
+// 弹层共用。Safari 触摸按键时不会自动聚焦，关闭后显式还给打开它的键。
+export function modal(node, first, trigger, close) {
+  const app = document.getElementById("app");
+  app.inert = true;
+  first.focus({ preventScroll: true });
+  app.setAttribute("aria-hidden", "true");
+  const keys = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); close(); return; }
+    if (e.key !== "Tab") return;
+    const items = [...node.querySelectorAll("button:enabled,input:enabled")];
+    const a = items[0], b = items.at(-1);
+    if (!a) return;
+    if (document.activeElement === (e.shiftKey ? a : b) || !node.contains(document.activeElement)) {
+      e.preventDefault(); (e.shiftKey ? b : a).focus();
+    }
+  };
+  addEventListener("keydown", keys);
+  return () => {
+    removeEventListener("keydown", keys);
+    app.removeAttribute("aria-hidden"); app.inert = false;
+    trigger?.focus({ preventScroll: true });
+    node.inert = true; node.setAttribute("aria-hidden", "true");
+  };
+}
+
+// 半屏面板：往下拖、点外面、按返回都能收。
 let open = null;
-export function sheet(build, onClose) {
-  if (open) return; const o = el("div", "sheet-wrap"), p = el("div", "sheet"), head = el("div", "sheet-head"), grab = el("button", "grab"), body = el("div", "sheet-body"); p.setAttribute("role", "dialog"); p.setAttribute("aria-modal", "true"); grab.type = "button"; grab.setAttribute("aria-label", "收起"); const shut = () => history.back(); grab.onclick = shut; head.append(grab); p.append(head, body); o.append(p); build(body, p); document.body.append(o); history.pushState({ sheet: 1 }, "");
-  document.body.classList.add("sheeted"); open = () => { open = null; document.body.classList.remove("sheeted"); o.classList.remove("on"); o.style.pointerEvents = "none"; onClose?.(); setTimeout(() => o.remove(), 440); }; o.addEventListener("click", (e) => e.target === o && shut()); p.addEventListener("keydown", (e) => e.key === "Escape" && shut()); requestAnimationFrame(() => requestAnimationFrame(() => o.classList.add("on")));
-  let y0 = 0, t0 = 0, dy = 0, drag = false, no = false; p.addEventListener("touchstart", (e) => { no = e.touches.length > 1 || !!e.target.closest(".no-drag") || (!head.contains(e.target) && body.scrollTop > 0); y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0; drag = false; }, { passive: true });
-  p.addEventListener("touchmove", (e) => { if (no) return; dy = e.touches[0].clientY - y0; if (!drag && dy > 6) { drag = true; p.style.transition = "none"; } if (drag) { if (e.cancelable) e.preventDefault(); p.style.transform = `translate3d(0, ${Math.max(0, dy)}px, 0)`; } }, { passive: false }); p.addEventListener("touchend", () => { if (!drag) return; p.style.transition = p.style.transform = ""; if (dy > 90 || dy / (performance.now() - t0) > 0.6) shut(); });
+export function sheet(build, onClose, trigger) {
+  if (open) return;
+  const o = el("div", "sheet-wrap"), p = el("div", "sheet"), head = el("div", "sheet-head"), grab = el("button", "grab"), body = el("div", "sheet-body");
+  p.setAttribute("role", "dialog"); p.setAttribute("aria-modal", "true"); p.setAttribute("aria-label", "外观");
+  let closing = false;
+  const shut = () => { if (!closing) { closing = true; history.back(); } };
+  grab.type = "button"; grab.setAttribute("aria-label", "收起"); grab.onclick = shut;
+  head.append(grab); p.append(head, body); o.append(p); build(body, p); document.body.append(o);
+  history.pushState({ sheet: 1 }, "");
+  const release = modal(p, grab, trigger, shut);
+  const edge = () => body.classList.toggle("more", body.scrollHeight > body.clientHeight + body.scrollTop + 1);
+  const observer = new ResizeObserver(edge);
+  observer.observe(body); body.addEventListener("scroll", edge, { passive: true });
+  document.body.classList.add("sheeted");
+  open = () => {
+    open = null; closing = true; observer.disconnect(); release();
+    document.body.classList.remove("sheeted"); o.classList.remove("on"); o.style.pointerEvents = "none";
+    onClose?.(); setTimeout(() => o.remove(), 440);
+  };
+  o.addEventListener("click", (e) => { if (e.target === o) shut(); });
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (!closing) o.classList.add("on"); }));
+  let y0 = 0, t0 = 0, dy = 0, drag = false, no = false;
+  const reset = () => { drag = false; p.style.transition = p.style.transform = ""; };
+  p.addEventListener("touchstart", (e) => {
+    reset(); no = e.touches.length > 1 || !!e.target.closest(".no-drag") || (!head.contains(e.target) && body.scrollTop > 0);
+    y0 = e.touches[0].clientY; t0 = performance.now(); dy = 0;
+  }, { passive: true });
+  p.addEventListener("touchmove", (e) => {
+    if (no || e.touches.length !== 1) return;
+    dy = e.touches[0].clientY - y0;
+    if (!drag && dy > 6) { drag = true; p.style.transition = "none"; }
+    if (drag) { if (e.cancelable) e.preventDefault(); p.style.transform = 'translate3d(0,' + Math.max(0, dy) + 'px,0)'; }
+  }, { passive: false });
+  p.addEventListener("touchcancel", reset);
+  p.addEventListener("touchend", () => {
+    if (!drag) return;
+    reset();
+    if (dy > 90 || dy / (performance.now() - t0) > 0.6) shut();
+  });
 }
 addEventListener("popstate", () => open?.());
