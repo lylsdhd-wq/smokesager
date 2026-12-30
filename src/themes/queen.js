@@ -1,4 +1,4 @@
-// 冰雪女王（默认款）。只有她一个人物，正面的位置是照她那张实体卡量出来的：银框顶端跟皇冠齐平，人整个站在开盖线下面
+// 冰雪女王。只有她一个人物，正面的位置是照她那张实体卡量出来的：银框顶端跟皇冠齐平，人整个站在开盖线下面
 import { W, H, D } from "../geo.js";
 import { HALF, SERIF, NOTICE_FRONT, NOTICE_BACK, AGE, makeCanvas, hexA, logo, snow } from "../print.js";
 

@@ -9,7 +9,7 @@ import { painter, noises, light, buildSet, KEY } from "./stage.js";
 import { color, fromCanvas, unpacker, free } from "./tex.js";
 import { Haze } from "./haze.js";
 import { loadArt, loadLogo, loadFoot } from "./art.js";
-import { THEMES } from "./themes.js";
+import { THEMES, opening } from "./themes.js";
 import { buildTray, loadTray } from "./tray.js"; import { bead, squeezable, loaded } from "./capsule.js"; import { printedTape } from "./tape.js"; import { Shades, loadShades } from "./shades.js"; import { calm as shine } from "./metal.js";
 import { sfx, loop, link, warm } from "./sound.js";
 import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
@@ -37,7 +37,7 @@ export async function mount(kit) {
   const { calm, host, bar, title, count, lighterB, setB, packB } = kit, now = () => performance.now() / 1000;
   link(line); const audioReady = warm();
   // 每一款各记各的：拆到哪一步、抽了几根、外观怎么改的
-  const all = kit.load() || {}, packs = all.packs || (all.cfg ? { queen: { cfg: all.cfg, stage: all.stage, gone: all.gone } } : {}); let th = THEMES[all.theme] || THEMES.queen; use(th.id); const mine = () => packs[th.id] || {}, cfg = {};
+  const all = kit.load() || {}, packs = all.packs || (all.cfg ? { queen: { cfg: all.cfg, stage: all.stage, gone: all.gone } } : {}); let th = THEMES[opening(all)]; use(th.id); const mine = () => packs[th.id] || {}, cfg = {};
   const wear = () => { for (const k in cfg) delete cfg[k]; Object.assign(cfg, th.LOOK, codes(), mine().cfg, th.FIXED); if (!FILMS.some((f) => f[0] === cfg.film)) cfg.film = th.LOOK.film; }; wear(); // 存着的膜要是已经拿掉了，回到默认
   const plain = () => ["base", "warnF", "warnB", "nf", "nb"].every((k) => cfg[k] === th.LOOK[k]), stockCig = () => cfg.tip === th.LOOK.tip && cfg.ring === th.LOOK.ring && cfg.base === th.LOOK.base; // 默认外观直接用做好的印张，改过的才现画
 

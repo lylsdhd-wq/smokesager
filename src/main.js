@@ -1,4 +1,4 @@
-import { el, key } from "./ui.js"; import { mount } from "./scene.js"; import { missing, pull, settle } from "./store.js"; import { THEMES } from "./themes.js"; import { openShelf, preload } from "./shelf.js";
+import { el, key } from "./ui.js"; import { mount } from "./scene.js"; import { missing, pull, settle } from "./store.js"; import { opening } from "./themes.js"; import { openShelf, preload } from "./shelf.js";
 // Safari 可能忽略 viewport 的缩放限制。单指仍能滚动面板、拖滑块。
 const prevent = (e) => { if (e.cancelable) e.preventDefault(); };
 for (const name of ["gesturestart", "gesturechange", "gestureend", "selectstart", "contextmenu"])
@@ -20,7 +20,7 @@ if (/[?&]fps/.test(location.search)) { const f = document.createElement("div"); 
 navigator.serviceWorker?.register("sw.js").catch(() => {});
 // 东西齐的直接进。缺的（第一次打开、出了新版）先走读条：读条就是一条进度条加百分比。进去之前画面全部准备好，第一次开盖和点烟都不卡
 async function start() {
-  const id = kit.load()?.theme, need = await missing(THEMES[id] ? id : "queen"); if (!need.length) { window.sager = await mount(kit); setTimeout(() => preload().catch(() => {}), 1500); return settle().catch(() => {}); }
+  const need = await missing(opening(kit.load())); if (!need.length) { window.sager = await mount(kit); setTimeout(() => preload().catch(() => {}), 1500); return settle().catch(() => {}); }
   const load = el("div"), at = (v) => { p = Math.max(p, v); const n = Math.floor(p * 100); load.style.setProperty("--p", n + "%"); load.textContent = n + "%"; load.setAttribute("aria-valuenow", n); }; let p = 0;
   load.id = "load"; load.setAttribute("role", "progressbar"); load.setAttribute("aria-label", "下载"); at(0); $("#ui").append(load); document.body.classList.add("loading");
   await pull(need, (v) => at(v * 0.94)); const s = await mount(kit); at(0.97); // 先专心下，再准备画面：同时来会抢线程，读条就一跳一跳的

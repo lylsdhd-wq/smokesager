@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Smokesager">
   <title>Smokesager</title>
-  <script>try { document.documentElement.dataset.theme = JSON.parse(localStorage["sager.pack"]).theme || "" } catch {}</script>
+  <script>{ let s; try { s = JSON.parse(localStorage["sager.pack"]) } catch {} document.documentElement.dataset.theme = s?.theme || (s?.cfg && !s.packs ? "queen" : "ds") }</script>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.png">
   <link rel="icon" type="image/png" href="icon.png">
   <link rel="stylesheet" href="app.css?v=31d49d21">
-  <link rel="modulepreload" href="app.js?v=161951ba">
+  <link rel="modulepreload" href="app.js?v=39b7f159">
 </head>
 <body>
   <main id="app">
@@ -24,6 +24,6 @@
       <div id="bar"></div>
     </div>
   </main>
-  <script type="module" src="app.js?v=161951ba"></script>
+  <script type="module" src="app.js?v=39b7f159"></script>
 </body>
 </html>
