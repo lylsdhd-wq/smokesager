@@ -87,13 +87,13 @@ export class Sheet {
     this.panel("back", (g, plate, p) => { fill(g, plate, p); th.back(kit(g, plate, p)); });
     // 侧面和顶面：底子由主题画，字的位置固定
     this.panel("left", (g, plate, p) => {
-      fill(g, plate, p); th.side(kit(g, plate, p), "left"); g.translate(D, 0); g.rotate(Math.PI / 2); // a: down from the top, b: back from the front edge
+      fill(g, plate, p); th.side(kit(g, plate, p), "left"); if (th.whole) return; g.translate(D, 0); g.rotate(Math.PI / 2); // a: down from the top, b: back from the front edge
       INTAKE.forEach((ln, i) => text(g, plate, ln, 2.5, 0.665 + i * 0.35, 7.7 * PT, { track: 0.02 }));
       text(g, plate, "タール", 6.3, 0.98, 7.7 * PT); text(g, plate, cfg.tar + "mg", 8.52, 0.98, 7.7 * PT, { align: "right" });
       text(g, plate, "ニコチン", 6.3, 1.36, 7.7 * PT); text(g, plate, cfg.nic.toFixed(1) + "mg", 8.52, 1.36, 7.7 * PT, { align: "right" }); if (cfg.filter) text(g, plate, cfg.filter, 6.3, 1.74, 7.7 * PT, { max: 2.22 });
     });
     this.panel("right", (g, plate, p) => {
-      fill(g, plate, p); th.side(kit(g, plate, p), "right");
+      fill(g, plate, p); th.side(kit(g, plate, p), "right"); if (th.whole) return; // whole：整张都是排好的画，字已经在里面
       if (plate === "color") { mark(g, 0.52, 0.56, ink, "紙", "箱"); mark(g, 1.42, 0.56, ink, "プラ", "フィルム"); }
       g.translate(0, H); g.rotate(-Math.PI / 2); // a: up from the bottom, b: back from the front edge
       if (plate === "color") {

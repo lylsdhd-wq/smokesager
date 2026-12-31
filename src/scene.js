@@ -129,7 +129,7 @@ export async function mount(kit) {
       replace(cigSide, "map", q.cig[0]); replace(cigSide, "metalnessMap", q.cig[1]);
       cigSide.roughnessMap = cigSide.bumpMap = cigSide.metalnessMap;
       replace(endB, "map", q.leaf); live.dress(endB);
-      const pop = !!th.capsule?.pop, beads = !!th.capsule && (!pop || cfg.tip === "theme"); loaded(live.rodM, beads, beads && pop); loaded(heldSide, beads, beads && pop); // 换了别的烟嘴纸，印着的那罐就没了，也不用变
+      const pop = !!th.capsule?.pop, beads = !!th.capsule && (!pop || cfg.tip === "theme"); const soft = beads && !!th.capsule.soft; loaded(live.rodM, beads, beads && pop, soft); loaded(heldSide, beads, beads && pop, soft); if (soft) bead.uGlow.value.set(th.capsule.soft); // 换了别的烟嘴纸，印着的那罐就没了，也不用变
       for (const k of ["map", "metalnessMap", "roughnessMap", "bumpMap"]) heldSide[k] = th.capsule ? cigSide[k] : null;
       heldSide.needsUpdate = true;
     }
@@ -859,7 +859,7 @@ export async function mount(kit) {
     // 音量拉到底就是静音，点喇叭也是
     const vol = slider("音量", 100, isOn() ? getVolume() : 0, (v) => { if (v) setVolume(v); if (isOn() !== v > 0) setSound(v > 0); mark(); }), mute = key("mini", "sound", "静音", () => { setSound(!isOn()); if (isOn() && !getVolume()) setVolume(60); vol.put(isOn() ? getVolume() : 0); mark(); }), mark = () => dress(mute, isOn() ? "sound" : "mute", isOn() ? "静音" : "开声音"); mark(); vol.onchange = () => { if (isOn()) sfx.zipStop(6); };
     const pair = el("div", "pair"); pair.append(row("锡纸", dots([silver, gold], at("liner"), set("liner"))), row("封条", dots([...(th.strip ? [["theme", "主题", th.strip.dot]] : []), silver, gold, ["red", "红", "#c23a40"]], at("tape"), set("tape")))); const volume = el("div", "row"); volume.append(mute, vol);
-    const parts = [film, amt, row("盒色", dots(th.COLORS, at("base"), set("base"))), row("烟嘴", dots([["theme", "主题", th.COLORS[0][0]], ["cork", "软木", "#d98f45"], ["white", "白", "#fdfcf8"], ["black", "黑", "#16161a"]], at("tip"), set("tip"))), pair, row("警示", warn), volume];
+    const parts = [film, amt, row("盒色", dots(th.COLORS, at("base"), set("base"))), row("烟嘴", dots([["theme", "主题", th.COLORS[0][0]], ["cork", "软木", "#d98f45"], ["white", "白", "#fdfcf8"], ["black", "黑", "#16161a"]], at("tip"), set("tip"))), pair, ...(th.whole ? [] : [row("警示", warn)]), volume];
     let observer;
     openSheet((s, p) => {
       s.append(...parts);
