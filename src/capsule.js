@@ -9,12 +9,14 @@ const POP = `
   vec2 c = floor(clamp(k, 0., .999) * vec2(20., 38.)); float r = fract(sin(dot(c, vec2(12.99, 78.23))) * 43758.5), box = step(-.06, k.x) * step(k.x, 1.06) * step(-.04, k.y) * step(k.y, 1.04), t = .14 + .56 * (1. - (c.y + .5) / 38.) + .15 * r; // 越靠脚底变得越早
   vec3 to = texture2D(tP, vMapUv).rgb; float can = box * smoothstep(.02, .10, dot(abs(to - diffuseColor.rgb), vec3(1.))), on = smoothstep(t, t + .012, uC); beadGlow = (vec3(.10, .52, 1.) * smoothstep(t - .13, t, uC) * smoothstep(t + .20, t, uC) + vec3(.55, .80, 1.) * uH * .55) * can; diffuseColor.rgb = mix(diffuseColor.rgb, to, on * box);
   c = floor(k * vec2(20., 38.)); float rise = floor(c.y + uC * 64.), fizz = step(.905, fract(sin(dot(vec2(c.x, rise), vec2(41.3, 289.1))) * 43758.5)) * step(1., c.x) * step(c.x, 18.) * smoothstep(.22, .38, uC) * smoothstep(1., .62, uC) * step(c.y, 5.) * smoothstep(-28., -4., c.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .52, 1.), fizz * .9); beadGlow += vec3(.05, .28, .8) * fizz; } }`;
-// Lucy 那支：不用格子。从爆珠那里漾开一圈光，图案走到哪变到哪，黑的变成粉紫的
+// Lucy 那支：不用格子。像义肢通电：光从爆珠那里往外走，走到哪亮到哪，闪几下稳住，之后一直亮着
 // 图案正背面各一张，隔半圈，所以横着的位置按半圈一轮来量
 const SOFT = `
  { vec2 k = vec2(fract((vMapUv.x - uBox.x) * 2. + .5) * .5 - .25, vMapUv.y - uBox.y) / uBox.zw + vec2(.5, 0.); if (uC + uH > 0. && k.x > 0. && k.x < 1. && k.y > 0. && k.y < 1.) {
   float d = length(vec2(fract((vMapUv.x - uBox.x) * 2. + .5) * .5 - .25, vMapUv.y) * vec2(2.35, 8.4) - vec2(0., 4.2 - uAt.x)) / 1.35, t = uC * 1.25; vec3 was = diffuseColor.rgb, to = texture2D(tP, vMapUv).rgb; float ink = min(1., dot(abs(to - was), vec3(1.)) * 1.1);
-  float on = smoothstep(t, t - .10, d) * step(.001, uC); diffuseColor.rgb = mix(diffuseColor.rgb, to, on); beadM = on * ink * smoothstep(.88, .62, to.g); diffuseColor.rgb *= 1. + .40 * beadM; beadGlow = uGlow * ink * (uH * .5 + 1.1 * smoothstep(.22, .0, abs(d - t + .06)) * smoothstep(0., .06, uC) * smoothstep(1., .75, uC)); } }`;
+  float on = smoothstep(t, t - .10, d) * step(.001, uC); diffuseColor.rgb = mix(diffuseColor.rgb, to, on); beadM = on * smoothstep(.25, .6, ink) * smoothstep(.80, .55, to.g);
+  float z = floor(uC * 22.), boot = mix(step(.42, fract(sin(z * 12.7) * 4375.8)) * .8 + .2, 1., smoothstep(.62, .86, uC)); // 刚通电闪几下，再稳住
+  vec3 neon = to - min(to.r, min(to.g, to.b)) * .82; beadGlow = neon * smoothstep(.02, .40, ink) * on * boot * 1.05 + uGlow * ink * (uH * .5 + 1.2 * smoothstep(.22, .0, abs(d - t + .06)) * smoothstep(0., .06, uC) * smoothstep(1., .75, uC)); } }`;
 const BENT = `#include <beginnormal_vertex>
 #ifdef BEAD
  { float d = position.y - uAt.x, g = exp(-d * d / .11), k = dot(objectNormal.xz, uAt.yz); objectNormal.y -= uS * 1.9 * d * g * k * k; objectNormal = normalize(objectNormal); }
@@ -22,7 +24,7 @@ const BENT = `#include <beginnormal_vertex>
 #ifdef BEAD
  { float d = position.y - uAt.x, g = exp(-d * d / .11); vec2 e = uAt.yz, f = vec2(-e.y, e.x); float a = dot(transformed.xz, e), b = dot(transformed.xz, f); transformed.xz = e * a * (1. - .28 * uS * g) + f * b * (1. + .11 * uS * g); }
 #endif`, SOAK = `#include <map_fragment>
- float inkP = 0., beadM = 0.; vec3 beadGlow = vec3(0.); // beadM：换上来的图案带一点金属光，等烫银的细砂算完再加，面才是光的
+ float inkP = 0., beadM = 0.; vec3 beadGlow = vec3(0.); // beadM：亮起来的图案带一点光面，等烫银的细砂算完再加，面才是光的
 #ifdef BEADSOFT
 ${SOFT}
 #elif defined(BEADPOP)
