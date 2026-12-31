@@ -10,17 +10,18 @@ W,H,D,S=5.5,8.8,2.3,160; px=lambda v:int(round(v*S))
 P=rz(rd('print'),2496,1776); base=np.median(P[300:420,20:200].reshape(-1,3),0).astype(np.uint8); print('底色 #%02x%02x%02x'%tuple(int(v) for v in base[::-1]))
 wr('sheet-c',P,91); wr('sheet-f',np.zeros((1110,1560),np.uint8),80) # 没有烫、没有鼓
 x0,y0=px(2*D+W),px(H); F=P[y0:y0+px(D),x0:x0+px(W)].copy(); F[px(1.57):]=base; wr('foot',F,92)
-# 烟支：cig 是空白的烟（黑滤嘴、粉紫的分界线、纸纹），back 是元梁给的 Lucy 背影，铺满整个滤嘴，正面背面各一张；背面那张左右翻过来，两条接缝才接得上。她的头正好在爆珠的位置
+# 烟支：cig 是空白的烟（黑滤嘴、粉紫的分界线、纸纹），back 是元梁给的 Lucy 背影（back_lucy.py 拼的），铺满整个滤嘴，正面背面各一张；背面那张左右翻过来，两条接缝才接得上
 #   cig-c 捏破前：没通电的屏幕，收成一种灰粉；cig-p 只有滤嘴那一截，是她原来的颜色，捏破以后浮起来的那层屏幕用它（src/holo.js）
 #   元梁手绘的心和剑在 mark.webp，排法见 920d6f8
-V3=lambda *v:np.array(v[::-1],np.float32)/255; u8=lambda x:(x*255+.5).clip(0,255).astype(np.uint8); FH=1113 # 滤嘴的黑到这里为止（2.73 厘米）
+V3=lambda *v:np.array(v[::-1],np.float32)/255; u8=lambda x:(x*255+.5).clip(0,255).astype(np.uint8); FH=1224 # 滤嘴的黑到这里为止（3 厘米，跟 holo.js 的 TALL 一样）
 P0=np.roll(rd('cig'),round((.72-.25)*rd('cig').shape[1]),1); P0=rz(P0,960,3428).astype(np.float32)/255
-B=cv2.imread('lucy/back.webp').astype(np.float32)/255; h,w=B.shape[:2]; cw=h*480/FH; x0=.545*w-cw/2; B=cv2.warpAffine(B,np.float32([[480/cw,0,-x0*480/cw],[0,FH/h,0]]),(480,FH),flags=cv2.INTER_CUBIC,borderMode=cv2.BORDER_REPLICATE).clip(0,1)
+B=rz(rd('back'),480,FH).astype(np.float32)/255
 B=np.roll(np.hstack([B,B[:,::-1]]),round(.72*960)-240,1); 
 lum=np.clip(B[...,2]*.25+B[...,1]*.45+B[...,0]*.30,0,1)[...,None]; edge=np.clip((FH-np.arange(FH))/60,0,1)[:,None,None] # 最底下收进黑里，跟分界线接上
 C=P0.copy(); C[:FH]=C[:FH]+(V3(236,186,212)-C[:FH])*(lum**1.1*.72*edge); wr('cig-c',u8(C),94)
 F=np.zeros((3428,960),np.float32); F[:FH]=(.06+.16*lum*edge)[...,0]; wr('cig-f',u8(F),90)
-wr('cig-p',u8(B*edge),94)
+# 分界线也在浮起来的那层上（元梁 22:01 "也得一起抖动"）：从 cig 里把两道粉紫的线单独取出来，接在画底下，线以外是黑的
+T=int(3.25*408); L=P0[:T]; sat=L.max(2)-L.min(2); m=np.clip((sat-.10)/.06,0,1)*np.clip((L.max(2)-.5)/.12,0,1); m[:FH-2]=0; Q=np.zeros((T,960,3),np.float32); Q[:FH]=B*edge; Q=np.maximum(Q,L*m[...,None]); wr('cig-p',u8(Q),94)
 # 内框：正面的 Lucy 往上接，旁边纯黑；离盒顶 0.70 到 2.50 厘米
 wr('neck',rz(rd('neck'),2496,288),91)
 # 盒子里面：没过光的灰纸板，墙角暗下去；盖子里是 Lucy 夹烟那张，画的上沿朝开口
