@@ -22,7 +22,7 @@ export const neck = [0.7, 2.5], strip = { top: 2.36, h: 0.22, per: 7.8, from: 2.
 export function collar(cfg) { const c = makeCanvas(2 * (W + D) * 160, (neck[1] - neck[0]) * 160), g = c.getContext("2d"); g.fillStyle = cfg.base; g.fillRect(0, 0, c.width, c.height); return c; } // 平时用 neck.webp
 
 // 烟支：纯白，黑滤嘴上铺满 Lucy 的背影，正面背面各一张。没捏就是一张灰粉的印刷，不动；爆珠一破，画从纸上浮起来，亮回原来的颜色（holo.js）
-export const paper = "#f3f2f1", holes = [], fine = 1.5;
+export const paper = "#f3f2f1", holes = [], fine = 1.5, pearl = 1; // pearl：烟身的珠光白，见 cig.js 的 PEARL
 export function cigTip({ g, f, cw, ch, art, cfg }) { if (cfg.popped) return g.drawImage(art["cig-p"].img, 0, 0, cw, ch); g.drawImage(art["cig-c"].img, 0, 0, cw, ch); f.fillStyle = "#00b000"; f.fillRect(0, 0, cw, ch); }
 export function cigBand() {} export function cigName() {}
 const cm = 272; export const capsule = { u: 0.72, y: 0, w: 1.175 * cm, h: 3 * cm, at: 1.35, pop: true, holo: "#ffc0dc", bare: "#443f50" }; // holo：浮起来的那层带一点的粉；bare：画浮走以后，底下滤嘴的颜色

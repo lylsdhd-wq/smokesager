@@ -18,7 +18,7 @@ import { buildTray, loadTray } from "./tray.js"; import { bead, squeezable, load
 import { sfx, loop, link, warm } from "./sound.js";
 import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
-import { buildLive, foiled, onPaper, ashLump, Sparks, Crumbs, CL, CR, MAX } from "./cig.js";
+import { buildLive, foiled, onPaper, pearl, ashLump, Sparks, Crumbs, CL, CR, MAX } from "./cig.js";
 import { el, key, face as dress, row, words, dots, slider, sheet as openSheet } from "./ui.js";
 import { url, own, decoded, use, staging } from "./store.js";
 import { planTour, sampleTour } from "./showcase.js";
@@ -207,7 +207,7 @@ export async function mount(kit) {
     zip?.drop(); metalEnv?.dispose(); metalEnv = m;
     foilM.envMap = flapM.envMap = m.texture; foilM.envMapIntensity = flapM.envMapIntensity = th.bright?.[0] || 0.75;
     for (const x of [cigSide, live.rod.material]) { x.envMap = th.bright ? m.texture : null; x.needsUpdate = true; }
-    onPaper.value = th.bright?.[2] ?? 1;
+    onPaper.value = th.bright?.[2] ?? 1; pearl.value = th.pearl || 0;
     replace(inner, "map", inC); replace(inner, "metalnessMap", inF); inner.roughnessMap = inF;
     replace(endA, "map", tips[0]); replace(endA, "normalMap", tips[1]);
     foilM.needsUpdate = flapM.needsUpdate = true;
