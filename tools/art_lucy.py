@@ -11,29 +11,35 @@ P=rz(rd('print'),2496,1776); base=np.median(P[300:420,20:200].reshape(-1,3),0).a
 wr('sheet-c',P,91); wr('sheet-f',np.zeros((1110,1560),np.uint8),80) # 没有烫、没有鼓
 x0,y0=px(2*D+W),px(H); F=P[y0:y0+px(D),x0:x0+px(W)].copy(); F[px(1.57):]=base; wr('foot',F,92)
 # 烟支：cig 是空白的烟（黑滤嘴、粉紫的分界线、纸纹），mark 是元梁手绘的图案，中间的心和剑照他的原样，一张正好半圈宽，正面背面各一个，正中间在离嘴 1.35 厘米（标准的爆珠位置）
-#   两边的细线他说是示意，按 PLAN 重排（下面的 LINES）：全用他的粉色，往下接到分界线，往两边绕到背面连成一圈
+#   细线照他的原画，全用他的粉色，见下面的 LN
 #   cig-c 捏破前；cig-p 捏破后：像义肢通电，图案透光，线最亮（发光在 capsule.js 的 SOFT）
-MW,EW,EY=480,726,-17; EL=lambda d:cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(d,d)); V3=lambda *v:np.array(v[::-1],np.float32)/255
+EW,EY=726,-17; EL=lambda d:cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(d,d)); V3=lambda *v:np.array(v[::-1],np.float32)/255
 M=cv2.imread('lucy/mark.webp',cv2.IMREAD_UNCHANGED).astype(np.float32)/255; c,a=M[...,:3].copy(),M[...,3].copy(); hard=(a>.5).astype(np.uint8); fat=cv2.morphologyEx(hard,cv2.MORPH_OPEN,EL(9))
 body=cv2.connectedComponentsWithStats(fat)[1]; body=(body==np.bincount(body[body>0]).argmax()).astype(np.uint8); k=np.clip((.70-c.max(2))/.62,0,1); bar=cv2.dilate(cv2.morphologyEx((k*body>.9).astype(np.uint8),cv2.MORPH_OPEN,EL(9)),EL(3)); a=a*cv2.dilate(body,EL(11))*(1-bar) # 只留心和剑；最上面的横线另画
 k=np.where((a>0)&(body==0)&(c.min(2)>.8),1,k); pink=np.clip((c[...,2]-c[...,0])/.10+.5,0,1); val=c.max(2)/np.where(pink>.5,.98,.85); K3=k[...,None]; val=np.where(k>.5,1,val)
 PINK,GLOW=V3(243,190,206),V3(255,150,190); paint=np.power(c,1.05)*(1-K3)+V3(104,74,150)*K3
 lit=(V3(255,190,214)*pink[...,None]+V3(198,170,246)*(1-pink[...,None]))*np.clip(val,.6,1.05)[...,None]; neon=lit*(1-K3)+V3(255,206,228)*K3
 lift=(.13+.06*pink+.35*(np.clip(val,.7,1.1)-1)).clip(.04,.24)*(1-k)+.03*k
-# 细线：(离中线几像素, 离嘴几像素)，左右对称，240 是侧面的接缝；分界线的细边在 1113，116 以内折下去到 1158
-RING=((-250,27),(250,27)); LINES={ # 图案顶天立地以后，正背两颗心在侧面碰上；只剩心底下、分界线上面那一块空着
- 1:dict(w=7.5,l=[RING],r=[]),
- 2:dict(w=7.5,l=[RING,((252,800),(240,814),(227,800),(212,817),(195,830),(176,840),(156,845),(174,870),(158,894),(139,882),(130,950),(116,1010),(116,1113))],r=[]),
- 3:dict(w=7.5,l=[RING,((172,1113),(172,985),(206,926),(206,790),(240,731),(250,714)),((206,1113),(206,1015),(240,956),(250,939))],r=[])}[int(os.environ.get('PLAN',1))]
-Q=4; ln=np.zeros((1300*Q,MW*Q),np.uint8); pt=lambda x,y,g:(int(round((240+g*x)*Q*16)),int(round(y*Q*16)))
+# 细线：(离中线几像素, 离嘴几像素)，左右对称画，正面背面各一遍；240 是侧面的接缝，过了 240 就绕到对面那张的地方，压在心和剑底下
+#   分界线的细边在 1113，116 以内折下去到 1158。RY：最上面那圈横线，剑到这里为止，不出头（元梁 21:40 "给它框进去"）
+RY=27; fx=[-344.9,-318.4,-294.1,-263.3,-240]; arc=np.polyfit(fx,[781.9,810.6,828.4,841.9,847.8],3); W1,W2=7.5,11
+LN=[(W1,((-250,RY),(250,RY)))]; BX=[] # 1：只有一圈横线
+if int(os.environ.get('PLAN',4))==4: # 4：元梁原画的细线，照坐标描，整张跟着放大。两张在侧面自己咬合：翅膀交叉，底下的弧、菱形、两条腿拼成一个整的
+    LN+=[(W1,((-219.9,137.5),(-212.8,166.7),(-193.4,172),(-186.9,206.6),(-209.6,250.9),(-188,267))),(W1,((-218,396),(-252.8,477.8),(-354.4,503.7))),
+         (W1,((-354.6,793.8),*[(x,float(np.polyval(arc,x))) for x in np.linspace(-344.9,-240,24)],(-262.5,888),(-240,923.5),(-211.5,904.5),(-193.4,1011.5))),(W2,((-194.5,1008),(-171,1113)))]
+    BX+=[(-44,186.6,-19.2,194.8),(-105.1,615,-70,628),(-105.1,897.5,-70,911)]+[(-240-w,y,-240+w,y+9.5) for w,y in ((15,151),(15,165.3),(20,197.5),(20,212))]
+Q=4; ln=np.zeros((1300*Q,960*Q),np.uint8); pt=lambda x,y,g:(int(round((480+g*x)*Q*16)),int(round(y*Q*16)))
+def stroke(w,l,g): # 方头尖角，不要圆头
+    P=np.array(l,float)*(g,1); P[:,0]+=480; P*=Q; w=w*Q/2; d=np.diff(P,axis=0); d/=np.hypot(*d.T)[:,None]; N=np.stack([-d[:,1],d[:,0]],1); M=np.vstack([N[:1],(N[:-1]+N[1:])/(1+(N[:-1]*N[1:]).sum(1))[:,None],N[-1:]])
+    for a0,a1,m0,m1 in zip(P[:-1],P[1:],M[:-1],M[1:]): cv2.fillPoly(ln,[np.round(np.array([a0+m0*w,a1+m1*w,a1-m1*w,a0-m0*w])*16).astype(np.int32)],255,cv2.LINE_AA,4)
 for g in (-1,1):
-    for l in LINES['l']: cv2.polylines(ln,[np.array([pt(x,y,g) for x,y in l],np.int32)],False,255,int(round(LINES['w']*Q)),cv2.LINE_AA,4)
-    for x0,y0,x1,y1 in LINES['r']: cv2.fillPoly(ln,[np.array([pt(x0,y0,g),pt(x1,y0,g),pt(x1,y1,g),pt(x0,y1,g)],np.int32)],255,cv2.LINE_AA,4)
-ln=cv2.resize(ln,(MW,1300),interpolation=cv2.INTER_AREA).astype(np.float32)/255
+    for w,l in LN: stroke(w,l,g)
+    for x0,y0,x1,y1 in BX: cv2.fillPoly(ln,[np.array([pt(x0,y0,g),pt(x1,y0,g),pt(x1,y1,g),pt(x0,y1,g)],np.int32)],255,cv2.LINE_AA,4)
+ln=cv2.resize(ln,(960,1300),interpolation=cv2.INTER_AREA).astype(np.float32)/255; ln=np.maximum(np.roll(ln,round(.72*960)-480,1),np.roll(ln,round(.22*960)-480,1))[...,None]
 def down(x): x=x if x.ndim==3 else np.repeat(x[...,None],3,2); q=cv2.resize(np.dstack([x*a[...,None],a]).astype(np.float32),(EW,int(round(a.shape[0]*EW/a.shape[1]))),interpolation=cv2.INTER_AREA); return q[...,:3],q[...,3]
 def wrap(dst,x,col): # 正面背面各一张，烟身的 0.72 和 0.22 圈：先画线，图案压在上面
-    q,m=down(x)
-    for u in (.72,.22): z=(int(round(u*960))-MW//2+np.arange(MW))%960; t=dst[:1300]; t[:,z]=t[:,z]*(1-ln[...,None])+col*ln[...,None]; e=(int(round(u*960))-EW//2+np.arange(EW))%960; n=q.shape[0]+EY; r=dst[:n]; r[:,e]=r[:,e]*(1-m[-EY:,:,None])+q[-EY:]
+    q,m=down(x); q,m=q[-EY:],m[-EY:,:,None]; top=(np.arange(len(q))>=RY-W1/2)[:,None,None]; q,m=q*top,m*top; dst[:1300]=dst[:1300]*(1-ln)+col*ln
+    for u in (.72,.22): e=(int(round(u*960))-EW//2+np.arange(EW))%960; r=dst[:len(q)]; r[:,e]=r[:,e]*(1-m)+q
     return dst
 new=lambda:np.zeros((3428,960,3),np.float32); P0=np.roll(rd('cig'),round((.72-.25)*rd('cig').shape[1]),1); P0=rz(P0,960,3428).astype(np.float32)/255; u8=lambda x:(x*255+.5).clip(0,255).astype(np.uint8)
 wr('cig-c',u8(wrap(P0.copy(),paint,PINK)),94); wr('cig-f',u8(wrap(new(),lift,V3(26,26,26)))[...,0],90)
