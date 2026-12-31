@@ -1,11 +1,10 @@
 // Lucy 的打火机。银框、浮雕和机芯由 tools/lighter_lucy.py 导出到 assets/lucy/star.bin。
-// 两根转轴、星漆和双黄焰在这里构造，坐标以机身底面中心为原点，单位为厘米。
+// 两轮、星漆和双黄焰在这里构造，坐标以机身底面中心为原点，单位为厘米。
 import * as THREE from "three";
 import { finish } from "./metal.js"; import { color, free, gather } from "./tex.js"; import { decoded, own } from "./store.js";
 
 const W = 4.22, H = 7.05, D = 1.24, SEAM = 5.46, PIN = [0.169 - W / 2, SEAM], OPEN = 1.36; // 厘米；盖子绕左边的销子转 78 度
-const BURNER = new THREE.Vector3(1.5 - W / 2, 6.634, 0);
-const ROLL = { x: 3.82 - W / 2, z: 0.196, r: 0.395, y0: 2.27, y1: SEAM - 0.027 };
+const ROLL = { r: .395, y0: 2.27, y1: SEAM - .027 };
 
 // 与原火焰相同的平滑随机气流。按时间采样，帧率变化时不会改变抽动的速度。
 function air(t) {
@@ -16,7 +15,11 @@ function air(t) {
 
 export function read(buf) {
   const n = new DataView(buf).getUint32(0, true);
-  const { parts, win } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  const { parts, win, head } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  if (head?.axle?.length !== 2 || head.wheel?.length !== 3 || head.nozzle?.length !== 3 ||
+      ![...head.axle,...head.wheel,...head.nozzle,head.halfGap].every(Number.isFinite)) {
+    throw Error("star.bin 缺少机芯定位数据");
+  }
   let offset = 4 + n;
   // 顶点、法线和索引各按四字节对齐，与 Blender 导出的顺序一致。
   function take(ArrayType, count) {
@@ -30,7 +33,7 @@ export function read(buf) {
     ix: take(Uint16Array, indices),
   }));
   if (offset !== buf.byteLength) throw Error("star.bin 数据损坏");
-  return { parts: out, win };
+  return { parts: out, win, head };
 }
 
 export async function loadStar() {
@@ -95,10 +98,11 @@ function silver(T, env, key, rough, amount) {
       vec3 fill = vec3(.975,.988,1.) * (room * ${amount.toFixed(3)} * uSheen);
       outgoingLight = (outgoingLight * ${satin ? ".48" : ".67"} + fill) * (1. + grain * .13 - score);
       ${key === "burner" ? `
-      float track = (vPos.y-5.83)*18.;
-      float face = smoothstep(5.82,5.86,vPos.y)*(1.-smoothstep(6.26,6.33,vPos.y));
-      float cut = .5+.5*cos(6.2831853*track);
-      outgoingLight *= 1. - face*flatness*(.03+.092*cut*(1.-smoothstep(.35,.84,fwidth(track))));
+      // 滑盖下沿的遮光和三道切纹的槽底。
+      float rail = smoothstep(5.74,5.82,vPos.y)*(1.-smoothstep(6.219,6.232,vPos.y));
+      float shade = .19*exp(-max(0.,6.22-vPos.y)*14.) + .10*exp(-max(0.,vPos.y-5.8)*10.);
+      float groove = (1.-smoothstep(.474,.490,vPos.z))*step(.46,vPos.z);
+      outgoingLight *= 1.-rail*(shade+.28*groove);
       ` : ""}
       ${key === "relief" ? `
       float bevel = .5 + .5 * dot(normal,vec3(-.51,.86,0.));
@@ -252,16 +256,21 @@ function roller() {
   return turning(rows,teeth*6,true);
 }
 
-function grinder() {
-  const rows = [{y:0,radius:.303},{y:.014,radius:.329}];
+function grinder(r, length) {
+  const rows = [{y:0,radius:r-.028},{y:.012,radius:r-.007}];
   for (let i=0;i<=32;i++) {
-    rows.push({y:.028+.507*i/32, radius:u=> .313+.024*(.5+.5*Math.cos(Math.PI*2*36*u))*(.48+.52*Math.cos(i*Math.PI/2))});
+    rows.push({y:.022+(length-.044)*i/32,
+      radius:u=> r-.021*(.5-.5*Math.cos(Math.PI*2*30*u)*Math.cos(i*Math.PI*3/8))});
   }
-  rows.push({y:.549,radius:.329},{y:.563,radius:.303});
-  return turning(rows,36*5);
+  rows.push({y:length-.012,radius:r-.007},{y:length,radius:r-.028});
+  return turning(rows,30*6);
 }
 
 export function buildStar(T, env) {
+  // 机芯与火焰共用 Blender 导出的定位点。正面看，出火口在右端黑轮的后侧。
+  const { axle: [ax,az], wheel: [radius,lo,hi], nozzle, halfGap } = T.mesh.head;
+  const burner = new THREE.Vector3(...nozzle);
+  const flint = new THREE.Vector3(ax-radius, (lo+hi)/2, az-.04);
   const group = new THREE.Group(), inner = new THREE.Group();
   const lid = new THREE.Group(), lidIn = new THREE.Group();
   inner.position.y = -H / 2;
@@ -279,7 +288,7 @@ export function buildStar(T, env) {
     inside: plain(env,{color:0xb8ac9f,metalness:.83,roughness:.36},"inside"),
     slot: plain(env,{color:0x585556,roughness:.49},"slot"),
     dark: plain(env,{color:0x484649,metalness:.72,roughness:.33},"dark"),
-    brass: plain(env,{color:0xcf9d55,roughness:.24},"brass"), sky: lacquer(T,env),
+    sky: lacquer(T,env),
   };
   const solid = [];
   function add(geometry, material, parent) {
@@ -293,14 +302,21 @@ export function buildStar(T, env) {
 
   // 立起局部转轴，使 wheel.rotation.z 沿用通用打火机的接口。
   const stand = new THREE.Group(), wheel = new THREE.Group();
-  stand.position.set(ROLL.x, (ROLL.y0 + ROLL.y1) / 2, ROLL.z);
+  stand.position.set(ax, (ROLL.y0 + ROLL.y1) / 2, az);
   stand.rotation.x = -Math.PI / 2;
   stand.add(wheel); inner.add(stand);
   const drum = add(roller(), M.roll, wheel);
   drum.rotation.x = Math.PI / 2;
-  // 两根轴分别固定在支架上，传递转角，不传递位移。
-  const grind = add(grinder(), M.dark, core);
-  grind.position.set(3.70 - W / 2, 6.05, .020);
+  // 同轴联动。合盖只隐藏机芯里的黑轮，银色滚筒仍在外面。
+  // 月面环境贴图的暗区里也要保留齿面的冷光，便于看清黑轮转动。
+  M.steel = finish(new THREE.MeshPhysicalMaterial({
+    color: 0x383634, metalness: .83, roughness: .38, envMap: env, envMapIntensity: .57,
+  }), { key: "star-steel", after: `
+    float glint = max(0., dot(normal,normalize(vec3(-.46,.43,.84))));
+    outgoingLight += (.009+.048*pow(glint,9.))*vec3(.93,.97,1.);
+  ` });
+  const grind = add(grinder(radius,hi-lo), M.steel, core);
+  grind.position.set(ax, (lo+hi)/2, az);
   const turnWheel = angle => { wheel.rotation.z = angle; grind.rotation.y = angle; };
   const materials = Object.values(M);
   const lights = materials.filter(m => m.envMap).map(m => [m, m.envMapIntensity]);
@@ -314,10 +330,11 @@ export function buildStar(T, env) {
   turn();
   const me = {
     hit: null, group, wheel, turnWheel, parts: [...solid, drum, grind], rub: [drum, grind],
-    voice: "cling", flame: buildTwin(), size: { w: W, h: H, d: D, split: SEAM },
+    voice: "cling", flame: buildTwin(halfGap), size: { w: W, h: H, d: D, split: SEAM },
     frame: { open: { h: 14.2, w: 9.6, x: -.75, y: 1.7 }, shut: { h: 10.4, w: 7.2, x: 0, y: 0 } },
-    // 点烟时立在地上，烟跟着抬高 rise，镜头照 frame 取景。
-    stand: { x: -.56, rise: .775, frame: { h: 11.4, w: 8, x: .05, y: .55 } },
+    // 烟头先停在出火口的右前上方，等火焰升起来再靠近。
+    stand: { x: -.78, approach: new THREE.Vector3(1.2,1.30,1.40),
+      frame: { h: 11.4, w: 8.85, x: -.06, y: .37 } },
     body: solid.find(o => o.material === M.frame && o.parent === inner),
     lidOut: solid.find(o => o.material === M.frame && o.parent === lidIn),
     get open() { return lidGo > .5; },
@@ -343,10 +360,10 @@ export function buildStar(T, env) {
       lidGo = v; lidV = v ? 7 : -5; struck = false;
     },
     snap(v) { lidGo = lidAt = v; lidV = 0; struck = true; turn(); },
-    wick(v) { return inner.localToWorld(v.copy(BURNER)); },
-    spark(v) { return inner.localToWorld(v.set(3.37-W/2,6.185,.215)); },
+    wick(v) { return inner.localToWorld(v.copy(burner)); },
+    spark(v) { return inner.localToWorld(v.copy(flint)); },
     // 点烟和着色器共用火口坐标、焰高、侧风和分叉量。
-    aim(v) { return inner.localToWorld(v.set(.055,1.67,.028).add(BURNER)); },
+    aim(v) { return inner.localToWorld(v.set(.055,1.67,.028).add(burner)); },
     heat(t,on) {
       const {uProfile,uLean,uPull,uBreath} = me.flame.material.uniforms, up = .055+.945*on;
       const gust = air(.92*t) + .51*air(2.3*t+7);
@@ -360,9 +377,9 @@ export function buildStar(T, env) {
       uBreath.value.set(air(2*t)*3, .08*air(4*t+11), .92+.18*air(8*t+19));
     },
     touches(point,radius) {
-      const {x,y,z} = inner.worldToLocal(probe.copy(point)).sub(BURNER);
+      const {x,y,z} = inner.worldToLocal(probe.copy(point)).sub(burner);
       const {uProfile,uOn,uT,uPull,uBreath} = me.flame.material.uniforms;
-      if (uOn.value < .8 || y < .18) return false;
+      if (!me.canStrike || uOn.value < .8 || y < .18) return false;
       // 与下方 tongue() 的中心线一致，按烟丝端面所在的高度取样。
       const p = uProfile.value, t = uT.value;
       const sway = .091*Math.sin(y*2.6-t*9) + .058*Math.sin(y*4.9-t*15.7+1);
@@ -370,7 +387,8 @@ export function buildStar(T, env) {
       return [-1,1].some(sign => {
         const q = y / (sign < 0 ? p.x : p.y);
         if (q > .98) return false;
-        const gap = .16 - .072*THREE.MathUtils.smoothstep(q,.09,.67) + p.w*q*q;
+        const spread = THREE.MathUtils.lerp(halfGap,.16,THREE.MathUtils.smoothstep(y,0,.47));
+        const gap = spread - .072*THREE.MathUtils.smoothstep(q,.09,.67) + p.w*q*q;
         const curl = Math.sin(7.1*q-t*5.4+sign*1.4);
         const axis = sign*gap + (p.z+.037*curl)*q*q + sway*q;
         const depth = (.053*curl+.11*uPull.value)*q*q + drift*q;
@@ -399,14 +417,15 @@ export function buildStar(T, env) {
   me.lit(1); return me;
 }
 
-// 火口间距 3.2 mm。每条视线沿机芯坐标穿过两股火焰，累积发光量。
+// 两股蓝根从同一喷头的两孔起焰，先舒展，再随热流汇聚。
 // 网格只界定采样范围，深度取实际火舌，俯看时保留火口、压杆和烟头的遮挡。
-export function buildTwin() {
+function buildTwin(halfGap) {
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false, premultipliedAlpha: true,
     uniforms: {
       uT: { value: 0 }, uOn: { value: 0 }, uPull: { value: 0 }, uLean: { value: 0 },
       uProfile: { value: new THREE.Vector4() }, uBreath: { value: new THREE.Vector3() },
+      uHalfGap: { value: halfGap },
     },
     vertexShader: `
       varying vec3 entry, ray;
@@ -419,21 +438,22 @@ export function buildTwin() {
     fragmentShader: `
       varying vec3 entry, ray;
       uniform mat4 modelViewMatrix, projectionMatrix;
-      uniform float uT, uOn, uPull;
+      uniform float uT, uOn, uPull, uHalfGap;
       uniform vec4 uProfile;
       uniform vec3 uBreath;
 
-      // 气流扰动在两股火中一起往上走，底部各自从铜嘴出来。以发光气体的密度
+      // 气流扰动在两股火中一起往上走，底部各自从喷孔出来。以发光气体的密度
       // 累积颜色，不向轮廓描线，隔着蓝根和薄焰仍然能看清后面的机芯。
       vec4 tongue(vec3 p, float side, float height, vec3 current) {
         float q = p.y / height;
         if (q > 1.) return vec4(0.);
         float tilt = q*q;
-        float gap = .160 - .072*smoothstep(.09,.67,q) + uProfile.w*tilt;
+        float spread = mix(uHalfGap,.16,smoothstep(0.,.47,p.y));
+        float gap = spread - .072*smoothstep(.09,.67,q) + uProfile.w*tilt;
         float curl = sin(7.1*q-uT*5.4+side*1.4);
         vec2 c = vec2(side*gap + tilt*(uProfile.z+.037*curl) + current.x*q,
                       tilt*(.053*curl + .11*uPull) + current.y*q);
-        float w = (.062 + .169*smoothstep(.01,.296,q)) * pow(max(.0001,1.-q),.66);
+        float w = (.042 + .189*smoothstep(.01,.342,q)) * pow(max(.0001,1.-q),.66);
         w *= 1. + (current.z + .051*curl)*smoothstep(.02,.51,q);
         vec2 d = (p.xz-c) * vec2(1.,.93) / max(.018,w);
         float r2 = dot(d,d);
@@ -441,14 +461,15 @@ export function buildTwin() {
         float rim = 1.-exp(-r2);
         float cap = 1.-smoothstep(.86,1.,q);
         float base = smoothstep(.0,.048,p.y);
-        float arch = .394 + .256*exp(-r2*1.9) + uBreath.y + .059*curl;
+        // 低位喷嘴的蓝焰从滑盖旁升起。刚擦亮和熄火时，过渡区随焰高缩短。
+        float arch = (.726 + .237*exp(-r2*1.9) + uBreath.y + .059*curl)*smoothstep(0.,1.84,height);
         float soot = (p.y-arch) / .54;
         float burn = smoothstep(-.26,.44,soot);
         float blue = base*(1.-smoothstep(-.36,.31,soot))*exp(-9.5*(r2-.72)*(r2-.72));
         float hot = smoothstep(-.17,.83,soot) * (1.-.66*rim) * (1.-.67*smoothstep(.70,1.,q));
         vec3 gold = mix(vec3(1.42,.35,.023),vec3(2.88,2.21,.72),hot);
         float density = (.83*exp(-1.32*r2*r2)+.094*exp(-1.16*r2))*base*cap;
-        vec3 radiance = density*gold*burn + vec3(.036,.131,.60)*blue;
+        vec3 radiance = density*gold*burn + vec3(.025,.105,.465)*blue;
         float weight = density*(.12+.88*burn) + .32*blue;
         return vec4(radiance,weight);
       }

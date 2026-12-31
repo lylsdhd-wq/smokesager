@@ -157,16 +157,16 @@ export class Crumbs {
 }
 export class Sparks {
   constructor(scene) { this.p = []; const N = (this.N = 60), g = new THREE.BufferGeometry(); this.a = new THREE.BufferAttribute(new Float32Array(N * 6), 3); this.c = new THREE.BufferAttribute(new Float32Array(N * 6), 3); g.setAttribute("position", this.a); g.setAttribute("color", this.c); this.o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); this.o.frustumCulled = false; this.o.renderOrder = 9; scene.add(this.o); }
-  // 侧轮的火星沿机芯方向掠过火口，方向跟随机身转向。
+  // 黑轮接触火石后，火星沿切线掠进相邻喷头的气流，约 50 毫秒到达。
   strike(from, to) {
     for (let i = 0; i < 12; i++) {
-      const speed = 8.8 + Math.random() * 6.4;
+      const speed = 16 + Math.random() * 7;
       this.p.push({
         x: from.x, y: from.y, z: from.z,
-        vx: (to.x-from.x)*speed + (Math.random()-.5)*2.5,
-        vy: (to.y-from.y)*speed + 1.7 + Math.random()*6,
-        vz: (to.z-from.z)*speed + (Math.random()-.5)*4.6,
-        age: 0, life: .063 + Math.random()*.059, trail: .0016 + Math.random()*.0041,
+        vx: (to.x-from.x)*speed + (Math.random()-.5)*2.2,
+        vy: (to.y-from.y)*speed + 2.2 + Math.random()*4.6,
+        vz: (to.z-from.z)*speed + (Math.random()-.5)*2.2,
+        age: 0, life: .066 + Math.random()*.039, trail: .0028 + Math.random()*.0041,
       });
     }
     if (this.p.length > this.N) this.p.splice(0,this.p.length-this.N);

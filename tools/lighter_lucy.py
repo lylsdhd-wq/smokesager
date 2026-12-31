@@ -13,7 +13,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
 BW,BH,BD=4.22,7.05,1.24; SEAM=5.46; PV=(.169,SEAM)
 def link(me,n): o=bpy.data.objects.new(n,me); sc.collection.objects.link(o); return o
 def prism(P,y0,y1,n='p',ax='y'):   # P：(x,z)，沿 y 拉
-    f={'y':lambda p,t:(p[0],t,p[1]),'z':lambda p,t:(p[0],p[1],t)}[ax]; k=len(P)
+    f={'x':lambda p,t:(t,p[0],p[1]),'y':lambda p,t:(p[0],t,p[1]),'z':lambda p,t:(p[0],p[1],t)}[ax]; k=len(P)
     a=sum(P[i][0]*P[(i+1)%k][1]-P[(i+1)%k][0]*P[i][1] for i in range(k)); P=P if a>0 else P[::-1]
     vs=[f(p,y0) for p in P]+[f(p,y1) for p in P]; F=[tuple(range(k)),tuple(range(2*k-1,k-1,-1))]+[(i,k+i,k+(i+1)%k,(i+1)%k) for i in range(k)]
     me=bpy.data.meshes.new(n); me.from_pydata(vs,[],F); bm=bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm,faces=bm.faces); bm.to_mesh(me); return link(me,n)
@@ -56,7 +56,7 @@ def metal(n,rough,ax=None,brush=None,amt=.0,img=None,col=(.875,.88,.888)):
     if last: ls.new(last.outputs[0],b.inputs['Normal'])
     return m
 FR=metal('front',.21,0,(230,230,3.2),.016,'front.png'); SI=metal('side',.21,1,(230,230,3.2),.016,'side.png'); TP=metal('top',.22,None,(30,120,120),.03); PO=metal('polish',.075); IN=metal('inside',.30,None,(4,200,200),.25,None,(.62,.60,.57)); BR=metal('burner',.20,None,(2.2,160,230),.35)
-DK=metal('dark',.42,None,None,0,None,(.045,.045,.05)); BRASS=metal('brass',.22,None,None,0,None,(.80,.60,.30))
+DK=metal('dark',.42,None,None,0,None,(.045,.045,.05))
 def faces(o,ms=(FR,SI,TP,PO)):
     o.data.materials.clear(); [o.data.materials.append(m) for m in ms]
     for p in o.data.polygons:
@@ -218,44 +218,91 @@ detail(box(.21,.32,-.44,.44,5.783,5.922,.04,3),IN,cap=True)
 detail(box(.458,4.119,-.522,.522,SEAM,5.723,.052,4),PO)
 # 机芯从底托上表面起独立成组。合盖时保留外露的底托、滚轮和整个铰座。
 housing=set(bpy.data.objects)
+# C16768。正面左铰链，滚轮在右，喷头在同一端、火石轮靠背漆的一侧。
+# 位置依据 Ligne 2 016 说明书第 2 页及 0129/2001、0290/2001 实拍。
+# 机芯跟随本应用的机身比例。细部为视觉估算，不代表原厂加工尺寸。
+GR=.244
+G0,G1=5.769,6.207
+NX,NY,NZ=3.704,.326,5.936
+PORT=.074
+# 转为 Three.js 局部坐标，和顶点一起交给火星、双焰与烟头碰撞检测。
+head={'axle':[RX-BW/2,-RY],'wheel':[GR,G0,G1],
+      'nozzle':[NX-BW/2,NZ,-NY],'halfGap':PORT}
+
+def post(x,y,r,z0,z1,m,b=.007,n=32):
+    ring=[(x+r*math.cos(a*math.tau/n),y+r*math.sin(a*math.tau/n)) for a in range(n)]
+    return detail(prism(ring,z0,z1,ax='z'),m,b)
+
+# 侧滚筒通过轴套带动上方火石轮。黑轮上下各留一道很窄的活动缝。
 detail(box(.481,4.090,-.493,.493,5.704,5.755,.018,2),BR)
-# 轴套穿过底托，两只轮子分别卡在轴肩上。
-for x,y,r,lo,hi in ((3.82,-.196,.228,5.393,5.51),(3.70,-.020,.242,5.732,5.816),(3.70,-.020,.188,6.30,6.38)):
-    ring=[(x+r*math.cos(a*math.tau/28),y+r*math.sin(a*math.tau/28)) for a in range(28)]
-    detail(prism(ring,lo,hi,ax='z'),PO,.008)
-detail(box(.508,3.353,-.442,.442,5.738,6.326,.033,3),IN)
-for a,b in ((.495,1.738),(1.947,3.34)):
-    detail(box(a,b,-.49,.49,5.746,6.326,.023,2),BR)
-    detail(box(a+.016,b-.017,-.498,.498,5.768,5.821,.014,2),PO)
-detail(box(1.751,1.933,-.454,.454,5.69,6.213,.026,3),DK)
-detail(box(1.766,1.921,-.508,.508,5.853,6.299,.036,3),PO)
-detail(box(1.753,1.934,-.474,.474,6.13,6.296,.016,2),BR)
-# 右端止挡和铆钉退到火石轮齿顶圆以外。
-detail(box(3.967,4.091,.218,.402,5.738,5.934,.033,3),BR)
-detail(disc((4.021,5.909),.055,.195,.418,24),PO,.010)
-q=np.linspace(0,1,13)[1:]
-ss=lambda a,b,t:a+(b-a)*(3*t*t-2*t*t*t)
-topc=[(.487,6.725),(1.92,6.721)]+[(1.92+1.02*t,ss(6.721,6.816,t)) for t in q]
-# 顶桥右端沿以铰链销为圆心的轨迹收进去，给盖子的内壁让出间隙。
-topc+=[(3.063,6.809)]+[(3.063+.307*t,ss(6.809,6.660,t)) for t in q]+[(3.914,6.647),(3.958,6.59),(4.004,6.407)]
-lever=prism([(.487,6.345),(4.004,6.345)]+topc[::-1],-.502,.502)
-boo(lever,prism(fil([(1.015,-.191),(1.985,-.191),(1.985,.191),(1.015,.191)],.188,9),6.445,7.2,ax='z'))
-soft(lever,.034,4)
+post(RX,RY,.207,5.393,5.51,PO)
+post(RX,RY,.171,5.74,G0+.008,PO)
+post(RX,RY,.125,G1-.008,6.265,PO)
+# 前侧火石槽、压簧锁销。短火石沿槽伸出，在黑轮左侧与齿尖相切。
+# 石槽正面三条横向切纹，斜面在转动时反射不同方向的光。
+channel=[(-.476,5.746),(-.49,5.771)]
+for z in (5.884,5.986,6.088):
+    channel.extend([(-.49,z-.014),(-.475,z-.003),(-.475,z+.003),(-.49,z+.014)])
+channel.extend([(-.49,6.202),(-.471,6.219),(.068,6.219),(.068,5.746)])
+for a,b in ((.495,1.674),(1.877,3.475)):
+    rail=prism(channel,a,b,ax='x')
+    soft(rail,.009,2)
+    rail.data.materials.append(PO); rail.data.materials.append(BR)
+    for p in rail.data.polygons: p.material_index=int(abs(p.normal.y)>.9995)
+    detail(box(a+.015,b-.017,-.498,.078,5.768,5.808,.013,2),PO)
+detail(box(1.674,1.877,-.437,.009,5.75,6.202,.012,2),DK)
+detail(box(1.662,1.89,.008,.069,5.756,6.218,.007,2),BR)
+post(1.776,-.403,.103,5.859,6.202,PO,.012)
+post(1.776,-.403,.078,5.755,5.865,BR)
+flint=[(RY+.101*math.cos(a*math.tau/24),(G0+G1)*.5+.101*math.sin(a*math.tau/24)) for a in range(24)]
+detail(prism(flint,3.46,RX-GR-.003,ax='x'),DK,.009)
+# 背面挡风板在石槽旁向喷头收低，给点火和火焰根部让出空间。
+ramp=[(.489,5.741),(3.476,5.741),(3.476,5.778)]
+for t in np.linspace(0,1,21):
+    ramp.append((3.461-1.86*t,5.78+.438*(.16*t+.84*t*t)))
+ramp.append((.489,6.218))
+shield=prism(ramp,.05,.493)
+soft(shield,.022,3)
+shield.data.materials.append(PO); shield.data.materials.append(BR)
+for p in shield.data.polygons: p.material_index=int(abs(p.normal.y)>.9995)
+
+# 换石滑盖只覆盖前侧石槽和黑轮。连续的横向防滑齿在掠射光下依次反光。
+topc=[(.499,6.619),(1.47,6.619)]
+for i in range(14):
+    for u,d in ((.16,.003),(.39,.028),(.61,.028),(.84,.003),(1.,0)):
+        t=(i+u)/14
+        topc.append((1.47+1.575*t,6.619+.105*t**2-d))
+# 末端台阶压住火石轮上轴，外侧沿翻盖轨迹圆滑收角。
+topc += [(3.142,6.728),(3.19,6.718),(3.225,6.687),(3.243,6.651),
+         (3.253,6.552),(3.272,6.525),(3.305,6.515),(3.906,6.515),
+         (3.944,6.503),(3.966,6.469),(4.037,6.292),(4.026,6.251)]
+lever=prism([(.499,6.237),(3.993,6.237)]+topc[::-1],-.495,.079)
+soft(lever,.019,3)
 lever.data.materials.append(PO); lever.data.materials.append(BR)
-for p in lever.data.polygons: p.material_index=1 if abs(p.normal.y)>.9995 else 0
-sl=prism(fil([(1.01,-.194),(1.99,-.194),(1.99,.194),(1.01,.194)],.188,9),6.44,6.487,ax='z'); sl.data.materials.append(DK)
-def jet(x,r,z0,z1,m):
-    ring=[(x+r*math.cos(a*math.tau/32),r*math.sin(a*math.tau/32)) for a in range(32)]
-    detail(prism(ring,z0,z1,ax='z'),m,.006)
-for x in (1.34,1.66):
-    jet(x,.102,6.48,6.55,PO)
-    jet(x,.075,6.54,6.632,BRASS)
-    jet(x,.038,6.62,6.634,DK)
+for p in lever.data.polygons: p.material_index=int(abs(p.normal.y)>.9995)
+
+# 共用一个低矮的银色喷头。两股气流由同一顶面的小孔起焰。
+post(NX,NY,.172,5.742,5.78,DK)
+post(NX,NY,.157,5.77,5.826,PO,.011)
+post(NX,NY,.142,5.815,5.881,BR)
+cap=post(NX,NY,.151,5.862,NZ,PO,0,48)
+for x in (NX-PORT,NX+PORT):
+    bore=post(x,NY,.031,NZ-.052,NZ+.03,DK,0,20)
+    boo(cap,bore)
+    post(x,NY,.03,NZ-.055,NZ-.024,DK,.002,20)
+soft(cap,.006,2)
+
 def wheel():
-    n=360; vs=[]; Z=np.linspace(SEAM+.33,SEAM+.92,60); r0=.345
-    for z in Z:
-        for a in range(n): t=2*math.pi*a/n; k=.5+.5*math.cos(t*44); h=.5+.5*math.cos((z-SEAM)*2*math.pi/.062); r=r0-.022*(1-k*h); vs.append((3.70+r*math.cos(t),-.02+r*math.sin(t),z))
-    F=[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(59) for j in range(n)]; me=bpy.data.meshes.new('w'); me.from_pydata(vs,[],F); me.materials.append(DK); [setattr(p,'use_smooth',True) for p in me.polygons]; return link(me,'w')
+    n=240; vs=[]; Z=np.linspace(G0,G1,49)
+    for i,z in enumerate(Z):
+        for j in range(n):
+            a=math.tau*j/n
+            r=GR-.021*(.5-.5*math.cos(a*30)*math.cos(i*math.pi/4))
+            vs.append((RX+r*math.cos(a),RY+r*math.sin(a),z))
+    F=[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(len(Z)-1) for j in range(n)]
+    me=bpy.data.meshes.new('w'); me.from_pydata(vs,[],F)
+    detail(link(me,'w'),DK)
+
 def check_fit(parts):
     # 用导出后的坐标检查合盖、开盖和中间行程。两轮由前端现车，
     # 用它们最外面的齿尖、圆钉扫过的柱面核对各自的转动间隙。
@@ -274,7 +321,7 @@ def check_fit(parts):
     fixed=tree(body,tri)
     n=64
     for name,x,z,r,lo,hi in [('侧轮',RX,-RY,RR+.011,2.27,SEAM-.027),
-                              ('火石轮',3.70,.020,.337,5.7685,6.3315)]:
+                              ('火石轮',RX,-RY,GR,G0,G1)]:
         ring=np.array([(x-BW/2+r*math.cos(t),y,z+r*math.sin(t))
                        for y in (lo,hi) for t in np.arange(n)*math.tau/n])
         sides=[]
@@ -286,6 +333,11 @@ def check_fit(parts):
         tri=np.vstack((tri,sides+len(body)))
         body=np.vstack((body,ring))
     fixed=tree(body,tri)
+    # 两个孔的正上方都应畅通。检查量化后的几何，避免滑盖或齿轮压住火焰。
+    for side in (-1,1):
+        x=NX-BW/2+side*PORT
+        hit=fixed.ray_cast((x,NZ+.001,-NY),(0,1,0),3.28)
+        if hit[0] is not None: raise ValueError('出火口被机芯遮挡')
     pin=np.array((PV[0]-BW/2,PV[1],0))
     for angle in np.linspace(0,1.36,181):
         c,s=math.cos(angle),math.sin(angle)
@@ -317,7 +369,7 @@ else:
         a=np.array(I); pos=a[:,:3].astype('<i2').tobytes(); nor=np.concatenate([a[:,3:],np.zeros((len(a),1),int)],1).astype('i1').tobytes(); assert len(a)<65536
         J.append([grp,k,len(a),len(ix)]); B+=pos+(b'\0'*(-len(pos)%4))+nor+np.array(ix,'<u2').tobytes()+(b'\0\0' if len(ix)%2 else b'')
     win=[[g,sd,[[round(sgn*(a/10-BW/2),3),round(b/10,3)] for a,b in P]] for g,sd,P,sgn in(('body',1,BODY,1),('lid',1,LID,1),('body',-1,BACK,1),('lid',-1,LID,1))]
-    h=json.dumps({'parts':J,'win':win},separators=(',',':')).encode(); h+=b' '*(-len(h)%4); open(EX,'wb').write(np.array([len(h)],'<u4').tobytes()+h+B); print(J,len(B)); sys.exit()
+    h=json.dumps({'parts':J,'win':win,'head':head},separators=(',',':')).encode(); h+=b' '*(-len(h)%4); open(EX,'wb').write(np.array([len(h)],'<u4').tobytes()+h+B); print(J,len(B)); sys.exit()
 if cam=='open':
     M=Matrix.Translation((PV[0],0,PV[1]))@Matrix.Rotation(-math.radians(78),4,'Y')@Matrix.Translation((-PV[0],0,-PV[1]))
     for o in [lid]+ll+[a for a in bpy.data.objects if a.get('cap')]: o.matrix_world=M

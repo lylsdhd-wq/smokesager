@@ -31,7 +31,7 @@ def check(browser, origin):
     page.on("pageerror", lambda err: errors.append(str(err)))
     page.goto(origin, wait_until="domcontentloaded")
     page.wait_for_function("window.sager?.ready && !document.body.classList.contains('loading')")
-    # 等后台预取结束，再把旧版分开保存的七张图全部换成等长的坏文件。
+    # 等后台预取结束，再把旧版分开保存的货架图全部换成等长的坏文件。
     deadline = time.monotonic() + 60
     while not page.evaluate("""async () => {
       const keys = await (await caches.open('smokesager')).keys();
@@ -52,9 +52,11 @@ def check(browser, origin):
     page.context.set_offline(True)
     page.evaluate("sager.look = () => 'data:,'")  # 同时模拟当前款的自定义截图解码失败
     page.get_by_role("button", name="选烟盒", exact=True).tap()
-    page.wait_for_function("""document.querySelector('.shelf')?.getAnimations().some(a => a.playState === 'finished')
-      && document.querySelectorAll('.slot.absent').length === 3""")
-    assert page.evaluate("""document.querySelectorAll('.slot img').length === 15 &&
+    # 只有首屏和后台预取的两款可离线进入。每个槽位都应有一层阴影和两层封面。
+    page.wait_for_function("""n => document.querySelector('.shelf')?.getAnimations().some(a => a.playState === 'finished')
+      && document.querySelectorAll('.slot.absent').length === n""", arg=len(PACKS)-2)
+    assert page.locator(".slot img").count() == len(PACKS)*3
+    assert page.evaluate("""
       [...document.querySelectorAll('.slot img')].every(m => m.complete && m.naturalWidth && m.naturalHeight)""")
     images = page.locator(".slot").evaluate_all("""slots => slots.map(s =>
       [s.querySelector('.pack img').src, s.querySelector('.shade').src])""")
@@ -77,7 +79,7 @@ if __name__ == "__main__":
                 browser = getattr(pw, engine).launch(executable_path=os.getenv(engine.upper() + "_PATH"))
                 try:
                     check(browser, "http://127.0.0.1:%d/" % server.server_port)
-                    print(engine, "五款封面与阴影和原图一致，离线切换冰雪女王通过")
+                    print(engine, f"{len(PACKS)} 款封面与阴影和原图一致，离线切换冰雪女王通过")
                 finally:
                     browser.close()
         finally:

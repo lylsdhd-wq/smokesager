@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setImmediate } from "node:timers/promises";
 import { build } from "esbuild";
+import { Raycaster, Vector3 } from "three";
 
 const root = new URL("../", import.meta.url);
 const noop = () => {};
@@ -102,7 +103,7 @@ const kit = {
 };
 kit.top.getBoundingClientRect = () => ({ bottom: 60 });
 kit.bar.getBoundingClientRect = () => ({ top: 642 });
-const app = await mount(kit);
+let app = await mount(kit);
 const { renderer, cg, live } = app;
 async function frame(ms = interval) {
   now += ms; mock.timers.tick(ms);
@@ -241,6 +242,31 @@ const shut = async () => {
 };
 await settle();
 await open();
+// 以机身底面中心为基准。不能只测火焰跟随模型，喷头本身也必须在滚轮那一端。
+const onBody = v => z.group.worldToLocal(v).add(new Vector3(0,z.size.h/2,0));
+const outlet = onBody(z.wick(new Vector3())), drum = onBody(point(z.rub[0]));
+const steel = onBody(point(z.rub[1])), strike = onBody(z.spark(new Vector3()));
+assert(Math.hypot(steel.x-drum.x,steel.z-drum.z)<1e-6,"黑轮与侧滚筒必须同轴");
+assert(outlet.x > z.size.w*.33 && outlet.x < drum.x && drum.x-outlet.x < .25,
+  "出火口应在右端竖滚筒旁，远离铰链");
+assert(outlet.y > z.size.split && outlet.y < steel.y && outlet.z < -.18 && steel.z > 0,
+  "喷头应从后侧底座伸出，低于前侧黑轮轴心");
+assert(strike.distanceTo(outlet) < .65 && strike.distanceTo(steel) < .27 && strike.x < steel.x,
+  "火石接触点应在齿轮左侧，火星只跨过相邻的喷头");
+// 从机顶向下投射真实网格。喷口中心应碰到银盖，两条焰芯的起点下方是孔腔。
+const surface = (x,depth) => {
+  const above = z.group.localToWorld(new Vector3(x,z.size.h,depth));
+  const dir = new Vector3(0,-1,0).transformDirection(z.group.matrixWorld);
+  const hit = new Raycaster(above,dir).intersectObjects(z.parts,false)[0];
+  return onBody(hit.point).y;
+};
+const port = z.flame.material.uniforms.uHalfGap.value;
+assert(Math.abs(surface(outlet.x,outlet.z)-outlet.y) < .001,"喷头台面与火焰原点必须齐平");
+for (const sign of [-1,1]) {
+  const depth = outlet.y-surface(outlet.x+sign*port,outlet.z);
+  assert(depth > .01 && depth < .04,"双焰应分别从圆座上的两个凹孔起焰");
+}
+assert(surface(-.61,0) > 6.55,"原火口处应是完整的金属滑盖");
 const pose = app.view.yaw;
 swipe(z.wheel,32);
 await settle();
@@ -254,6 +280,8 @@ assert(!cg.flameGo,"系统取消本次手势后不能延迟出火");
 swipe(z.wheel,-32);
 await until(() => cg.flame > .92);
 assert.equal(app.view.yaw,pose);
+assert(z.wheel.rotation.z < -1.12 && z.rub[1].rotation.y === z.wheel.rotation.z,
+  "手搓时黑轮应与滚筒同步转动");
 assert(z.flame.visible && z.flame.quaternion.angleTo(z.group.quaternion)<1e-6);
 assert(axle().distanceTo(original)<1e-6,"黑轮的轴心必须固定");
 // 火舌的两股气流都应留在采样盒内。稳态的点烟目标在不同摆动相位仍能碰到热区。
@@ -269,6 +297,8 @@ for (let i=0; i<600; i++) {
   assert(z.touches(aim,.374),"满焰接触区随气流漂出烟头");
 }
 assert(aim.equals(initialAim),"接触检查不能改写烟头坐标");
+const oldAim = z.group.localToWorld(new Vector3(-.61,6.634+1.67-z.size.h/2,0));
+assert(!z.touches(oldAim,.374),"原机顶的热区必须清除");
 uOn.value = .12;
 assert(!z.touches(aim,.374),"刚出火，尚不能点烟");
 for (const yaw of [1.2,-2.8,pose]) {
@@ -318,13 +348,40 @@ z.touches = touches;
 click(kit.goB);
 await until(() => cg.flameGo);
 assert(!live.S.lit && !saved.packs.lucy.gone);
+const waiting = onBody(live.end(new Vector3())).sub(outlet);
+assert(waiting.x > .8 && waiting.z > .9 && waiting.y > 2.5,"烟头应在前端喷嘴右上方等火");
 await until(() => live.S.lit);
 const tip = z.flame.worldToLocal(live.end(z.group.position.clone()));
 assert(Math.abs(tip.z)<.1 && Math.abs(tip.x)<.2 && tip.y>1.4 && tip.y<1.95,"端面须真实碰到火焰");
 assert(z.touches(live.end(tip),.374));
 await until(() => cg.lit);
-assert(!z.open && !cg.flameGo && !cg.flame);
+assert(!z.open && !cg.flameGo && !cg.flame && !z.group.visible);
+assert(!z.touches(z.aim(new Vector3()),.374),"合盖后热区必须立即失效");
 assert.deepEqual(saved.packs.lucy.goneSlots,[0]);
 assert.deepEqual(saved.packs.ds.goneSlots,[0]);
+
+// 在另一台启用「减少动态效果」的模拟设备上，以 20 Hz 检查退场时序。
+// 原场景保持暂停，两台设备不共用按钮、存档或待执行的动画。
+visibility(true);
+document.hidden = false;
+const reducedKit = {
+  ...kit, calm: true, host: new Element(), backB: new Element(), goB: new Element(),
+  lighterB: new Element(), setB: new Element(), packB: new Element(),
+  load: () => ({theme:"lucy",packs:{lucy:{stage:3}}}),
+};
+app = await mount(reducedKit);
+const loaded = app.rest();
+await until(() => app.ready);
+await loaded;
+await until(() => !queue.size);
+app.setStage(3);
+app.next();
+await until(() => app.held && !app.acting);
+click(reducedKit.goB);
+for (let i=0;i<50 && !app.cg.lit;i++) await frame(50);
+assert(app.cg.lit && !app.acting && !app.zip.group.visible,
+  "缩短点烟动画后，恢复操作前打火机要完全退场");
+assert(!app.zip.open && !app.cg.flameGo && !app.cg.flame);
+assert.deepEqual(saved.packs.lucy.goneSlots,[0]);
 mock.reset();
 console.log("场景回归通过，15 Hz 点烟", lighting, "ms");
