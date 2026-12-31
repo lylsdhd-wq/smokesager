@@ -10,26 +10,35 @@ W,H,D,S=5.5,8.8,2.3,160; px=lambda v:int(round(v*S))
 P=rz(rd('print'),2496,1776); base=np.median(P[300:420,20:200].reshape(-1,3),0).astype(np.uint8); print('底色 #%02x%02x%02x'%tuple(int(v) for v in base[::-1]))
 wr('sheet-c',P,91); wr('sheet-f',np.zeros((1110,1560),np.uint8),80) # 没有烫、没有鼓
 x0,y0=px(2*D+W),px(H); F=P[y0:y0+px(D),x0:x0+px(W)].copy(); F[px(1.57):]=base; wr('foot',F,92)
-# 烟支：cig 是空白的烟（黑滤嘴、粉紫的分界线、纸纹），mark 是元梁手绘的图案，一张正好半圈宽，两张拼起来绕烟嘴一圈，正中间在离嘴 1.35 厘米（标准的爆珠位置）
-#   cig-c 捏破前：他的粉紫，黑线全换成深一点的紫。cig-p 捏破后：像义肢通电，图案还是粉紫，微微透光，线最亮（发光在 capsule.js 的 SOFT）。整片荧光玫红加大光晕的试过，他说过头了
-MW,MY=480,158; EL=lambda d:cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(d,d)); V3=lambda *v:np.array(v[::-1],np.float32)/255
-M=cv2.imread('lucy/mark.webp',cv2.IMREAD_UNCHANGED).astype(np.float32)/255; c,a=M[...,:3].copy(),M[...,3].copy(); hard=(a>.5).astype(np.uint8); fat=cv2.morphologyEx(hard,cv2.MORPH_OPEN,EL(9)); thin=hard*(1-cv2.dilate(fat,EL(5)))
-n,lab,st,_=cv2.connectedComponentsWithStats(thin); thin=np.isin(lab,[k for k in range(1,n) if st[k,4]>120]).astype(np.uint8) # 两边的细线：缩到烟上只剩一根头发，描粗到两倍
-body=cv2.connectedComponentsWithStats(fat)[1]; body=(body==np.bincount(body[body>0]).argmax()).astype(np.uint8); body=cv2.dilate(body,EL(7))*hard
-w=(cv2.GaussianBlur(cv2.dilate(thin,EL(7)).astype(np.float32),(0,0),.8)*(1-body)); a=np.maximum(a,w); k=np.clip((.70-c.max(2))/.62,0,1); k=np.maximum(k,w); c=c*(1-w[...,None]) # k：原来是黑线的地方
-c=np.where(((a>0)&(body==0)&(c.min(2)>.8))[...,None],0,c); k=np.where((a>0)&(body==0),1,k) # 横杠边上那圈白毛边也算线
-pink=np.clip((c[...,2]-c[...,0])/.10+.5,0,1); val=c.max(2)/np.where(pink>.5,.98,.85); K3=k[...,None]; bar=cv2.dilate(cv2.morphologyEx((k>.9).astype(np.uint8),cv2.MORPH_OPEN,EL(9)),EL(3)); inner=((body>0)&(bar==0))[...,None]; paint=np.power(c,.78)*(1-K3)+np.where(inner,V3(118,86,170),V3(182,146,236))*K3 # 滤嘴是黑的，外面的线提亮才看得见
-glow=V3(206,120,255); lit=(V3(255,190,214)*pink[...,None]+V3(198,170,246)*(1-pink[...,None]))*np.clip(val,.6,1.05)[...,None]; neon=lit*(1-K3)+np.where(inner,V3(222,150,255),glow)*K3 # 色块还是他画的粉紫，微微透光；最亮的是线，像义肢的接缝
-lift=np.where(body>0,(.13+.06*pink+.35*(np.clip(val,.7,1.1)-1)).clip(.04,.24)*(1-k)+.03*k,.10)
-def down(x): x=x if x.ndim==3 else np.repeat(x[...,None],3,2); q=cv2.resize(np.dstack([x*a[...,None],a]).astype(np.float32),(MW,int(round(a.shape[0]*MW/a.shape[1]))),interpolation=cv2.INTER_AREA); return q[...,:3],q[...,3]
-def wrap(dst,x): # 正面背面各一张，烟身的 0.72 和 0.22 圈
+# 烟支：cig 是空白的烟（黑滤嘴、粉紫的分界线、纸纹），mark 是元梁手绘的图案，中间的心和剑照他的原样，一张正好半圈宽，正面背面各一个，正中间在离嘴 1.35 厘米（标准的爆珠位置）
+#   两边的细线他说是示意，按 PLAN 重排（下面的 LINES）：全用他的粉色，往下接到分界线，往两边绕到背面连成一圈
+#   cig-c 捏破前；cig-p 捏破后：像义肢通电，图案透光，线最亮（发光在 capsule.js 的 SOFT）
+MW,EW,EY=480,726,-17; EL=lambda d:cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(d,d)); V3=lambda *v:np.array(v[::-1],np.float32)/255
+M=cv2.imread('lucy/mark.webp',cv2.IMREAD_UNCHANGED).astype(np.float32)/255; c,a=M[...,:3].copy(),M[...,3].copy(); hard=(a>.5).astype(np.uint8); fat=cv2.morphologyEx(hard,cv2.MORPH_OPEN,EL(9))
+body=cv2.connectedComponentsWithStats(fat)[1]; body=(body==np.bincount(body[body>0]).argmax()).astype(np.uint8); k=np.clip((.70-c.max(2))/.62,0,1); bar=cv2.dilate(cv2.morphologyEx((k*body>.9).astype(np.uint8),cv2.MORPH_OPEN,EL(9)),EL(3)); a=a*cv2.dilate(body,EL(11))*(1-bar) # 只留心和剑；最上面的横线另画
+k=np.where((a>0)&(body==0)&(c.min(2)>.8),1,k); pink=np.clip((c[...,2]-c[...,0])/.10+.5,0,1); val=c.max(2)/np.where(pink>.5,.98,.85); K3=k[...,None]; val=np.where(k>.5,1,val)
+PINK,GLOW=V3(243,190,206),V3(255,150,190); paint=np.power(c,1.05)*(1-K3)+V3(104,74,150)*K3
+lit=(V3(255,190,214)*pink[...,None]+V3(198,170,246)*(1-pink[...,None]))*np.clip(val,.6,1.05)[...,None]; neon=lit*(1-K3)+V3(255,206,228)*K3
+lift=(.13+.06*pink+.35*(np.clip(val,.7,1.1)-1)).clip(.04,.24)*(1-k)+.03*k
+# 细线：(离中线几像素, 离嘴几像素)，左右对称，240 是侧面的接缝；分界线的细边在 1113，116 以内折下去到 1158
+RING=((-250,27),(250,27)); LINES={ # 图案顶天立地以后，正背两颗心在侧面碰上；只剩心底下、分界线上面那一块空着
+ 1:dict(w=7.5,l=[RING],r=[]),
+ 2:dict(w=7.5,l=[RING,((252,800),(240,814),(227,800),(212,817),(195,830),(176,840),(156,845),(174,870),(158,894),(139,882),(130,950),(116,1010),(116,1113))],r=[]),
+ 3:dict(w=7.5,l=[RING,((172,1113),(172,985),(206,926),(206,790),(240,731),(250,714)),((206,1113),(206,1015),(240,956),(250,939))],r=[])}[int(os.environ.get('PLAN',1))]
+Q=4; ln=np.zeros((1300*Q,MW*Q),np.uint8); pt=lambda x,y,g:(int(round((240+g*x)*Q*16)),int(round(y*Q*16)))
+for g in (-1,1):
+    for l in LINES['l']: cv2.polylines(ln,[np.array([pt(x,y,g) for x,y in l],np.int32)],False,255,int(round(LINES['w']*Q)),cv2.LINE_AA,4)
+    for x0,y0,x1,y1 in LINES['r']: cv2.fillPoly(ln,[np.array([pt(x0,y0,g),pt(x1,y0,g),pt(x1,y1,g),pt(x0,y1,g)],np.int32)],255,cv2.LINE_AA,4)
+ln=cv2.resize(ln,(MW,1300),interpolation=cv2.INTER_AREA).astype(np.float32)/255
+def down(x): x=x if x.ndim==3 else np.repeat(x[...,None],3,2); q=cv2.resize(np.dstack([x*a[...,None],a]).astype(np.float32),(EW,int(round(a.shape[0]*EW/a.shape[1]))),interpolation=cv2.INTER_AREA); return q[...,:3],q[...,3]
+def wrap(dst,x,col): # 正面背面各一张，烟身的 0.72 和 0.22 圈：先画线，图案压在上面
     q,m=down(x)
-    for u in (.72,.22): z=(int(round(u*960))-MW//2+np.arange(MW))%960; r=dst[MY:MY+q.shape[0]]; r[:,z]=r[:,z]*(1-m[...,None])+q
+    for u in (.72,.22): z=(int(round(u*960))-MW//2+np.arange(MW))%960; t=dst[:1300]; t[:,z]=t[:,z]*(1-ln[...,None])+col*ln[...,None]; e=(int(round(u*960))-EW//2+np.arange(EW))%960; n=q.shape[0]+EY; r=dst[:n]; r[:,e]=r[:,e]*(1-m[-EY:,:,None])+q[-EY:]
     return dst
 new=lambda:np.zeros((3428,960,3),np.float32); P0=np.roll(rd('cig'),round((.72-.25)*rd('cig').shape[1]),1); P0=rz(P0,960,3428).astype(np.float32)/255; u8=lambda x:(x*255+.5).clip(0,255).astype(np.uint8)
-wr('cig-c',u8(wrap(P0.copy(),paint)),94); wr('cig-f',u8(wrap(new(),lift))[...,0],90)
-G=np.hstack([wrap(new(),neon)]*3); HA=(cv2.GaussianBlur(G,(0,0),4)*.35+cv2.GaussianBlur(G,(0,0),12)*.30)[:,960:1920]; # 旁边一小圈光，只落在黑滤嘴上
-wr('cig-p',u8(wrap(1-(1-P0)*(1-HA*np.clip((.75-P0.max(2,keepdims=True))/.4,0,1)),neon)),94)
+wr('cig-c',u8(wrap(P0.copy(),paint,PINK)),94); wr('cig-f',u8(wrap(new(),lift,V3(26,26,26)))[...,0],90)
+G=np.hstack([wrap(new(),neon,GLOW)]*3); HA=(cv2.GaussianBlur(G,(0,0),5)*.45+cv2.GaussianBlur(G,(0,0),16)*.45)[:,960:1920] # 旁边一小圈光，只落在黑滤嘴上
+wr('cig-p',u8(wrap(1-(1-P0)*(1-HA*np.clip((.85-P0.max(2,keepdims=True))/.3,0,1)),neon,GLOW)),94)
 # 内框：正面的 Lucy 往上接，旁边纯黑；离盒顶 0.70 到 2.50 厘米
 wr('neck',rz(rd('neck'),2496,288),91)
 # 盒子里面：没过光的灰纸板，墙角暗下去；盖子里是 Lucy 夹烟那张，画的上沿朝开口

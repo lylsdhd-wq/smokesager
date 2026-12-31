@@ -16,7 +16,7 @@ const SOFT = `
   float d = length(vec2(fract((vMapUv.x - uBox.x) * 2. + .5) * .5 - .25, vMapUv.y) * vec2(2.35, 8.4) - vec2(0., 4.2 - uAt.x)) / 1.35, t = uC * 1.25; vec3 was = diffuseColor.rgb, to = texture2D(tP, vMapUv).rgb; float ink = min(1., dot(abs(to - was), vec3(1.)) * 1.1);
   float on = smoothstep(t, t - .10, d) * step(.001, uC); diffuseColor.rgb = mix(diffuseColor.rgb, to, on); beadM = on * smoothstep(.25, .6, ink) * smoothstep(.80, .55, to.g);
   float z = floor(uC * 22.), boot = mix(step(.42, fract(sin(z * 12.7) * 4375.8)) * .8 + .2, 1., smoothstep(.62, .86, uC)); // 刚通电闪几下，再稳住
-  vec3 neon = to - min(to.r, min(to.g, to.b)) * .72; beadGlow = neon * smoothstep(.10, .75, max(to.r, to.b) - to.g) * on * boot * .95 + uGlow * ink * (uH * .5 + 1.2 * smoothstep(.22, .0, abs(d - t + .06)) * smoothstep(0., .06, uC) * smoothstep(1., .75, uC)); } }`;
+  vec3 neon = to - min(to.r, min(to.g, to.b)) * .72; beadGlow = neon * smoothstep(.06, .55, max(to.r, to.b) - to.g) * on * boot * 1.35 + uGlow * (ink * uH * .5 + (.30 + ink) * smoothstep(.24, .0, abs(d - t + .06)) * smoothstep(0., .06, uC) * smoothstep(1., .75, uC)); } }`;
 const BENT = `#include <beginnormal_vertex>
 #ifdef BEAD
  { float d = position.y - uAt.x, g = exp(-d * d / .11), k = dot(objectNormal.xz, uAt.yz); objectNormal.y -= uS * 1.9 * d * g * k * k; objectNormal = normalize(objectNormal); }
