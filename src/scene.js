@@ -14,7 +14,7 @@ import { peelTape } from "./tape.js";
 import { originals } from "./art.js";
 import { changes, original, plain, prepareLook } from "./appearance.js";
 import { THEMES, opening } from "./themes.js";
-import { buildTray, loadTray } from "./tray.js"; import { bead, squeezable, loaded } from "./capsule.js"; import { Shades, loadShades } from "./shades.js"; import { calm as shine } from "./metal.js";
+import { buildTray, loadTray } from "./tray.js"; import { bead, squeezable, loaded } from "./capsule.js"; import { Holo } from "./holo.js"; import { Shades, loadShades } from "./shades.js"; import { calm as shine } from "./metal.js";
 import { sfx, loop, link, warm } from "./sound.js";
 import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
@@ -115,7 +115,7 @@ export async function mount(kit) {
   body.renderOrder = lidOut.renderOrder = -1; // 外壳先画，盖住的就不用再上色
 
   /* 点着的那支、火苗、火星、烟灰缸；打火机要等贴图 */
-  let zip = null, flame = buildFlame(); const candle = flame, size = () => zip?.size || { w: LW, h: LH, d: LD, split: 3.6 },  live = buildLive(cigSide, endA, TOP, LEAF), sparks = new Sparks(world), crumbs = new Crumbs(world), haze = new Haze(world, noise.cloud); world.add(flame, live.group);
+  let zip = null, flame = buildFlame(); const candle = flame, size = () => zip?.size || { w: LW, h: LH, d: LD, split: 3.6 },  live = buildLive(cigSide, endA, TOP, LEAF), sparks = new Sparks(world), crumbs = new Crumbs(world), haze = new Haze(world, noise.cloud); world.add(flame, live.group); const holo = new Holo(world, set.U.uRes); // 烟嘴外面那层屏幕
   const tray = new THREE.Group(); tray.visible = false; tray.position.copy(TRAY); world.add(tray); // 模型在第二批里做
   const ashM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }), lump = ashLump(), bits = Array.from({ length: 13 }, (_, i) => { const b = new THREE.Mesh(lump, ashM); b.v = V(); b.big = i < 6; b.visible = false; world.add(b); return b; });
 
@@ -131,7 +131,7 @@ export async function mount(kit) {
       replace(cigSide, "map", q.cig[0]); replace(cigSide, "metalnessMap", q.cig[1]);
       cigSide.roughnessMap = cigSide.bumpMap = cigSide.metalnessMap;
       replace(endB, "map", q.leaf); live.dress(endB);
-      const pop = !!th.capsule?.pop, beads = !!th.capsule && (!pop || cfg.tip === "theme"); const soft = beads && !!th.capsule.soft; loaded(live.rodM, beads, beads && pop, soft); loaded(heldSide, beads, beads && pop, soft); if (soft) bead.uGlow.value.set(th.capsule.soft); // 换了别的烟嘴纸，印着的那罐就没了，也不用变
+      const pop = !!th.capsule?.pop, beads = !!th.capsule && (!pop || cfg.tip === "theme"); const screen = beads && !!th.capsule.holo; loaded(live.rodM, beads, beads && pop, screen); loaded(heldSide, beads, beads && pop, screen); if (screen) { bead.uGlow.value.set(th.capsule.bare); holo.dress(th.capsule); } holo.fits = screen; // 换了别的烟嘴纸，印着的那罐就没了，也不用变
       for (const k of ["map", "metalnessMap", "roughnessMap", "bumpMap"]) heldSide[k] = th.capsule ? cigSide[k] : null;
       heldSide.needsUpdate = true;
     }
@@ -218,7 +218,7 @@ export async function mount(kit) {
     haze.u.uTint.value.fromArray(th.set.smoke || [1, 1, 1]);
     if (th.capsule) {
       const { u, y, w, h, at } = th.capsule;
-      if (handprint) { free(bead.tP.value); bead.tP.value = handprint; bead.of = th.id; }
+      if (handprint) { handprint.wrapS = THREE.RepeatWrapping; free(bead.tP.value); bead.tP.value = handprint; bead.of = th.id; }
       bead.uBox.value.set(u, y / 2285, w / 640, h / 2285);
       bead.uAt.value.set(CL / 2 - at, Math.sin(u * 2 * Math.PI), Math.cos(u * 2 * Math.PI));
       if (shades) {
@@ -359,6 +359,7 @@ export async function mount(kit) {
     for (const n in shot) { const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
     if (Math.abs(dimGo - dim) > 0.002) { dim += (dimGo - dim) * (1 - Math.exp(-dt / 320)); on = true; } else dim = dimGo;
     if (smoulder(dt, dt / 1000)) on = true;
+    if (holo.step(t, dt, calm)) on = true;
     const more = on || dragging;
     const subject = held ? "held" : cg.lit ? "lit" : mode === "pack" && lidGo ? (stage >= 3 ? "open" : "foil") : mode;
     set.scale(quality(interval, `${th.id}/${subject}/${room.w}/${room.h}`));
@@ -491,7 +492,7 @@ export async function mount(kit) {
   const keep = () => { packs[th.id] = { cfg: Object.fromEntries([...Object.keys(th.LOOK), "code", "lot", "best"].map((k) => [k, cfg[k]])), ...progress(cigs, stage) }; kit.save({ theme: th.id, packs }); };
   // 这些网格会跨主题复用。每次读档都先放回原槽，撤下手持材质和上一支的爆珠效果。
   function restoreSlots(saved) {
-    held = null; resetBead(); live.S.popped = false;
+    held = null; resetBead(); holo.off(); live.S.popped = false;
     for (const c of cigs) {
       if (c.parent !== guts) guts.add(c);
       c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.scale.setScalar(1);
@@ -520,12 +521,12 @@ export async function mount(kit) {
   const HOLD = { p: V(0.1, 0.25, 6), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0.12, Math.PI / 2, -0.56, "ZXY")) }, packQ = () => pack.getWorldQuaternion(new THREE.Quaternion()), slot = (c, up) => { const p = c.home.clone(); p.y += up; return pack.localToWorld(p); };
   async function pull(c) {
     if (acting || held || c.gone) return;
-    acting = true; paint(); resetBead(); c.geometry = th.capsule ? cigFine : cigG; if (th.capsule) { c.material = [heldSide, endA, endB]; bead.uC.value = c.popped ? 1 : 0; } sfx.slide(); await run(420, (t) => { c.position.y = c.home.y + ease(t) * 8.5; }); hand.attach(c); const a = c.position.clone(), q = c.quaternion.clone(), m = a.clone().lerp(HOLD.p, 0.5); m.y += 1.4; m.z += 1.5;
+    acting = true; paint(); resetBead(); c.geometry = th.capsule ? cigFine : cigG; if (th.capsule) { c.material = [heldSide, endA, endB]; bead.uC.value = c.popped ? 1 : 0; if (holo.fits) holo.wear(c); } sfx.slide(); await run(420, (t) => { c.position.y = c.home.y + ease(t) * 8.5; }); hand.attach(c); const a = c.position.clone(), q = c.quaternion.clone(), m = a.clone().lerp(HOLD.p, 0.5); m.y += 1.4; m.z += 1.5;
     await run(480, (t) => { const e = ease(t), i = 1 - e; c.position.set(0, 0, 0).addScaledVector(a, i * i).addScaledVector(m, 2 * i * e).addScaledVector(HOLD.p, e * e); c.quaternion.slerpQuaternions(q, HOLD.q, e); }); held = c; cg.spin.x = 0.0016; cg.spin.y = 0; goal.zoom = 1; mood(0.4); acting = false; paint(); keep();
     const hint = beadId;
     if (th.capsule && !c.popped) run(2600, (t) => { if (hint === beadId) bead.uH.value = held === c && !c.popped ? 0.55 * Math.max(0, -Math.cos(t * Math.PI * 4)) ** 2 * (1 - t * 0.3) : 0; }, null, 350); // 小手亮两下：这里能捏
   }
-  async function putBack() { const c = held; held = null; acting = true; goal.zoom = 1; mood(0); paint(); await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 8.5), e); c.quaternion.slerpQuaternions(q, packQ().multiply(c.homeQ), e); }); guts.attach(c); c.quaternion.copy(c.homeQ); sfx.slideIn(); await run(300, (t) => { c.position.copy(c.home); c.position.y += (1 - ease(t)) * 8.5; }); c.position.copy(c.home); c.geometry = cigIn; c.material = COAT; resetBead(); acting = false; paint(); keep(); }
+  async function putBack() { const c = held; held = null; holo.dim(); acting = true; goal.zoom = 1; mood(0); paint(); await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 8.5), e); c.quaternion.slerpQuaternions(q, packQ().multiply(c.homeQ), e); }); guts.attach(c); c.quaternion.copy(c.homeQ); sfx.slideIn(); await run(300, (t) => { c.position.copy(c.home); c.position.y += (1 - ease(t)) * 8.5; }); c.position.copy(c.home); c.geometry = cigIn; c.material = COAT; resetBead(); holo.off(); acting = false; paint(); keep(); }
   function fresh() {
     cancelInput(); still(); restoreSlots({}); Object.assign(cfg, codes());
     goal.pitch = 0.13; goal.yaw = Math.round((view.yaw + 0.42) / (2 * Math.PI)) * 2 * Math.PI - 0.42; goal.zoom = 1;
@@ -560,7 +561,7 @@ export async function mount(kit) {
   const dish = () => (th.dish === "bowl" ? "brass" : th.dish ? "tin" : th.emblem === "star" ? "china" : th.emblem === "shell" ? "brass" : "glass");
   async function toSmoke() {
     const span = clock.sequence(calm ? 120 : Infinity);
-    acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; g.visible = true; c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0, popped: !!(th.capsule && c.popped) }); bead.uS.value = bead.uH.value = 0; cg.dust = cg.last = 0; Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();
+    acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; g.visible = true; if (holo.fits) holo.wear(g); c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0, popped: !!(th.capsule && c.popped) }); bead.uS.value = bead.uH.value = 0; cg.dust = cg.last = 0; Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();
     const a = g.position.clone(), q = g.quaternion.clone(), at = V(-1.02, -0.2, -1.5), rise = zip.stand ? zip.stand.rise : 0, from = V(9, -1.5, 0); if (zip.stand) { at.set(zip.stand.x, GROUND + zip.size.h / 2, -1.5); from.y = at.y + 1.6; } const end = LIGHTING.p.clone(); end.y += rise; run(620, (t) => { away = ease(t); }); run(760, (t) => { const e = ease(t); g.position.lerpVectors(a, end, e); g.quaternion.slerpQuaternions(q, LIGHTING.q, e); });
     zip.group.visible = true; zip.snap(0); zip.group.position.copy(from); await slideZip(from, at, span(820), -0.35, 0); if (dead) return; cap(true); await wait(span(430)); if (!dead) return lightUp(c, span); // 点烟是一件事，点一次就够
   }
@@ -602,7 +603,7 @@ export async function mount(kit) {
       hit = true;
       cg.lit = false; cg.last = 0.78;
       S.heat = 0.95; live.settle(floor);
-      sfx.stub(dish());
+      sfx.stub(dish()); holo.dim();
       tmp.set(contact.x, floor + 0.1, contact.z);
       if (long > 0.06) scatter(tmp, long);
       crumbs.spill(tmp, 7, floor); whiff(tmp, 3, 0.34, 0.26);
