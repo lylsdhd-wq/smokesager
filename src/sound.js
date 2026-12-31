@@ -73,7 +73,7 @@ function buffer(ctx, key, land = false) {
   return buffers.get(id);
 }
 
-const metalSounds = new Set(["zipLift", "zipStop", "zipShut", "flint"]);
+const metalSounds = new Set(["zipLift", "zipStop", "zipShut", "flint", "clingLift", "cling", "clingShut", "roll"]);
 const vary = amount => 1+(Math.random()*2-1)*amount;
 // 减少动态效果时从动作主体截取约 110ms，加淡入淡出，不改变音高。落稳和撞停保留原尾音。
 const shortAt = {
@@ -98,7 +98,7 @@ function play(name, vol = 1, pan = 0, land = false) {
   const source = ctx.createBufferSource(), gain = ctx.createGain();
   source.buffer = buffer(ctx,name+i,land);
   starts.set(event,t);
-  source.playbackRate.value = land ? 1 : vary(name === "zipStop" ? .006 : .018);
+  source.playbackRate.value = land ? 1 : vary(name === "zipStop" || name === "cling" ? .006 : .018);
   const level = land ? vol : vol*vary(.05);
   gain.gain.value = level;
   source.connect(gain);
@@ -192,6 +192,10 @@ export const sfx = {
   zipGlide: () => play("zipGlide",1,.18),
   packGlide: () => play("packGlide",1,-.18),
   flint: () => play("flint"),
+  clingLift: () => play("clingLift"),
+  cling: v => play("cling",impact(v,6)),
+  clingShut: v => play("clingShut",impact(v,5.5)),
+  roll: () => play("roll"),
   whoomp: () => play("whoomp"),
   snuff: () => play("snuff"),
   catchFire: () => play("catchFire"),
