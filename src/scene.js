@@ -554,7 +554,7 @@ export async function mount(kit) {
   }
 
   /* 点烟、抽、掐 */
-  const dish = () => (th.dish ? "tin" : th.emblem === "star" ? "china" : th.emblem === "shell" ? "brass" : "glass");
+  const dish = () => (th.dish === "bowl" ? "brass" : th.dish ? "tin" : th.emblem === "star" ? "china" : th.emblem === "shell" ? "brass" : "glass");
   async function toSmoke() {
     const span = clock.sequence(calm ? 120 : Infinity);
     acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; g.visible = true; c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0, popped: !!(th.capsule && c.popped) }); bead.uS.value = bead.uH.value = 0; cg.dust = cg.last = 0; Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();

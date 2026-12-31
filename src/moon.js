@@ -17,11 +17,11 @@ export function moon(renderer, P, U, target) {
   Object.assign(U, { tBig: { value: big.texture }, tFine: { value: fine.texture } });
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: U, vertexShader: "varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: `varying vec3 p; uniform sampler2D tBig, tFine; uniform float uA, uDim, uRodR, uRodK; uniform vec4 uFoot[3], uTurn[3], uFire, uEmber; uniform vec3 uKey, uTall, uCut, uDark, uPale, uAmb, uRod[2];
-float box(vec2 q, vec4 f, vec4 t, float cut){ vec2 d = q - f.xy; d = vec2(d.x * t.x - d.y * t.y, d.x * t.y + d.y * t.x); vec2 e = abs(d) - f.zw + t.z; float b = length(max(e, 0.)) + min(max(e.x, e.y), 0.) - t.z; return cut > 0. ? max(b, (abs(d.x) + abs(d.y) - f.z - f.w + cut) * .7071) : b; }
+float box(vec2 q, vec4 f, vec4 t, float cut){ vec2 d = q - f.xy; if (cut < 0.) return length(d) - f.z; d = vec2(d.x * t.x - d.y * t.y, d.x * t.y + d.y * t.x); vec2 e = abs(d) - f.zw + t.z; return length(max(e, 0.)) + min(max(e.x, e.y), 0.) - t.z; } // cut 写负数就是圆的
 // 太阳照过来的这条线穿过东西多长：一刀切的硬影子，只在边上留一线软
-float block(vec2 q, vec3 l, vec4 f, vec4 t, float tall, float cut){ vec2 d = q - f.xy; d = vec2(d.x * t.x - d.y * t.y, d.x * t.y + d.y * t.x); vec3 r = vec3(l.x * t.x - l.z * t.y, l.y, l.x * t.y + l.z * t.x); r.xz += step(abs(r.xz), vec2(1e-4)) * 1e-4; float slope = cut > 0. ? .2 : 0.;
- vec4 n = vec4(1., -1., 1., -1.), a = n * vec4(r.xx, r.zz) + slope * r.y, b = f.zzww - n * vec4(d.xx, d.yy); a += step(abs(a), vec4(1e-4)) * 2e-4; vec4 k = b / a; float lo = max(t.w / r.y, 0.), hi = (t.w + tall) / r.y; for (int i = 0; i < 4; i++) { if (a[i] > 0.) hi = min(hi, k[i]); else lo = max(lo, k[i]); }
- if (cut > 0.) { vec4 m = vec4(d.x + d.y, -d.x - d.y, d.x - d.y, d.y - d.x) * .7071, u = vec4(r.x + r.z, -r.x - r.z, r.x - r.z, r.z - r.x) * .7071 + slope * r.y; u += step(abs(u), vec4(1e-4)) * 2e-4; k = ((f.z + f.w - cut) * .7071 - m) / u; for (int i = 0; i < 4; i++) { if (u[i] > 0.) hi = min(hi, k[i]); else lo = max(lo, k[i]); } }
+float block(vec2 q, vec3 l, vec4 f, vec4 t, float tall, float cut){ vec2 d = q - f.xy; float lo = max(t.w / l.y, 0.), hi = (t.w + tall) / l.y;
+ if (cut < 0.) { float a = dot(l.xz, l.xz), b = dot(d, l.xz), k = b * b - a * (dot(d, d) - f.z * f.z); if (k <= 0.) return 0.; k = sqrt(k); lo = max(lo, (-b - k) / a); hi = min(hi, (k - b) / a); }
+ else { d = vec2(d.x * t.x - d.y * t.y, d.x * t.y + d.y * t.x); vec2 r = vec2(l.x * t.x - l.z * t.y, l.x * t.y + l.z * t.x); r += step(abs(r), vec2(1e-4)) * 2e-4; vec2 a = (-f.zw - d) / r, b = (f.zw - d) / r, m = min(a, b), n = max(a, b); lo = max(lo, max(m.x, m.y)); hi = min(hi, min(n.x, n.y)); }
  float soft = .03 + .022 * max(lo, 0.); return smoothstep(-.4 * soft, soft, hi - lo); }
 void main(){
  vec2 q = p.xz; float far = length(q * vec2(.62, 1.)); if (far > 27.) discard; vec3 K = uKey - vec3(q.x, 0., q.y), l = normalize(K); vec2 to = normalize(K.xz); float sun = 1., edge = 1., berm = 0., blur = 2.6 * smoothstep(3., 20., far - q.y * .25);

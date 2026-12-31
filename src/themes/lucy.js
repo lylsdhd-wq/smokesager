@@ -9,7 +9,7 @@ export const COLORS = [[INK, "黑"]]; // 六面是一整张画，底色跟画连
 export const whole = true; // 侧面的字、警示文都在画里：print.js 不再补，外观面板里也没有警示那一行
 export const sources = ["logo", "sheet-c", "foot", "cig-c", "cig-p"];
 export const frame = "#1a1a1d", inside = "#c9c4b8", card = "#c9c4b8", emblem = "seal", glare = 0.5, faceOut = Math.PI / 2, liner = "#c3c5c8", label = "Lucy";
-export const dish = "block"; // 她桌上那只黑烟灰缸，见 block.js
+export const dish = "bowl"; // 圆的灰金属烟灰缸，见 bowl.js
 export const high = "flat", arch = true, shut = true; // 打火机还没定，先借死亡搁浅那只顶着
 export const set = { smoke: [1, 1, 1], tray: 0x1a1a1c, trayInk: "#aeb2b8", lamp: [0xfffaf4, 1.06, 4], beam: [0, 0, 0], amb: [0.03, 0.032, 0.036], moon: true, stone: [0.165, 0.161, 0.150, 0.235, 0.229, 0.214, 0, 0, 0] }; // lamp 第三个数：太阳搬到几倍远，照上去就上下一样亮；moon：月尘地面（moon.js），stone 前六个数是粉的深浅
 export const ink = () => PINK, motif = () => {};
