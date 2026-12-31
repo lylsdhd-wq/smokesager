@@ -48,14 +48,14 @@ const SAG = "transformed.xz += pow(max(uB - AT, 0.), 2.) * uSag;";
 const PALE = "smoothstep(.3, .7, metalnessFactor) * (1. - smoothstep(.30, .55, (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), .001)))", CIGSAND = SAND(`vMapUv * vec2(${(2 * Math.PI * CR).toFixed(3)}, ${CL.toFixed(1)})`, PALE);
 export const onPaper = { value: 1 }; // 烟嘴换用更亮的灯以后（主题的 bright），把照在纸上的那份压回来，不然白纸会爆
 // 珠光白（Lucy）：纸还是白的，转动的时候面上滑过一层很淡的颜色。颜色照她头发里吸出来的粉、蓝、绿，跟盒子同一套；黄的不要，白烟身上一发黄就像焦油
-//   只染反光，不往纸里加颜色，所以正对着看是白的，越往两边斜越显。uPearl 是 0 的主题跟以前一模一样；滤嘴、烧焦的地方、烟灰都不沾。band 是一道柔光，转的时候从烟身上滑过去
+//   只染反光，不往纸里加颜色，所以正对着看是白的，越往两边斜越显。uPearl 是 0 的主题跟以前一模一样；滤嘴、烧焦的地方、烟灰都不沾。band 是一道柔光，转的时候从烟身上滑过去。22:36 元梁嫌"光泽太嚣张"：颜色变得太快会挤成一条条细彩条，所以 t 的系数要小，让一支烟上只过渡一两个颜色；band 要宽、要淡
 export const pearl = { value: 0 };
 const PEARL = `
  if (uPearl > 0.) { vec3 V = normalize(vViewPosition), R = reflect(-V, normal); float nv = clamp(dot(normal, V), 0., 1.), hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), white = smoothstep(.45, .75, lo) * smoothstep(.12, .05, hi - lo);
-  float t = fract(R.y * .55 + R.x * .42 + nv * .75 + .1) * 4.; vec3 a = vec3(1., .56, .86), b = vec3(.56, .70, 1.), c = vec3(.60, .98, .90), e = vec3(1., .97, 1.);
+  float t = fract(R.y * .34 + R.x * .26 + nv * .42 + .1) * 4.; vec3 a = vec3(1., .56, .86), b = vec3(.56, .70, 1.), c = vec3(.60, .98, .90), e = vec3(1., .97, 1.);
   vec3 hue = t < 1. ? mix(a, b, smoothstep(0., 1., t)) : t < 2. ? mix(b, c, smoothstep(1., 2., t)) : t < 3. ? mix(c, e, smoothstep(2., 3., t)) : mix(e, a, smoothstep(3., 4., t));
-  float k = uPearl * white * mix(.34, .95, pow(1. - nv, 1.4)), sl = (R.x * .55 + R.y * .83 - .30) / .16, band = exp(-sl * sl); vec3 L = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float y = dot(L, vec3(.3, .5, .2)), g = dot(hue, vec3(.3, .5, .2));
-  vec3 tint = mix(vec3(1.), hue / g, k) * (1. - .13 * uPearl * white); reflectedLight.directDiffuse *= tint; reflectedLight.indirectDiffuse *= tint; reflectedLight.indirectSpecular += mix(hue / g, vec3(1.), .55) * y * uPearl * white * (.30 * band + .10 * pow(1. - nv, 2.)); }`;
+  float k = uPearl * white * mix(.22, .62, pow(1. - nv, 1.4)), sl = (R.x * .55 + R.y * .83 - .30) / .30, band = exp(-sl * sl); vec3 L = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float y = dot(L, vec3(.3, .5, .2)), g = dot(hue, vec3(.3, .5, .2));
+  vec3 tint = mix(vec3(1.), hue / g, k) * (1. - .09 * uPearl * white); reflectedLight.directDiffuse *= tint; reflectedLight.indirectDiffuse *= tint; reflectedLight.indirectSpecular += mix(hue / g, vec3(1.), .55) * y * uPearl * white * (.11 * band + .04 * pow(1. - nv, 2.)); }`;
 const PAPER = "#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix(uPaper, 1., metalnessFactor);" + PEARL;
 export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.uniforms.uPaper = onPaper; s.uniforms.uPearl = pearl; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper, uPearl;\n" + GRIT).replace("#include <aomap_fragment>", PAPER).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
 
