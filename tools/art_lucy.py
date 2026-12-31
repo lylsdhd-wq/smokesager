@@ -28,3 +28,5 @@ wr('inside-c',np.clip(I,0,255).astype(np.uint8),80); wr('inside-f',np.zeros((111
 # 封条：一轮 7.8 厘米，四句，绕一圈正好两轮
 wr('tape',rz(rd('tape'),2048,58),93)
 g=cv2.imread('lucy/logo.png',cv2.IMREAD_UNCHANGED); wr('logo',g,90)
+# 货架图（shop.py）要的印张：盒底补上没有喷码的那块就行，没有烫
+os.makedirs('/tmp/p-lucy',exist_ok=True); cv2.imwrite('/tmp/p-lucy/sheet.png',P); cv2.imwrite('/tmp/p-lucy/foil.png',np.zeros((111,156,3),np.uint8))
