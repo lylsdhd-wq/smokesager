@@ -146,15 +146,16 @@ export function rim({ a, b, y, up = true, fine = false, skip = null }) {
 
 export const onBack = (p, q) => p.nz < -0.5 && q.nz < -0.5;
 // inner frame: full height at the sides, scooped out at the front
-export const frameTop = (p) => {
-  if (p.nz > 0.5) return H - 0.78 - 1.02 * (1 - smooth(1.72, 2.3, Math.abs(p.x)));
+// deep：前面的缺口再往下挖多少，烟嘴上图案长的那款要全露出来
+export const frameTop = (deep = 0) => (p) => {
+  if (p.nz > 0.5) return H - 0.78 - (1.02 + deep) * (1 - smooth(1.72, 2.3, Math.abs(p.x)));
   if (Math.abs(p.nx) > 0.5) return H - 0.78 - 0.5 * smooth(0.2, -1.1, p.z);
   return H - 0.78;
 };
 const jag = (u) => 0.035 * Math.sin(u * 23.1) + 0.025 * Math.sin(u * 61.7 + 1.3) + 0.018 * Math.sin(u * 139.3);
 // where the silver paper tears: low at the front, rising along the sides to the back
-export const tear = (p) => {
-  const y = p.nz > 0.5 ? H - 2.0 : p.nz < -0.5 ? H - 0.42 : H - 2.0 + 1.5 * smooth(0.95, -0.1, p.z);
+export const tear = (deep = 0) => (p) => {
+  const low = H - 2.0 - deep, y = p.nz > 0.5 ? low : p.nz < -0.5 ? H - 0.42 : low + (1.5 + deep) * smooth(0.95, -0.1, p.z);
   return Math.min(H - 0.32, y + (p.nz < -0.5 ? 0 : jag(p.u)));
 };
 export function band(y, h, inset) {

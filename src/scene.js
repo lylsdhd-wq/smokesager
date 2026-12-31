@@ -96,11 +96,13 @@ export async function mount(kit) {
   const body = mesh(shell({ y0: () => 0, y1: low }), print); mesh(wall({ inset: T, y0: () => T, y1: low, inside: true, shade: dark(0.8) }), inner, guts); mesh(rim({ a: 0, b: T, y: low }), edge);
   const lid = new THREE.Group(), lidIn = new THREE.Group(); lid.position.set(0, cut(-D / 2), -D / 2); lidIn.position.copy(lid.position).negate(); lid.add(lidIn); pack.add(lid); const lidGuts = new THREE.Group(); lidIn.add(lidGuts);
   const lidOut = mesh(shell({ y0: high, y1: () => H, top: true }), print, lidIn); mesh(wall({ inset: T, y0: high, y1: () => H - T, inside: true, capTop: true, shade: (p, y) => 1 - 0.12 * (y - cut(p.z)) }), inner, lidGuts); mesh(rim({ a: 0, b: T, y: high, up: false }), edge, lidIn);
-  const fr = { fine: true, skip: onBack }; mesh(wall({ inset: 0.045, y0: () => 3, y1: frameTop, ...fr }), frameM, guts); mesh(wall({ inset: 0.075, y0: () => 3, y1: frameTop, inside: true, shade: dark(0.4), ...fr }), inner, guts); mesh(rim({ a: 0.045, b: 0.075, y: frameTop, ...fr }), edge, guts);
+  // 内框前面的缺口、锡纸撕口：有的款要挖深一点，烟嘴上的图案才露得全。换款的时候跟着重裁
+  const leaves = () => { const top = frameTop(th.scoop), torn = tear(th.scoop), fr = { fine: true, skip: onBack }; return [wall({ inset: 0.045, y0: () => 3, y1: top, ...fr }), wall({ inset: 0.075, y0: () => 3, y1: top, inside: true, shade: dark(0.4), ...fr }), rim({ a: 0.045, b: 0.075, y: top, ...fr }), wall({ inset: 0.085, y0: () => 0.05, y1: torn, fine: true, shade: dark(0.5) }), wall({ inset: 0.085, y0: torn, y1: () => H - 0.3, fine: true, capTop: true })]; };
+  let scooped = th.scoop; const cuts = leaves(), leaf = [mesh(cuts[0], frameM, guts), mesh(cuts[1], inner, guts), mesh(cuts[2], edge, guts)], recut = () => { if (scooped === th.scoop) return; scooped = th.scoop; leaves().forEach((g, i) => { leaf[i].geometry.dispose(); leaf[i].geometry = g; }); };
   // 锡纸：铝箔裱在薄纸上。折面来自贴图，细菱格压纹在着色器里直接算（不糊、不占体积）
   const emboss = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replace("mapN.xy *= normalScale;", `mapN.xy *= normalScale; { vec2 q = vNormalMapUv * vec2(${SHEET_W.toFixed(2)}, ${SHEET_H.toFixed(2)}) / .085; vec2 a = vec2(q.x + q.y, q.x - q.y) * 3.14159, g = cos(a) * pow(abs(sin(a)), vec2(5.)) * sign(sin(a)); float far = clamp(1.3 - length(fwidth(a)) * .45, 0., 1.); mapN.xy += vec2(g.x + g.y, g.x - g.y) * .34 * far; }`)); };
   const foilM = new THREE.MeshStandardMaterial({ color: 0xf6f8fb, metalness: 1, roughness: 1, normalScale: new THREE.Vector2(1.25, 1.25), envMapIntensity: 2.0, side: THREE.DoubleSide, vertexColors: true }), flapM = foilM.clone(); flapM.transparent = flapM.forceSinglePass = true; foilM.onBeforeCompile = flapM.onBeforeCompile = emboss;
-  mesh(wall({ inset: 0.085, y0: () => 0.05, y1: tear, fine: true, shade: dark(0.5) }), foilM, guts); const flap = mesh(wall({ inset: 0.085, y0: tear, y1: () => H - 0.3, fine: true, capTop: true }), flapM, guts);
+  leaf.push(mesh(cuts[3], foilM, guts), mesh(cuts[4], flapM, guts)); const flap = leaf[4];
   // 塑封：上下两截热缩膜，中间一圈拆封带
   const film = filmMaterials(slopes), tapeY = H - 2.03, half = (o, rows) => mesh(wall({ inset: -0.014, fine: true, rows, ...o }), film());
   const wrapTop = half({ y0: () => tapeY - 0.05, y1: () => H + 0.014, capTop: true }, 12), wrapBot = half({ y0: () => -0.014, y1: () => tapeY - 0.05, capBottom: true }, 26);
@@ -279,7 +281,7 @@ export async function mount(kit) {
       const [e, sky, q, gear] = batch;
       book.release(); book = images; th = next; use(id); cfg = look; applied = { ...look };
       env.dispose(); env = e; scene.environment = e.texture; set.dress(th.set, sky);
-      applyLook(q); install(gear); face_();
+      recut(); applyLook(q); install(gear); face_();
       const st = restoreSlots(mine());
       setStage(st); mood(0); dim = 0; still();
       Object.assign(goal, { yaw: -0.42, pitch: st >= 2 ? 0.42 : 0.13, zoom: 1 });
