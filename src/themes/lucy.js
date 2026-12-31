@@ -25,4 +25,4 @@ export function collar(cfg) { const c = makeCanvas(2 * (W + D) * 160, (neck[1] -
 export const paper = "#f3f2f1", holes = [], fine = 1.5;
 export function cigTip({ g, f, cw, ch, art, cfg }) { g.drawImage(art[cfg.popped ? "cig-p" : "cig-c"].img, 0, 0, cw, ch); f.fillStyle = "#00b000"; f.fillRect(0, 0, cw, ch); }
 export function cigBand() {} export function cigName() {}
-const cm = 272; export const capsule = { u: 0.72, y: 0.66 * cm, w: 0.70 * cm, h: 1.38 * cm, at: 1.35, pop: true, soft: "#dcecff" }; // soft：不用格子，一圈光从爆珠那里漾开，走到哪变到哪
+const cm = 272; export const capsule = { u: 0.72, y: 0.49 * cm, w: 0.87 * cm, h: 1.72 * cm, at: 1.35, pop: true, soft: "#dcecff" }; // soft：不用格子，一圈光从爆珠那里漾开，走到哪变到哪
