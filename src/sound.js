@@ -46,7 +46,20 @@ function prepare(wav) {
   }
 }
 
+// 合盖阻尼只作用于这只空腔的尾响。其他并发拟音不受影响。
+let resonator;
+function damp() {
+  if (!resonator) return;
+  const { source, gain } = resonator;
+  resonator = null;
+  if (!playing.has(source)) return;
+  const t = source.context.currentTime;
+  gain.gain.setTargetAtTime(0,t,.008);
+  source.stop(t+.045);
+}
+
 export function silence() {
+  resonator = null;
   for (const source of playing) { source.disconnect(); source.stop(); }
   playing.clear();
   starts?.clear();
@@ -73,7 +86,7 @@ function buffer(ctx, key, land = false) {
   return buffers.get(id);
 }
 
-const metalSounds = new Set(["zipLift", "zipStop", "zipShut", "flint", "clingLift", "cling", "clingShut", "roll"]);
+const metalSounds = new Set(["zipLift", "zipStop", "zipShut", "flint", "clingLift", "cling", "clingShut", "roll", "stone"]);
 const vary = amount => 1+(Math.random()*2-1)*amount;
 // 减少动态效果时从动作主体截取约 110ms，加淡入淡出，不改变音高。落稳和撞停保留原尾音。
 const shortAt = {
@@ -107,7 +120,11 @@ function play(name, vol = 1, pan = 0, land = false) {
     panner.pan.value = pan;
     gain.connect(panner).connect(out);
   } else gain.connect(out);
-  source.onended = () => { playing.delete(source); gain.disconnect(); panner?.disconnect(); };
+  if (name === "cling") { damp(); resonator = { source, gain }; }
+  source.onended = () => {
+    if (resonator?.source === source) resonator = null;
+    playing.delete(source); gain.disconnect(); panner?.disconnect();
+  };
   const offset = calm && !land && shortAt[name];
   if (offset) {
     gain.gain.setValueAtTime(0,t);
@@ -195,7 +212,10 @@ export const sfx = {
   clingLift: () => play("clingLift"),
   cling: v => play("cling",impact(v,6)),
   clingShut: v => play("clingShut",impact(v,5.5)),
+  damp,
   roll: () => play("roll"),
+  stone: () => play("stone"),
+  gas: () => play("gas"),
   whoomp: () => play("whoomp"),
   snuff: () => play("snuff"),
   catchFire: () => play("catchFire"),

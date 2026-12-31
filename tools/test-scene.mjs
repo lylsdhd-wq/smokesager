@@ -59,9 +59,9 @@ Object.assign(globalThis, {
   Image: class { naturalWidth = 32; naturalHeight = 32; async decode() {} },
   createImageBitmap: async () => ({ width: 32, height: 32, close: noop }),
   async fetch(path) {
-    // 源码单独打包时没有发布清单，按默认主题查找本地素材。
-    const ds = new URL("assets/ds/" + path.split("/").pop(), root);
-    return new Response(readFileSync(existsSync(ds) ? ds : new URL(path, root)));
+    // 源码单独打包时没有发布清单，补齐测试主题各自的独有资源。
+    const candidates = ["ds","lucy"].map(id => new URL("assets/"+id+"/"+path.split("/").pop(),root));
+    return new Response(readFileSync(candidates.find(existsSync) ?? new URL(path,root)));
   },
 });
 
@@ -205,5 +205,103 @@ visibility(false);
 await until(() => !queue.size);
 assert(!app.zip.open && !cg.flameGo && !cg.flame);
 
+// 在同一个场景里换成 Lucy，走实际序列化网格和触控路径。
+click(kit.backB);
+await until(() => app.mode === "pack" && !app.acting);
+await until(() => !queue.size);
+await frame(220); await until(() => !queue.size);
+const changing = app.change("lucy");
+await until(() => !app.acting);
+await changing;
+assert.equal(app.theme,"lucy");
+kit.lighterB.onclick();
+await until(() => app.mode === "lighter" && !app.acting);
+const z = app.zip;
+const point = o => o.getWorldPosition(o.position.clone());
+const axle = () => z.group.worldToLocal(point(z.rub[1]));
+const original = axle();
+const swipe = (o,dx,dy = 0,cancel = false) => {
+  const p = point(o).project(app.cam), x = (p.x+1)*201, y = (1-p.y)*357;
+  pointer("pointerdown",x,y);
+  if (dx || dy) pointer("pointermove",x+dx,y+dy);
+  pointer(cancel ? "pointercancel" : "pointerup",x+dx,y+dy);
+};
+const settle = async () => { for (let i=0;i<26;i++) await frame(); };
+const open = async () => {
+  if (!z.open) swipe(z.group,0);
+  await until(() => z.canStrike);
+  await settle();
+};
+const shut = async () => {
+  click(kit.goB);
+  await until(() => !z.open && !cg.flameGo && z.gap < .01);
+  await settle();
+};
+await settle();
+await open();
+const pose = app.view.yaw;
+swipe(z.wheel,32);
+await settle();
+assert(!cg.flameGo && app.view.yaw===pose, "反向搓轮不可打火或转动机身");
+swipe(z.wheel,-9);
+await settle();
+assert(!cg.flameGo,"不足行程不可打火");
+swipe(z.wheel,-32,0,true);
+await settle();
+assert(!cg.flameGo,"系统取消本次手势后不能延迟出火");
+swipe(z.wheel,-32);
+await until(() => cg.flame > .92);
+assert.equal(app.view.yaw,pose);
+assert(z.flame.visible && z.flame.quaternion.angleTo(z.group.quaternion)<1e-6);
+assert(axle().distanceTo(original)<1e-6,"黑轮的轴心必须固定");
+for (const yaw of [1.2,-2.8,pose]) {
+  app.view.yaw = app.goal.yaw = yaw;
+  await frame();
+  assert(point(z.flame).distanceTo(z.wick(point(z.group)))<1e-6,"转动打火机时火根不可滞后一帧");
+  assert(z.flame.quaternion.angleTo(z.group.quaternion)<1e-6);
+}
+await shut();
+await open();
+swipe(z.wheel,0);
+await until(() => cg.flameGo);
+assert(axle().distanceTo(original)<1e-6,"轻点打火也不可挪动黑轮");
+await shut();
+await open();
+app.view.yaw = app.goal.yaw = -Math.PI;
+app.draw();
+const w = z.wheel.rotation.z;
+swipe(z.wheel,0);
+await settle();
+assert(!cg.flameGo && z.wheel.rotation.z===w,"背面不可隔着机壳打火");
+if (z.open) { swipe(z.group,0); await settle(); }
+click(kit.goB);
+await until(() => z.wheel.rotation.z !== w);
+assert(z.canStrike,"按钮打火要等盖子到位");
+visibility(true); await frame(60000); visibility(false); await settle();
+assert(!z.open && !cg.flameGo && !cg.flame);
+click(kit.backB);
+await until(() => app.mode === "pack" && !app.acting);
+app.setStage(3);
+app.next();
+await until(() => app.held && !app.acting);
+const unlit = app.held, touches = z.touches;
+z.touches = () => false;
+click(kit.goB);
+await until(() => cg.flameGo);
+await until(() => !app.acting);
+assert(app.mode==="pack" && app.held===unlit && unlit.visible && !unlit.gone);
+assert(!cg.flameGo && !z.open && !z.group.visible && !live.S.lit && !saved.packs.lucy.gone);
+z.touches = touches;
+click(kit.goB);
+await until(() => cg.flameGo);
+assert(!live.S.lit && !saved.packs.lucy.gone);
+await until(() => live.S.lit);
+const tip = z.flame.worldToLocal(live.end(z.group.position.clone()));
+assert(Math.abs(tip.z)<.1 && Math.abs(tip.x)<.2 && tip.y>1.4 && tip.y<1.95,"端面须真实碰到火焰");
+assert(z.touches(live.end(tip),.374));
+await until(() => cg.lit);
+assert(!z.open && !cg.flameGo && !cg.flame);
+assert.deepEqual(saved.packs.lucy.goneSlots,[0]);
+assert.deepEqual(saved.packs.ds.goneSlots,[0]);
 mock.reset();
 console.log("场景回归通过，15 Hz 点烟", lighting, "ms");

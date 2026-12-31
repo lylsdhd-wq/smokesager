@@ -1,7 +1,5 @@
 # 星空漆面 + 雕纹高低图。单位毫米，每毫米 S 像素；原点左下
-import numpy as np, cv2
-from PIL import Image, ImageDraw
-from scipy.ndimage import gaussian_filter as G
+import numpy as np
 W,H=42.2,70.5
 def fil(P,r,n=10):   # 多边形倒圆角
     out=[]; m=len(P)
@@ -10,11 +8,18 @@ def fil(P,r,n=10):   # 多边形倒圆角
         th=np.arccos(np.clip(u@v,-1,1)); q=r[i] if isinstance(r,(list,tuple)) else r; d=q/np.tan(th/2); p,s=b+u*d,b+v*d
         for t in np.linspace(0,1,n): out.append(tuple((1-t)**2*p+2*t*(1-t)*(b*.72+(p+s)/2*.28)+t*t*s))
     return out
-BODY=fil([(1.9,14.6),(11.9,2.0),(40.3,2.0),(40.3,11.4),(32.0,19.7),(32.0,50.3),(20.6,50.3),(13.4,43.1),(4.6,43.1),(1.9,40.4)],.55)
-LID=fil([(1.9,68.6),(1.9,61.4),(4.6,58.7),(24.6,58.7),(30.3,64.4),(40.3,64.4),(40.3,68.6)],.5)
-BACK=fil([(1.9,14.6),(11.9,2.0),(40.3,2.0),(40.3,47.4),(37.4,50.3),(20.6,50.3),(13.4,43.1),(4.6,43.1),(1.9,40.4)],.55)       # 背面那扇窗，没有滚轮，右边一直到头
-TRI=[(1.9,1.9),(9.4,1.9),(1.9,11.5)]                 # 左下角的雕纹
+# 合盖的两面共用同一组转折，围住盖缝中央的银质浮雕。正面右侧让出滚轮。
+shoulder=[(33.0,53.1),(29.7,53.1),(25.2,48.6),(17.0,48.6),(12.5,53.1),(9.0,53.1),(1.55,45.65)]
+foot=[(1.55,28.95),(9.15,21.35),(9.15,1.48),(40.65,1.48)]
+BODY=fil(foot+[(40.65,8.15),(33.0,15.8)]+shoulder,.59,6)
+LID=fil([(1.55,69),(1.55,63.60),(9.0,56.15),(12.5,56.15),(17.0,60.65),
+         (25.2,60.65),(29.7,56.15),(33.2,56.15),(40.65,63.6),(40.65,69)],.59,6)
+BACK=fil(foot+[(40.65,45.65),(33.2,53.1)]+shoulder[1:],.59,6)
+TRI=[(1.6,1.5),(7.5,1.5),(7.5,20.6),(1.6,26.5)]
 if __name__=='__main__':
+    import cv2
+    from PIL import Image, ImageDraw
+    from scipy.ndimage import gaussian_filter as G
     S=60; w,h=int(W*S),int(H*S); rng=np.random.default_rng(7)
     def noise(sc,oc=6,seed=0):
         r=np.random.default_rng(seed); a=np.zeros((h//4,w//4),'f4'); am=1; t=0
