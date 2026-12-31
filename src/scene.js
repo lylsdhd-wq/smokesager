@@ -538,7 +538,7 @@ export async function mount(kit) {
   let nip = 0, beadId = 0, litSlot = null;
   function resetBead() { nip++; beadId++; litSlot = null; bead.uS.value = bead.uC.value = bead.uH.value = 0; }
   const press = () => { const n = ++nip; run(150, (t) => { if (n === nip) bead.uS.value = 0.62 * outQ(t); }); }, relax = () => { const n = ++nip, a = bead.uS.value; run(220, (t) => { if (n === nip) bead.uS.value = a * (1 - ease(t)); }); };
-  function crack() { const o = mode === "smoke" ? live.S : held; if (!th.capsule || acting || !o || o.popped) return; o.popped = true; if (mode === "smoke" && litSlot) litSlot.popped = true; keep(); bead.uH.value = 0; sfx.bead?.(); navigator.vibrate?.(14); const n = ++nip; run(560, (t) => { if (n === nip) bead.uS.value = t < 0.14 ? 0.62 + 0.38 * (t / 0.14) : Math.exp(-(t - 0.14) * 7) * Math.cos((t - 0.14) * 26); }, () => { if (n === nip) bead.uS.value = 0; }); run(1500, (t) => { if (n === nip) bead.uC.value = 1 - (1 - t) ** 2.2; }, null, 70); wake(); }
+  function crack() { const o = mode === "smoke" ? live.S : held; if (!th.capsule || acting || !o || o.popped) return; o.popped = true; if (mode === "smoke" && litSlot) litSlot.popped = true; keep(); bead.uH.value = 0; sfx.bead?.(); navigator.vibrate?.(14); const n = ++nip; run(560, (t) => { if (n === nip) bead.uS.value = holo.fits ? 0.62 * (1 - ease(t)) : t < 0.14 ? 0.62 + 0.38 * (t / 0.14) : Math.exp(-(t - 0.14) * 7) * Math.cos((t - 0.14) * 26); }, () => { if (n === nip) bead.uS.value = 0; }); run(holo.fits ? 2200 : 1500, (t) => { if (n === nip) bead.uC.value = 1 - (1 - t) ** 2.2; }, null, 70); wake(); }
 
   /* 打火机 */
   const mood = (v) => { dimGo = v; };

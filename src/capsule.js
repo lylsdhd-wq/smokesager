@@ -11,7 +11,7 @@ const POP = `
   c = floor(k * vec2(20., 38.)); float rise = floor(c.y + uC * 64.), fizz = step(.905, fract(sin(dot(vec2(c.x, rise), vec2(41.3, 289.1))) * 43758.5)) * step(1., c.x) * step(c.x, 18.) * smoothstep(.22, .38, uC) * smoothstep(1., .62, uC) * step(c.y, 5.) * smoothstep(-28., -4., c.y); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.16, .52, 1.), fizz * .9); beadGlow += vec3(.05, .28, .8) * fizz; } }`;
 // Lucy 那支：画在纸外面的屏幕上（holo.js）。珠子一破，屏幕带着画和分界线浮起来，纸上只剩一层淡淡的影子，被浮着的那层照亮一点；线走了，那里就是黑滤嘴直接接白烟身，折的形状照 tex2.py
 const HOLO = `
- { float d = vMapUv.y * 8.4; if (uC > 0. && d < 3.25) { float x = (fract((vMapUv.x - uBox.x) * 2. + .5) * .5 - .25) * 2.35, on = smoothstep(0., .45, uC * 2.7 - length(vec2(x, d - (4.2 - uAt.x)))), fold = 3.06 + .11 * (1. - clamp((abs(x) - .19) / .11, 0., 1.)), white = smoothstep(-.004, .004, d - fold);
+ { float d = vMapUv.y * 8.4; if (uC > 0. && d < 3.25) { float x = (fract((vMapUv.x - uBox.x) * 2. + .5) * .5 - .25) * 2.35, on = smoothstep(0., .45, uC * 2.7 - length(vec2(x, d - (4.2 - uAt.x)))), fold = 3.068 + .110 * (1. - clamp((abs(x) - .19) / .11, 0., 1.)), white = smoothstep(-.004, .004, d - fold);
   vec3 lit = texture2D(tP, vec2(vMapUv.x, min(d, 2.9) / 3.25), 3.).rgb, rest = mix(uGlow + (diffuseColor.rgb - uGlow) * .16 * step(d, 2.99), texture2D(map, vec2(vMapUv.x, 3.42 / 8.4)).rgb, white); diffuseColor.rgb = mix(diffuseColor.rgb, rest, on); beadGlow = lit * on * .045 * (1. - white); } }`;
 const BENT = `#include <beginnormal_vertex>
 #ifdef BEAD
