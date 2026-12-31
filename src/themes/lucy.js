@@ -21,8 +21,8 @@ export const row = { y: 1.62, h: 0.44, s: 0.2 }; // 盒底：标志下面喷码�
 export const neck = [0.7, 2.5], strip = { top: 2.36, h: 0.22, per: 7.8, from: 2.45, dot: "#5ef6ff", tint: [[1, 1, 1], [0.94, 0.97, 1], [0.84, 0.92, 1]], back: [0.2, 0.62, 0.68] }; // neck 正面的 Lucy 往上接，旁边纯黑，边框不跟上去；strip 像警戒线，一句挨一句
 export function collar(cfg) { const c = makeCanvas(2 * (W + D) * 160, (neck[1] - neck[0]) * 160), g = c.getContext("2d"); g.fillStyle = cfg.base; g.fillRect(0, 0, c.width, c.height); return c; } // 平时用 neck.webp
 
-// 烟支：纯白，滤嘴上一把黑剑，剑就是爆珠，中心在滤嘴正中间；接口两道淡灰的线，走到剑尖底下折一个角。捏破以后剑从爆珠那里往两头变成银的（cig-p）
+// 烟支：纯白，烟嘴上是元梁手绘的图案，两张拼起来绕一圈，黑色烫箔。心底下交叉的地方就是爆珠；捏破以后从那里往外变成粉紫（cig-p）
 export const paper = "#f3f2f1", holes = [], fine = 1.5;
 export function cigTip({ g, f, cw, ch, art, cfg }) { g.drawImage(art[cfg.popped ? "cig-p" : "cig-c"].img, 0, 0, cw, ch); f.fillStyle = "#00b000"; f.fillRect(0, 0, cw, ch); }
 export function cigBand() {} export function cigName() {}
-const cm = 272; export const capsule = { u: 0.72, y: 0.32 * cm, w: 0.87 * cm, h: 1.72 * cm, at: 1.35, pop: true, soft: "#dcecff" }; // soft：不用格子，一圈光从爆珠那里漾开，走到哪变到哪
+const cm = 272; export const capsule = { u: 0.72, y: 0.28 * cm, w: 1.175 * cm, h: 1.98 * cm, at: 1.35, pop: true, soft: "#dcecff" }; // soft：不用格子，一圈光从爆珠那里漾开，走到哪变到哪
