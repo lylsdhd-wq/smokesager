@@ -36,7 +36,7 @@ void main(){ float d = vQ.y, split = (vL * .0014 + vK * .002) * step(d, PICT); v
  col += mix(uTint, vec3(1.), .4) * vK * (.25 + lum) * .28;
  float side = gl_FrontFacing ? 1. : .38, rim = 1. + .5 * pow(1. - abs(vN), 3.), a = .42 * side * smoothstep(.01, .16, lum); // 黑的地方不遮，不然边上会露一条灰
  // 分界线底下是白纸，靠遮住才看得见，所以线是实的；线以外什么都没有
- float top = max(c.r, max(c.g, c.b)), ink = smoothstep(.24, .52, top); col = mix(col * side * rim, c / max(top, .2) * .90 * (.84 + .16 * breathe) * ink * side, low); a = mix(a, ink * side, low); // 颜色先还原再羽化，线外面才没有一圈黑边
+ float top = max(c.r, max(c.g, c.b)), ink = smoothstep(.24, .52, top) * smoothstep(3.245, 3.215, d); col = mix(col * side * rim, c / max(top, .2) * .90 * (.84 + .16 * breathe) * ink * side, low); a = mix(a, ink * side, low); // 颜色先还原再羽化，线外面才没有一圈黑边
  float on = keep * uOn * smoothstep(0., .35, vL); gl_FragColor = vec4(col * on, a * on); }`;
 // 掉下来的碎块：从亮的地方来，先贴着飘，越飘越高越散
 const DUST = `attribute vec4 aR; varying vec3 vCol; varying float vA; uniform vec3 uUp; uniform vec2 uRes;
