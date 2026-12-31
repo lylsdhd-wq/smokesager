@@ -33,8 +33,10 @@ export function peelTape(geometry) {
 }
 
 const TINT = [[1, 1, 1], [1, 0.42, 0.2], [0.88, 0.09, 0.05]];
-export async function printedTape({ top, h, per, from, tint = TINT, back = [0.74, 0.15, 0.004] }) { // top 离盒顶几厘米、h 多宽、per 图案几厘米一段、from 第一段从哪开始（绕着盒子量，正面左边是 2.3）、tint 撕起来的那段从头到尾染成什么、back 背面的胶是什么颜色
-  const y = H - top, map = await color("tape", { aniso: 8 }), at = (u) => (u - from) / per, geo = band(y, h, -0.02), p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, at(uv.getX(i) * SHEET_W), (p.getY(i) - y) / h + 0.5);
+// 主题自己的带子有好几种颜色时写在 strip.more：[名字, 叫什么, 圆点的颜色, 跟默认那条不一样的地方]，图是 tape-名字
+export const sealOf = (th, k) => { if (!th.strip || k === "theme") return th.strip || null; const m = th.strip.more?.find((x) => x[0] === k); return m ? { ...th.strip, ...m[3], art: "tape-" + k } : null; };
+export async function printedTape({ top, h, per, from, tint = TINT, back = [0.74, 0.15, 0.004], art = "tape" }) { // top 离盒顶几厘米、h 多宽、per 图案几厘米一段、from 第一段从哪开始（绕着盒子量，正面左边是 2.3）、tint 撕起来的那段从头到尾染成什么、back 背面的胶是什么颜色
+  const y = H - top, map = await color(art, { aniso: 8 }), at = (u) => (u - from) / per, geo = band(y, h, -0.02), p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, at(uv.getX(i) * SHEET_W), (p.getY(i) - y) / h + 0.5);
   const m = new THREE.MeshStandardMaterial({ map, roughness: 0.40, metalness: 0, vertexColors: true, transparent: true, side: THREE.DoubleSide, forceSinglePass: true }); m.customProgramCacheKey = () => "tape" + back; m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = mix(vec3(${back.map((v) => v.toFixed(4))}), diffuseColor.rgb, .30);`); };
   const pull = new THREE.PlaneGeometry(1, 1, 24, 1); pull.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(150).fill(1), 3));
   return { y, h, m, geo, pull, // geo：贴在盒子上的一圈；pull：撕起来捏在手里的那段，形状由 scene.js 摆

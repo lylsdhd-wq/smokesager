@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { W, D, SHEET_W, SHEET_H, PANEL } from "./geo.js";
 import { Sheet, cigTexture, motifTile, paperOf, setLogo, clearDyes } from "./print.js";
 import { paperTexture } from "./ends.js";
-import { printedTape } from "./tape.js";
+import { printedTape, sealOf } from "./tape.js";
 import { color, fromCanvas, gather, discard } from "./tex.js";
 
 const same = (a, b, keys) => keys.every((k) => a[k] === b[k]);
@@ -31,7 +31,7 @@ export async function prepareLook(renderer, U, th, cfg, book, fonts, parts, reus
     sheet && stock && !reuse ? gather([color("sheet-c", { aniso: 8 }), U.planes("sheet-f")]) : null,
     cig && stockSide ? gather([color("cig-c"), U.mask("cig-f")]) : null,
     neck && th.neck && stockNeck ? color("neck", { aniso: 8 }) : null,
-    tape && th.strip && cfg.tape === "theme" ? printedTape(th.strip) : null,
+    tape && sealOf(th, cfg.tape) ? printedTape(sealOf(th, cfg.tape)) : null,
     sheet || full ? fonts(th) : null,
   ]);
   const q = { drop() { discard([q.sheet, q.cig, q.leaf, q.neck, q.frame, q.foil, q.seal]); } };

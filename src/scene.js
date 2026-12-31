@@ -10,7 +10,7 @@ import { painter, noises, light, buildSet, KEY } from "./stage.js";
 import { color, fromCanvas, unpacker, free, discard, gather } from "./tex.js";
 import { Haze } from "./haze.js";
 import { stepAsh } from "./ash.js";
-import { peelTape } from "./tape.js";
+import { peelTape, sealOf } from "./tape.js";
 import { originals } from "./art.js";
 import { changes, original, plain, prepareLook } from "./appearance.js";
 import { THEMES, opening } from "./themes.js";
@@ -71,7 +71,7 @@ export async function mount(kit) {
   const all = kit.load() || {}, packs = all.packs || (all.cfg ? { queen: { cfg: all.cfg, stage: all.stage, gone: all.gone } } : {}); let th = THEMES[opening(all)]; use(th.id); const mine = () => packs[th.id] || {};
   const wear = (t) => {
     const v = { ...t.LOOK, ...codes(), ...packs[t.id]?.cfg, ...t.FIXED };
-    if (!FILMS.some((f) => f[0] === v.film)) v.film = t.LOOK.film;
+    if (!FILMS.some((f) => f[0] === v.film)) v.film = t.LOOK.film; if (t.strip?.more && !sealOf(t, v.tape)) v.tape = "theme"; // 存着的是以前的金银红：没有这一条就用默认的
     return v;
   };
   let cfg = wear(th), book = originals(th);
@@ -999,7 +999,7 @@ export async function mount(kit) {
     for (const [k, n, , yaw] of side) { const b = el("button", null, n); b.type = "button"; b.onclick = () => { cfg[k] = !cfg[k]; seen(); ink(); turn(yaw); }; warn.append(b); } seen(); warn.append(more);
     // 音量拉到底就是静音，点喇叭也是
     const vol = slider("音量", 100, isOn() ? getVolume() : 0, (v) => { if (v) setVolume(v); if (isOn() !== v > 0) setSound(v > 0); mark(); }), mute = key("mini", "sound", "静音", () => { setSound(!isOn()); if (isOn() && !getVolume()) setVolume(60); vol.put(isOn() ? getVolume() : 0); mark(); }), mark = () => dress(mute, isOn() ? "sound" : "mute", isOn() ? "静音" : "开声音"); mark(); vol.onchange = () => { if (isOn()) th.lighter === "star" ? sfx.cling(6) : sfx.zipStop(6); };
-    const pair = el("div", "pair"); pair.append(row("锡纸", dots([silver, gold], at("liner"), set("liner"))), row("封条", dots([...(th.strip ? [["theme", "主题", th.strip.dot]] : []), silver, gold, ["red", "红", "#c23a40"]], at("tape"), set("tape")))); const volume = el("div", "row"); volume.append(mute, vol);
+    const pair = el("div", th.strip?.more ? "pair stack" : "pair"); pair.append(row("锡纸", dots([silver, gold], at("liner"), set("liner"))), row("封条", dots([...(th.strip ? [["theme", "主题", th.strip.dot]] : []), ...(th.strip?.more?.map((x) => x.slice(0, 3)) || [silver, gold, ["red", "红", "#c23a40"]])], at("tape"), set("tape")))); const volume = el("div", "row"); volume.append(mute, vol);
     const parts = [film, amt, row("盒色", dots(th.COLORS, at("base"), set("base"))), row("烟嘴", dots([["theme", "主题", th.COLORS[0][0]], ["cork", "软木", "#d98f45"], ["white", "白", "#fdfcf8"], ["black", "黑", "#16161a"]], at("tip"), set("tip"))), pair, ...(th.whole ? [] : [row("警示", warn)]), volume];
     let observer;
     openSheet((s, p) => {

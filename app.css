@@ -67,6 +67,7 @@ button, input { font: inherit; color: inherit; }
 .row { display: flex; min-width: 0; align-items: center; gap: 12px; height: 46px; }
 .name { flex: none; width: 34px; color: var(--muted); }
 .pair { display: grid; grid-template-columns: auto auto; justify-content: space-between; }
+.pair.stack { grid-template-columns: minmax(0, 1fr); } /* 封条颜色多的主题：锡纸、封条各占一行 */
 .words { display: flex; align-items: center; gap: 4px; }
 .words > button:not(.key) { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--muted); transition: color 0.2s; cursor: pointer; }
 .words > button.on { color: #fff; font-weight: 700; }

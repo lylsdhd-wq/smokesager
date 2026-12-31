@@ -37,6 +37,7 @@ L=rd('lid'); lw,lh=round(5.43*SI),round(2.23*SI); L=rz(L,lw,lh)[::-1]; x,y=round
 wr('inside-c',np.clip(I,0,255).astype(np.uint8),80); wr('inside-f',np.zeros((111,156),np.uint8),80)
 # 封条：一轮 7.8 厘米，四句，绕一圈正好两轮
 wr('tape',rz(rd('tape'),2048,58),93)
+for k in ('red','violet','gold','deep'): wr('tape-'+k,rz(rd('tape-'+k),2048,58),93) # 外观里可以换的几条，颜色都是 2077 界面手册的，排法跟青的一样
 g=cv2.imread('lucy/logo.png',cv2.IMREAD_UNCHANGED); wr('logo',g,90)
 # 货架图（shop.py）要的印张：盒底补上没有喷码的那块就行，没有烫
 os.makedirs('/tmp/p-lucy',exist_ok=True); cv2.imwrite('/tmp/p-lucy/sheet.png',P); cv2.imwrite('/tmp/p-lucy/foil.png',np.zeros((111,156,3),np.uint8))

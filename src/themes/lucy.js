@@ -18,7 +18,8 @@ const lay = (o, name) => { if (o.plate !== "color") return; const p = PANEL[name
 export const front = (o) => lay(o, "front"), back = (o) => lay(o, "back"), side = (o, which) => lay(o, which), top = (o) => lay(o, "top"), mark = () => {};
 export function bottom(o) { if (o.plate === "color") o.g.drawImage(o.art.foot.img, 0, 0, W, D); }
 export const row = { y: 1.62, h: 0.44, s: 0.2 }; // 盒底：标志下面喷码和日期收成一行
-export const neck = [0.7, 2.5], strip = { top: 2.36, h: 0.22, per: 7.8, from: 2.45, dot: "#5ef6ff", tint: [[1, 1, 1], [0.94, 0.97, 1], [0.84, 0.92, 1]], back: [0.2, 0.62, 0.68] }; // neck 正面的 Lucy 往上接，旁边纯黑，边框不跟上去；strip 像警戒线，一句挨一句
+const PLAIN = [[1, 1, 1], [0.97, 0.97, 0.97], [0.92, 0.92, 0.92]];
+export const neck = [0.7, 2.5], strip = { top: 2.36, h: 0.22, per: 7.8, from: 2.45, dot: "#5ef6ff", tint: [[1, 1, 1], [0.94, 0.97, 1], [0.84, 0.92, 1]], back: [0.2, 0.62, 0.68], more: [["red", "红", "#f75049", { tint: PLAIN, back: [0.62, 0.10, 0.08] }], ["violet", "紫", "#9d2bf5", { tint: PLAIN, back: [0.26, 0.06, 0.62] }], ["gold", "金", "#f0b537", { tint: PLAIN, back: [0.60, 0.33, 0.06] }], ["deep", "黑", "#0e0e17", { tint: PLAIN, back: [0.022, 0.022, 0.032] }]] }; // neck 正面的 Lucy 往上接，旁边纯黑，边框不跟上去；strip 像警戒线，一句挨一句
 export function collar(cfg) { const c = makeCanvas(2 * (W + D) * 160, (neck[1] - neck[0]) * 160), g = c.getContext("2d"); g.fillStyle = cfg.base; g.fillRect(0, 0, c.width, c.height); return c; } // 平时用 neck.webp
 
 // 烟支：纯白，黑滤嘴上铺满 Lucy 的背影，正面背面各一张。没捏就是一张灰粉的印刷，不动；爆珠一破，画从纸上浮起来，亮回原来的颜色（holo.js）
