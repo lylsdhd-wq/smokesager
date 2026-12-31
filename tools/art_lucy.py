@@ -15,6 +15,8 @@ x0,y0=px(2*D+W),px(H); F=P[y0:y0+px(D),x0:x0+px(W)].copy(); F[px(1.57):]=base; w
 #   元梁手绘的心和剑在 mark.webp，排法见 920d6f8
 V3=lambda *v:np.array(v[::-1],np.float32)/255; u8=lambda x:(x*255+.5).clip(0,255).astype(np.uint8); FH=1224 # 滤嘴的黑到这里为止（3 厘米，跟 holo.js 的 TALL 一样）
 P0=np.roll(rd('cig'),round((.72-.25)*rd('cig').shape[1]),1); P0=rz(P0,960,3428).astype(np.float32)/255
+# 分界线：传统的直线，绕一圈。cig 里原来画的是折线和小短线，元梁 12 月 31 日 22:47 要"改成传统分界线，不要玩花招"，里侧那道小细线留着。粗细、间距、颜色都照原来的，粗线的下沿正好在 3.15 厘米
+E=1285; P0[1200:E]=V3(79,71,90); P0[E:1340]=P0[1340:1340+1340-E][::-1]; P0[E-12:E]=V3(189,165,220); P0[E-31:E-26]=V3(241,190,217)
 B=rz(rd('back'),480,FH).astype(np.float32)/255
 B=np.roll(np.hstack([B,B[:,::-1]]),round(.72*960)-240,1); 
 lum=np.clip(B[...,2]*.25+B[...,1]*.45+B[...,0]*.30,0,1)[...,None]; edge=np.clip((FH-np.arange(FH))/60,0,1)[:,None,None] # 最底下收进黑里，跟分界线接上
