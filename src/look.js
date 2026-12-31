@@ -6,17 +6,17 @@ export const FILMS = [["matte", "哑光"], ["gloss", "亮膜"], ["pearl", "珠�
 
 export const gild = { value: 0 }; // 有颜色的烫印（金面具）撒多少沙沙的颗粒，主题里写 th.gild；纯银的字一直有
 export function printMaterial() {
-  const u = { uPlate: { value: null }, uFilm: { value: 1 }, uAmt: { value: 0.6 } };
+  const u = { uPlate: { value: null }, uFilm: { value: 1 }, uAmt: { value: 0.6 }, uTrim: { value: 0 } }; // uTrim：棱上的像素连颜色也只取盒子里面的，不把隔壁那面的画带过来
   const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, vertexColors: true });
   m.userData.u = u;
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, { uCalm: calm, uGrit: grit, uGild: gild });
     const inside = (c) => c.replace("varying vec3 vNormal", "centroid varying vec3 vNormal"); // 棱上的像素只取盒子里面的法线，不往外多算
-    s.vertexShader = s.vertexShader.replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex)).replace("#include <common>", "#include <common>\nattribute vec3 aT; attribute float aE; centroid varying vec3 vT; centroid varying float vE;")
-      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n vT = normalMatrix * aT; vE = aE;");
+    s.vertexShader = s.vertexShader.replace("#include <normal_pars_vertex>", inside(THREE.ShaderChunk.normal_pars_vertex)).replace("#include <common>", "#include <common>\nattribute vec3 aT; attribute float aE; centroid varying vec3 vT; centroid varying float vE; centroid varying vec2 vTrim;")
+      .replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n vT = normalMatrix * aT; vE = aE; vTrim = (mapTransform * vec3(uv, 1.)).xy;");
     s.fragmentShader = s.fragmentShader.replace("#include <normal_pars_fragment>", inside(THREE.ShaderChunk.normal_pars_fragment)).replace("#include <common>", `#include <common>
 ${GRIT}
-centroid varying vec3 vT; centroid varying float vE; uniform sampler2D uPlate; /* 红：烫银，绿：镭射，蓝：压凸的字，透明：警示文占的地方 */ uniform float uFilm, uAmt, uGild;
+centroid varying vec3 vT; centroid varying float vE; centroid varying vec2 vTrim; uniform float uTrim; uniform sampler2D uPlate; /* 红：烫银，绿：镭射，蓝：压凸的字，透明：警示文占的地方 */ uniform float uFilm, uAmt, uGild;
 vec3 rainbow(float t){ return .5 + .5 * cos(6.28318 * (t + vec3(0., .33, .67))); }
 vec2 h22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
 vec3 plate(vec2 uv){ return vec3(0., texture2D(uPlate, uv).rg); }
@@ -29,7 +29,7 @@ vec4 laminate(vec2 q, float a, float b){ // colour, strength
   for (int k = 0; k < 2; k++) { float z = k == 0 ? 2.6 : 7.; vec2 g = q * z, c = floor(g), r = h22(c + float(k) * 19.); vec2 f = fract(g) - .2 - .6 * r; float rad = k == 0 ? .1 + .13 * r.y : .16; float tw = pow(.5 + .5 * cos((a * cos(r.x * 6.28) + b * sin(r.y * 6.28)) * 16. + r.x * 40.), 4.); col += (1. - smoothstep(rad * .7, rad, length(f))) * tw * mix(rainbow(r.x + a * 2.), vec3(1.), .3) * 2.; }
   return vec4(col, 1.);
 }`)
-      .replace("#include <map_fragment>", `#include <map_fragment>
+      .replace("#include <map_fragment>", `${THREE.ShaderChunk.map_fragment.replace("texture2D( map, vMapUv )", "uTrim > .5 ? textureGrad(map, vTrim, clamp(dFdx(vMapUv), -.004, .004), clamp(dFdy(vMapUv), -.004, .004)) : texture2D( map, vMapUv )")}
  vec3 fk = plate(vMapUv); float inkL = dot(sampledDiffuseColor.rgb, vec3(.3, .59, .11)); float metalK = clamp(fk.r + fk.g, 0., 1.);
  vec3 goldC = mix(vec3(.42, .23, .05), vec3(1., .76, .32), smoothstep(.0, .55, inkL)), silvC = mix(vec3(.36, .41, .50), vec3(.97, .98, 1.), smoothstep(.04, .5, inkL)); float paleK = 1.; { float hi = max(sampledDiffuseColor.r, max(sampledDiffuseColor.g, sampledDiffuseColor.b)), sat = (hi - min(sampledDiffuseColor.r, min(sampledDiffuseColor.g, sampledDiffuseColor.b))) / max(hi, .001); silvC = mix(silvC, sampledDiffuseColor.rgb * 1.55 + .035, smoothstep(.12, .5, sat) * .85); paleK = metalK * (1. - smoothstep(.12, .42, sat)) * smoothstep(.42, .78, inkL); /* 只有纯银的箔；画里的王冠颜色深，不撒 */ paleK = max(paleK, uGild * metalK * smoothstep(.05, .30, inkL)); }
  diffuseColor.rgb = mix(diffuseColor.rgb, goldC, fk.r); diffuseColor.rgb = mix(diffuseColor.rgb, silvC, fk.g); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + .03, fk.b);

@@ -11,14 +11,14 @@ export const sources = ["logo", "sheet-c", "foot", "cig-c", "cig-p"];
 export const frame = "#1a1a1d", inside = "#c9c4b8", card = "#c9c4b8", emblem = "seal", glare = 0.5, faceOut = Math.PI / 2, liner = "#c3c5c8", label = "Lucy";
 export const dish = "block"; // 她桌上那只黑烟灰缸，见 block.js
 export const high = "flat", arch = true, shut = true; // 打火机还没定，先借死亡搁浅那只顶着
-export const set = { smoke: [1, 1, 1], tray: 0x1a1a1c, trayInk: "#aeb2b8", lamp: [0xfffaf4, 1.06], beam: [0.05, 0.055, 0.065], amb: [0.2, 0.21, 0.23], stone: [0.0085, 0.009, 0.0105, 0.032, 0.036, 0.04, 0.04, 0.046, 0.05] };
+export const set = { smoke: [1, 1, 1], tray: 0x1a1a1c, trayInk: "#aeb2b8", lamp: [0xfffaf4, 1.06, 4], beam: [0, 0, 0], amb: [0.03, 0.032, 0.036], moon: true, stone: [0.165, 0.161, 0.150, 0.235, 0.229, 0.214, 0, 0, 0] }; // lamp 第三个数：太阳搬到几倍远，照上去就上下一样亮；moon：月尘地面（moon.js），stone 前六个数是粉的深浅
 export const ink = () => PINK, motif = () => {};
 
 const lay = (o, name) => { if (o.plate !== "color") return; const p = PANEL[name]; o.g.drawImage(o.art["sheet-c"].img, -p.x, -p.y, SHEET_W, SHEET_H); };
 export const front = (o) => lay(o, "front"), back = (o) => lay(o, "back"), side = (o, which) => lay(o, which), top = (o) => lay(o, "top"), mark = () => {};
 export function bottom(o) { if (o.plate === "color") o.g.drawImage(o.art.foot.img, 0, 0, W, D); }
 export const row = { y: 1.62, h: 0.44, s: 0.2 }; // 盒底：标志下面喷码和日期收成一行
-export const neck = [0.7, 2.5], strip = { top: 2.36, h: 0.22, per: 7.8, from: 2.45, dot: "#5ef6ff" }; // neck 正面的 Lucy 往上接，旁边纯黑，边框不跟上去；strip 像警戒线，一句挨一句
+export const neck = [0.7, 2.5], strip = { top: 2.36, h: 0.22, per: 7.8, from: 2.45, dot: "#5ef6ff", tint: [[1, 1, 1], [0.94, 0.97, 1], [0.84, 0.92, 1]], back: [0.2, 0.62, 0.68] }; // neck 正面的 Lucy 往上接，旁边纯黑，边框不跟上去；strip 像警戒线，一句挨一句
 export function collar(cfg) { const c = makeCanvas(2 * (W + D) * 160, (neck[1] - neck[0]) * 160), g = c.getContext("2d"); g.fillStyle = cfg.base; g.fillRect(0, 0, c.width, c.height); return c; } // 平时用 neck.webp
 
 // 烟支：纯白，滤嘴上一把黑剑，心口就是爆珠；接口两道淡灰的线，走到剑尖底下折一个角。捏破以后剑从爆珠那里往两头变粉（cig-p）
