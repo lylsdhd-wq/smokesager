@@ -211,11 +211,13 @@ if not EX: roller()
 # 铰链销和空心盖的内缘，右端避开机芯。
 detail(disc(PV,.078,-.634,.634,40),PO,.009)
 detail(disc(PV,.053,-.648,.648,32),BR,.009)
-for y in (-.54,.54):
-    detail(box(.40,4.094,y-.019,y+.019,5.526,5.56,.008,2),PO,cap=True)
-detail(box(.21,.32,-.44,.44,5.69,5.87,.045,3),IN,cap=True)
+for y in (-.544,.544):
+    detail(box(.482,4.094,y-.011,y+.011,5.526,5.56,.006,2),PO,cap=True)
+detail(box(.21,.32,-.44,.44,5.783,5.922,.04,3),IN,cap=True)
 # 台阶底托、两段机芯与换石滑钮。顶桥右端在磨轮上方留出间隙。
 detail(box(.458,4.119,-.522,.522,SEAM,5.723,.052,4),PO)
+# 机芯从底托上表面起独立成组。合盖时保留外露的底托、滚轮和整个铰座。
+housing=set(bpy.data.objects)
 detail(box(.481,4.090,-.493,.493,5.704,5.755,.018,2),BR)
 # 轴套穿过底托，两只轮子分别卡在轴肩上。
 for x,y,r,lo,hi in ((3.82,-.196,.228,5.393,5.51),(3.70,-.020,.242,5.732,5.816),(3.70,-.020,.188,6.30,6.38)):
@@ -228,14 +230,15 @@ for a,b in ((.495,1.738),(1.947,3.34)):
 detail(box(1.751,1.933,-.454,.454,5.69,6.213,.026,3),DK)
 detail(box(1.766,1.921,-.508,.508,5.853,6.299,.036,3),PO)
 detail(box(1.753,1.934,-.474,.474,6.13,6.296,.016,2),BR)
-# 右端的止挡与铆钉。
-detail(box(3.918,4.091,.105,.328,5.738,5.934,.04,3),BR)
-detail(disc((4.005,5.909),.063,.067,.313,24),PO,.012)
+# 右端止挡和铆钉退到火石轮齿顶圆以外。
+detail(box(3.967,4.091,.218,.402,5.738,5.934,.033,3),BR)
+detail(disc((4.021,5.909),.055,.195,.418,24),PO,.010)
 q=np.linspace(0,1,13)[1:]
 ss=lambda a,b,t:a+(b-a)*(3*t*t-2*t*t*t)
 topc=[(.487,6.725),(1.92,6.721)]+[(1.92+1.02*t,ss(6.721,6.816,t)) for t in q]
-topc+=[(3.063,6.809)]+[(3.063+.307*t,ss(6.809,6.660,t)) for t in q]+[(3.914,6.647),(4.054,6.57)]
-lever=prism([(.487,6.345),(4.054,6.345)]+topc[::-1],-.502,.502)
+# 顶桥右端沿以铰链销为圆心的轨迹收进去，给盖子的内壁让出间隙。
+topc+=[(3.063,6.809)]+[(3.063+.307*t,ss(6.809,6.660,t)) for t in q]+[(3.914,6.647),(3.958,6.59),(4.004,6.407)]
+lever=prism([(.487,6.345),(4.004,6.345)]+topc[::-1],-.502,.502)
 boo(lever,prism(fil([(1.015,-.191),(1.985,-.191),(1.985,.191),(1.015,.191)],.188,9),6.445,7.2,ax='z'))
 soft(lever,.034,4)
 lever.data.materials.append(PO); lever.data.materials.append(BR)
@@ -253,6 +256,43 @@ def wheel():
     for z in Z:
         for a in range(n): t=2*math.pi*a/n; k=.5+.5*math.cos(t*44); h=.5+.5*math.cos((z-SEAM)*2*math.pi/.062); r=r0-.022*(1-k*h); vs.append((3.70+r*math.cos(t),-.02+r*math.sin(t),z))
     F=[(i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j) for i in range(59) for j in range(n)]; me=bpy.data.meshes.new('w'); me.from_pydata(vs,[],F); me.materials.append(DK); [setattr(p,'use_smooth',True) for p in me.polygons]; return link(me,'w')
+def check_fit(parts):
+    # 用导出后的坐标检查合盖、开盖和中间行程。两轮由前端现车，
+    # 用它们最外面的齿尖、圆钉扫过的柱面核对各自的转动间隙。
+    from mathutils.bvhtree import BVHTree
+    def tree(vertices,faces):
+        return BVHTree.FromPolygons(vertices.tolist(),faces.tolist(),all_triangles=True)
+    def gather(cap):
+        verts=[]; faces=[]
+        for (group,kind),(_,points,idx) in parts.items():
+            if (group=='lid') != cap: continue
+            faces.extend(np.array(idx).reshape(-1,3)+len(verts))
+            verts.extend(np.array(points)[:,:3]*(8/32767))
+        return np.array(verts),np.array(faces)
+    body,tri=gather(False)
+    top,lid_tri=gather(True)
+    fixed=tree(body,tri)
+    n=64
+    for name,x,z,r,lo,hi in [('侧轮',RX,-RY,RR+.011,2.27,SEAM-.027),
+                              ('火石轮',3.70,.020,.337,5.7685,6.3315)]:
+        ring=np.array([(x-BW/2+r*math.cos(t),y,z+r*math.sin(t))
+                       for y in (lo,hi) for t in np.arange(n)*math.tau/n])
+        sides=[]
+        for i in range(n):
+            j=(i+1)%n
+            sides.extend([(i,j,i+n),(i+n,j,j+n)])
+        sides=np.array(sides)
+        assert not fixed.overlap(tree(ring,sides)),name+' 与机芯或壳体相交'
+        tri=np.vstack((tri,sides+len(body)))
+        body=np.vstack((body,ring))
+    fixed=tree(body,tri)
+    pin=np.array((PV[0]-BW/2,PV[1],0))
+    for angle in np.linspace(0,1.36,181):
+        c,s=math.cos(angle),math.sin(angle)
+        moved=(top-pin)@np.array(((c,s,0),(-s,c,0),(0,0,1)))+pin
+        if fixed.overlap(tree(moved,lid_tri)):
+            raise ValueError(f'盖子在 {math.degrees(angle):.2f} 度与机身相交')
+
 if not EX: wheel()
 else:
     import json
@@ -262,7 +302,9 @@ else:
     bpy.context.view_layer.update()
     for o in list(bpy.data.objects):
         if o.type!='MESH' or any(m and m.name.split('.')[0] in('sky','clear') for m in o.data.materials): continue
-        me=o.data; me.transform(o.matrix_world); me.calc_loop_triangles(); cn=[tuple(c.vector) for c in me.corner_normals]; grp='lid' if o==lid or o.get('cap') else 'body'
+        me=o.data; me.transform(o.matrix_world); me.calc_loop_triangles()
+        cn=[tuple(c.vector) for c in me.corner_normals]
+        grp='lid' if o==lid or o.get('cap') else 'body' if o in housing else 'core'
         for t in me.loop_triangles:
             m=me.materials[t.material_index].name.split('.')[0]; k=NAME.get(m,m)
             V,I,ix=by.setdefault((grp,k),({},[],[]))
@@ -270,6 +312,7 @@ else:
                 p=me.vertices[me.loops[l].vertex_index].co; n=cn[l]; key=(round((p.x-BW/2)/8*32767),round(p.z/8*32767),round(-p.y/8*32767),round(n[0]*127),round(n[2]*127),round(-n[1]*127))
                 if key not in V: V[key]=len(I); I.append(key)
                 ix.append(V[key])
+    check_fit(by)
     for (grp,k),(V,I,ix) in by.items():
         a=np.array(I); pos=a[:,:3].astype('<i2').tobytes(); nor=np.concatenate([a[:,3:],np.zeros((len(a),1),int)],1).astype('i1').tobytes(); assert len(a)<65536
         J.append([grp,k,len(a),len(ix)]); B+=pos+(b'\0'*(-len(pos)%4))+nor+np.array(ix,'<u2').tobytes()+(b'\0\0' if len(ix)%2 else b'')

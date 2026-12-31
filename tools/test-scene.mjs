@@ -231,11 +231,13 @@ const open = async () => {
   if (!z.open) swipe(z.group,0);
   await until(() => z.canStrike);
   await settle();
+  assert(z.rub[1].parent.visible && app.set.U.uCap.value.w > 1.3);
 };
 const shut = async () => {
   click(kit.goB);
   await until(() => !z.open && !cg.flameGo && z.gap < .01);
   await settle();
+  assert(!z.rub[1].parent.visible && app.set.U.uCap.value.w === 0);
 };
 await settle();
 await open();
@@ -254,6 +256,21 @@ await until(() => cg.flame > .92);
 assert.equal(app.view.yaw,pose);
 assert(z.flame.visible && z.flame.quaternion.angleTo(z.group.quaternion)<1e-6);
 assert(axle().distanceTo(original)<1e-6,"黑轮的轴心必须固定");
+// 火舌的两股气流都应留在采样盒内。稳态的点烟目标在不同摆动相位仍能碰到热区。
+const {uT,uOn,uProfile} = z.flame.material.uniforms;
+const aim = z.aim(point(z.group)), initialAim = aim.clone();
+uOn.value = 1;
+z.flame.geometry.computeBoundingBox();
+for (let i=0; i<600; i++) {
+  uT.value = i/15;
+  z.heat(uT.value,1);
+  const p = uProfile.value;
+  assert(Math.max(p.x,p.y) < z.flame.geometry.boundingBox.max.y);
+  assert(z.touches(aim,.374),"满焰接触区随气流漂出烟头");
+}
+assert(aim.equals(initialAim),"接触检查不能改写烟头坐标");
+uOn.value = .12;
+assert(!z.touches(aim,.374),"刚出火，尚不能点烟");
 for (const yaw of [1.2,-2.8,pose]) {
   app.view.yaw = app.goal.yaw = yaw;
   await frame();
@@ -261,6 +278,12 @@ for (const yaw of [1.2,-2.8,pose]) {
   assert(z.flame.quaternion.angleTo(z.group.quaternion)<1e-6);
 }
 await shut();
+await open();
+// 轻点侧轮再立即合盖，已经排队的点火不能穿盖延迟执行。
+swipe(z.wheel,0);
+swipe(z.group,0);
+await settle();
+assert(!cg.flameGo && !cg.flame && !z.open);
 await open();
 swipe(z.wheel,0);
 await until(() => cg.flameGo);

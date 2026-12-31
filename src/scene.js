@@ -381,6 +381,11 @@ export async function mount(kit) {
   function draw(mirror = true) {
     scene.environmentIntensity = 0.92 - dim * 0.52; if (zip) zip.lit(1 - dim * 0.30); holo.lit(1 - dim * 0.32); if (th.bright) cigSide.envMapIntensity = live.rod.material.envMapIntensity = th.bright[1] * (1 - dim * 0.3); const far = th.set.lamp?.[2] || 1; sun.position.copy(KEY).multiplyScalar(far); set.U.uKey.value.set(sun.position.x, sun.position.y - GROUND, sun.position.z); sun.intensity = 232 * far * far * (1 - dim * 0.72) * (th.set.lamp?.[1] || 1); sun.color.setHex(th.set.lamp?.[0] || 0xfff3e4); set.U.uDim.value = 1 - dim * 0.62; set.back.material.uniforms.uDim.value = 1 - dim * 0.5; root.visible = away < 0.995; root.position.set(-15 * away - 1.2 * back, up, -2 * away - 9 * back); root.rotation.y = view.yaw; if (mode === "lighter") zip.group.rotation.set(0, view.yaw, 0);
     const F = set.U.uFoot.value, T = set.U.uTurn.value, foot = (i, on, x, z, hx, hz, yaw, r, h) => { F[i].set(x, z, on ? hx : 0, hz); T[i].set(Math.cos(yaw), Math.sin(yaw), r, h); }, zg = zip?.group; foot(0, root.visible, root.position.x, root.position.z, W / 2, D / 2, view.yaw, 0.09, up); if (zg) foot(1, zg.visible, zg.position.x, zg.position.z, size().w / 2, size().d / 2, zg.rotation.y, zip.size ? 0.09 : 0.24, Math.max(0, zg.position.y - size().h / 2 - GROUND)); { const { r, half = r, turn = 0, round = r } = tray.userData; foot(2, tray.visible, tray.position.x, tray.position.z, half, half, turn, round, Math.max(0, tray.position.y - GROUND)); } set.U.uTall.value.set(H, zip?.open ? size().split : size().h, tray.userData.tall || 1.1); if (th.set.moon) { set.U.uCut.value.set(0, 0, tray.userData.cut || 0); const [a, b] = set.U.uRod.value, g = live.group; if (g.visible) for (const [v, y] of [[a, CL / 2], [b, tail_()]]) { live.middle(y, v).applyQuaternion(g.quaternion).add(g.position); v.y -= GROUND; } set.U.uRodR.value = g.visible ? CR : 0; set.U.uRodK.value = 1 - THREE.MathUtils.smoothstep(b.y, 1.5, 4); } // 烟拿在手里悬着就不落影子，按进烟灰缸才有
+    if (th.set.moon) {
+      const cap = set.U.uCap.value;
+      cap.w = 0;
+      if (zg?.visible && zip.shadow) set.U.uTall.value.y = zip.shadow(cap);
+    }
     // 近看时改用镜头变焦。继续前推会让近裁剪面切过拿在手里的烟。
     const zoom = mode === "smoke" ? 1 : view.zoom, optical = Math.max(1, zoom / 1.25);
     if (cam.zoom !== optical) { cam.zoom = optical; cam.updateProjectionMatrix(); }
@@ -651,7 +656,7 @@ export async function mount(kit) {
       const to = from.clone().add(local(zip.aim(V()))).sub(local(live.end(V())));
       await run(span(420), t => g.position.lerpVectors(from,to,ease(t)));
       // 减少动态效果会缩短移近的动画，仍给火焰一次长到烟头的时间。
-      if (!dead && cg.flameGo && u.uOn.value < .8) await wait(120);
+      if (!dead && cg.flameGo && !zip.touches(live.end(tmp),CR)) await wait(120);
       if (!cg.flameGo || !zip.touches(live.end(tmp),CR)) return missed();
     } else await wait(span(420));
     if (dead) return;

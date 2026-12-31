@@ -15,11 +15,30 @@ function air(t) {
 }
 
 export function read(buf) {
-  const v = new DataView(buf), n = v.getUint32(0, true), { parts, win } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); let o = 4 + n;
-  const out = parts.map(([group, kind, verts, tris]) => { const p = new Int16Array(buf, o, verts * 3); o += verts * 6; o += -o & 3; const q = new Int8Array(buf, o, verts * 4); o += verts * 4; const ix = new Uint16Array(buf, o, tris); o += tris * 2; o += -o & 3; return { group, kind, p, q, ix }; });
-  if (o !== buf.byteLength) throw Error("star.bin 数据损坏"); return { parts: out, win };
+  const n = new DataView(buf).getUint32(0, true);
+  const { parts, win } = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+  let offset = 4 + n;
+  // 顶点、法线和索引各按四字节对齐，与 Blender 导出的顺序一致。
+  function take(ArrayType, count) {
+    const view = new ArrayType(buf, offset, count);
+    offset += view.byteLength;
+    offset += -offset & 3;
+    return view;
+  }
+  const out = parts.map(([group, kind, vertices, indices]) => ({
+    group, kind, p: take(Int16Array, vertices * 3), q: take(Int8Array, vertices * 4),
+    ix: take(Uint16Array, indices),
+  }));
+  if (offset !== buf.byteLength) throw Error("star.bin 数据损坏");
+  return { parts: out, win };
 }
-export async function loadStar() { const [neb, sky, mesh] = await gather([color("neb"), color("stars", { aniso: 8 }), decoded(own("star.bin"), read)]); return { star: true, neb, sky, mesh, sheen: { value: 1 }, flow: { value: 0 } }; }
+
+export async function loadStar() {
+  const [neb, sky, mesh] = await gather([
+    color("neb"), color("stars", { aniso: 8 }), decoded(own("star.bin"), read),
+  ]);
+  return { star: true, neb, sky, mesh, sheen: { value: 1 }, flow: { value: 0 } };
+}
 
 // 月面环境几乎全黑。保留真实的金属反射，用两块柔光面勾出银边，随视线滑过曲面。
 // 顶桥横向细磨，壳体缎光，徽记和倒角同为银色，抛光程度更高。
@@ -147,10 +166,30 @@ function lacquer(T, env) {
   };
   return m;
 }
-function pane(P, side) { // 窗里那块漆
-  const g = new THREE.ShapeGeometry(new THREE.Shape(P.map(([x, y]) => new THREE.Vector2(x, y)))), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, (side > 0 ? p.getX(i) : -p.getX(i)) / W + 0.5, p.getY(i) / H); // 背面是同一片天，左右反过来
-  if (side < 0) g.rotateY(Math.PI); g.translate(0, 0, side * (D / 2 - 0.012)); return g;
+function pane(P, side) {
+  const outline = new THREE.Shape(P.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ShapeGeometry(outline);
+  const { position: p, uv } = g.attributes;
+  // 背面共用同一片星空，左右翻转。盖子和机身使用相同的漆层坐标。
+  for (let i = 0; i < p.count; i++) uv.setXY(i, side * p.getX(i) / W + .5, p.getY(i) / H);
+  if (side < 0) g.rotateY(Math.PI);
+  return g.translate(0, 0, side * (D / 2 - .012));
 }
+
+function unpack({ p, q, ix }) {
+  const g = new THREE.BufferGeometry();
+  const positions = new Float32Array(p.length), normals = new Float32Array(p.length);
+  for (let i = 0; i < p.length; i++) positions[i] = p[i] / 32767 * 8;
+  for (let i = 0, j = 0; i < q.length; i += 4, j += 3) {
+    const x = q[i], y = q[i+1], z = q[i+2], len = Math.hypot(x, y, z) || 1;
+    normals[j] = x / len; normals[j+1] = y / len; normals[j+2] = z / len;
+  }
+  g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  g.setIndex(new THREE.BufferAttribute(ix.slice(), 1));
+  return g;
+}
+
 // 相邻圆环的第一点只在握持区逐层转动，两端抛光套筒的母线保持笔直。
 function turning(rings, n, eyes = false) {
   const p = [], ix = [];
@@ -223,7 +262,15 @@ function grinder() {
 }
 
 export function buildStar(T, env) {
-  const group = new THREE.Group(), inner = new THREE.Group(), lid = new THREE.Group(), lidIn = new THREE.Group(); inner.position.y = -H / 2; group.add(inner); lid.position.set(...PIN, 0); lidIn.position.copy(lid.position).negate(); lid.add(lidIn); inner.add(lid);
+  const group = new THREE.Group(), inner = new THREE.Group();
+  const lid = new THREE.Group(), lidIn = new THREE.Group();
+  inner.position.y = -H / 2;
+  group.add(inner);
+  lid.position.set(...PIN, 0);
+  lidIn.position.copy(lid.position).negate();
+  lid.add(lidIn); inner.add(lid);
+  const core = new THREE.Group();
+  inner.add(core);
   const M = {
     frame: silver(T,env,"frame",.235,.83), polish: silver(T,env,"polish",.143,.94),
     hatch: silver(T,env,"hatch",.22,1.14), relief: silver(T,env,"relief",.115,1.02),
@@ -234,24 +281,62 @@ export function buildStar(T, env) {
     dark: plain(env,{color:0x484649,metalness:.72,roughness:.33},"dark"),
     brass: plain(env,{color:0xcf9d55,roughness:.24},"brass"), sky: lacquer(T,env),
   };
-  const add = (g, m, p = inner) => { const o = new THREE.Mesh(g, m); p.add(o); return o; }, solid = [];
-  for (const { group: g, kind, p, q, ix } of T.mesh.parts) { const b = new THREE.BufferGeometry(), f = new Float32Array(p.length), n = new Float32Array((q.length / 4) * 3); for (let i = 0; i < p.length; i++) f[i] = (p[i] / 32767) * 8; for (let i = 0; i < q.length / 4; i++) { const x = q[i * 4], y = q[i * 4 + 1], z = q[i * 4 + 2], l = Math.hypot(x, y, z) || 1; n.set([x / l, y / l, z / l], i * 3); } b.setAttribute("position", new THREE.BufferAttribute(f, 3)); b.setAttribute("normal", new THREE.BufferAttribute(n, 3)); b.setIndex(new THREE.BufferAttribute(ix.slice(), 1)); solid.push(add(b, M[kind], g === "lid" ? lidIn : inner)); }
-  for (const [g, side, P] of T.mesh.win) solid.push(add(pane(P, side), M.sky, g === "lid" ? lidIn : inner));
-  const stand = new THREE.Group(), wheel = new THREE.Group(); stand.position.set(ROLL.x, (ROLL.y0 + ROLL.y1) / 2, ROLL.z); stand.rotation.x = -Math.PI / 2; stand.add(wheel); inner.add(stand); // wheel 转的是 rotation.z，跟老打火机一样，只是立起来了
-  const drum = add(roller(),M.roll,wheel);
-  drum.rotation.x = Math.PI/2;
+  const solid = [];
+  function add(geometry, material, parent) {
+    const mesh = new THREE.Mesh(geometry, material);
+    parent.add(mesh);
+    return mesh;
+  }
+  const parent = name => name === "lid" ? lidIn : name === "core" ? core : inner;
+  for (const part of T.mesh.parts) solid.push(add(unpack(part), M[part.kind], parent(part.group)));
+  for (const [name, side, path] of T.mesh.win) solid.push(add(pane(path, side), M.sky, parent(name)));
+
+  // 立起局部转轴，使 wheel.rotation.z 沿用通用打火机的接口。
+  const stand = new THREE.Group(), wheel = new THREE.Group();
+  stand.position.set(ROLL.x, (ROLL.y0 + ROLL.y1) / 2, ROLL.z);
+  stand.rotation.x = -Math.PI / 2;
+  stand.add(wheel); inner.add(stand);
+  const drum = add(roller(), M.roll, wheel);
+  drum.rotation.x = Math.PI / 2;
   // 两根轴分别固定在支架上，传递转角，不传递位移。
-  const grind = add(grinder(),M.dark,inner);
-  grind.position.set(3.70-W/2,6.05,.020);
+  const grind = add(grinder(), M.dark, core);
+  grind.position.set(3.70 - W / 2, 6.05, .020);
   const turnWheel = angle => { wheel.rotation.z = angle; grind.rotation.y = angle; };
-  const own_ = new Map(); group.traverse((o) => { if (o.material?.envMap) own_.set(o.material, o.material.envMapIntensity); });
-  let lidAt = 0, lidGo = 0, lidV = 0, struck = true; const turn = () => { lid.rotation.z = lidAt * OPEN; }, front = solid.filter((o) => o.material === M.frame || o.material === M.sky);
+  const materials = Object.values(M);
+  const lights = materials.filter(m => m.envMap).map(m => [m, m.envMapIntensity]);
+  const probe = new THREE.Vector3();
+  let lidAt = 0, lidGo = 0, lidV = 0, struck = true;
+  const turn = () => {
+    lid.rotation.z = lidAt * OPEN;
+    // 合盖时完全遮住机芯，避免极窄的反光面在正视角透过漆面。
+    core.visible = lidAt > .002;
+  };
+  turn();
   const me = {
-    hit: null, group, wheel, turnWheel, parts: [...solid, drum, grind], rub: [drum, grind], voice: "cling", flame: buildTwin(), size: { w: W, h: H, d: D, split: SEAM }, frame: { open: { h: 14.2, w: 9.6, x: -0.75, y: 1.7 }, shut: { h: 10.4, w: 7.2, x: 0, y: 0 } }, stand: { x: -0.56, rise: 0.775, frame: { h: 11.4, w: 8.0, x: 0.05, y: 0.55 } }, // 点烟时立在地上，不悬着：烟跟着抬高 rise，镜头照 frame 取景
-    body: front[0], lidOut: front.find((o) => o.parent === lidIn), get open() { return lidGo > 0.5; }, get gap() { return lidAt; },
-    drop() { group.removeFromParent(); me.flame.removeFromParent(); me.flame.geometry.dispose(); me.flame.material.dispose(); group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); free(T.sky); free(T.neb); },
-    lit(k) { for (const [m, v] of own_) m.envMapIntensity = v * k; T.sheen.value = k; },
+    hit: null, group, wheel, turnWheel, parts: [...solid, drum, grind], rub: [drum, grind],
+    voice: "cling", flame: buildTwin(), size: { w: W, h: H, d: D, split: SEAM },
+    frame: { open: { h: 14.2, w: 9.6, x: -.75, y: 1.7 }, shut: { h: 10.4, w: 7.2, x: 0, y: 0 } },
+    // 点烟时立在地上，烟跟着抬高 rise，镜头照 frame 取景。
+    stand: { x: -.56, rise: .775, frame: { h: 11.4, w: 8, x: .05, y: .55 } },
+    body: solid.find(o => o.material === M.frame && o.parent === inner),
+    lidOut: solid.find(o => o.material === M.frame && o.parent === lidIn),
+    get open() { return lidGo > .5; },
+    get gap() { return lidAt; },
+    drop() {
+      group.removeFromParent(); me.flame.removeFromParent();
+      me.flame.geometry.dispose(); me.flame.material.dispose();
+      for (const part of me.parts) part.geometry.dispose();
+      for (const m of materials) m.dispose();
+      free(T.sky); free(T.neb);
+    },
+    lit(k) { for (const [m, v] of lights) m.envMapIntensity = v * k; T.sheen.value = k; },
     flow(t) { T.flow.value = t; },
+    shadow(cap) {
+      // 机身的投影到顶桥。另把翻盖的中心、半高和实际转角交给月面。
+      const a = lid.rotation.z, x = PIN[0], h = (H - SEAM) / 2;
+      cap.set(x * (1 - Math.cos(a)) - h * Math.sin(a), SEAM - x * Math.sin(a) + h * Math.cos(a), h, a);
+      return a > 0 ? 6.70 : H;
+    },
     get canStrike() { return lidGo === 1 && struck && lidAt > .86; },
     set(v) {
       if (lidGo === v) return;
@@ -261,7 +346,7 @@ export function buildStar(T, env) {
     wick(v) { return inner.localToWorld(v.copy(BURNER)); },
     spark(v) { return inner.localToWorld(v.set(3.37-W/2,6.185,.215)); },
     // 点烟和着色器共用火口坐标、焰高、侧风和分叉量。
-    aim(v) { return inner.localToWorld(v.set(.095,1.67,.028).add(BURNER)); },
+    aim(v) { return inner.localToWorld(v.set(.055,1.67,.028).add(BURNER)); },
     heat(t,on) {
       const {uProfile,uLean,uPull,uBreath} = me.flame.material.uniforms, up = .055+.945*on;
       const gust = air(.92*t) + .51*air(2.3*t+7);
@@ -275,14 +360,21 @@ export function buildStar(T, env) {
       uBreath.value.set(air(2*t)*3, .08*air(4*t+11), .92+.18*air(8*t+19));
     },
     touches(point,radius) {
-      const {x,y,z} = inner.worldToLocal(point).sub(BURNER);
-      const {uProfile,uOn} = me.flame.material.uniforms, p = uProfile.value;
+      const {x,y,z} = inner.worldToLocal(probe.copy(point)).sub(BURNER);
+      const {uProfile,uOn,uT,uPull,uBreath} = me.flame.material.uniforms;
       if (uOn.value < .8 || y < .18) return false;
+      // 与下方 tongue() 的中心线一致，按烟丝端面所在的高度取样。
+      const p = uProfile.value, t = uT.value;
+      const sway = .091*Math.sin(y*2.6-t*9) + .058*Math.sin(y*4.9-t*15.7+1);
+      const drift = .036*Math.sin(y*3.2-t*7.3+uBreath.value.x);
       return [-1,1].some(sign => {
         const q = y / (sign < 0 ? p.x : p.y);
+        if (q > .98) return false;
         const gap = .16 - .072*THREE.MathUtils.smoothstep(q,.09,.67) + p.w*q*q;
-        const axis = sign*gap + p.z*q*q;
-        return q <= .98 && Math.hypot(x-axis,z) < radius;
+        const curl = Math.sin(7.1*q-t*5.4+sign*1.4);
+        const axis = sign*gap + (p.z+.037*curl)*q*q + sway*q;
+        const depth = (.053*curl+.11*uPull.value)*q*q + drift*q;
+        return Math.hypot(x-axis,z-depth) < radius;
       });
     },
     step(dt) {

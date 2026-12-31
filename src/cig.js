@@ -160,18 +160,47 @@ export class Sparks {
   // 侧轮的火星沿机芯方向掠过火口，方向跟随机身转向。
   strike(from, to) {
     for (let i = 0; i < 12; i++) {
-      const speed = 9 + Math.random() * 6;
+      const speed = 8.8 + Math.random() * 6.4;
       this.p.push({
         x: from.x, y: from.y, z: from.z,
         vx: (to.x-from.x)*speed + (Math.random()-.5)*2.5,
-        vy: (to.y-from.y)*speed + 2.2 + Math.random()*3.8,
-        vz: (to.z-from.z)*speed + (Math.random()-.5)*3,
-        age: 0, life: .056 + Math.random()*.069,
+        vy: (to.y-from.y)*speed + 1.7 + Math.random()*6,
+        vz: (to.z-from.z)*speed + (Math.random()-.5)*4.6,
+        age: 0, life: .063 + Math.random()*.059, trail: .0016 + Math.random()*.0041,
       });
     }
     if (this.p.length > this.N) this.p.splice(0,this.p.length-this.N);
   }
   clear() { this.p.length = 0; this.o.visible = false; }
   burst(v, n, power = 1, dx = -1) { for (let i = 0; i < n; i++) this.p.push({ x: v.x, y: v.y, z: v.z, vx: (dx * (2 + Math.random() * 7) + (Math.random() - 0.5) * 5) * power, vy: (1.5 + Math.random() * 7) * power, vz: (Math.random() - 0.3) * 7 * power, age: 0, life: 0.12 + Math.random() * 0.34 }); while (this.p.length > this.N) this.p.shift(); }
-  step(dt) { const s = dt / 1000; this.p = this.p.filter((q) => (q.age += s) < q.life); for (let i = 0; i < this.N; i++) { const q = this.p[i], j = i * 2; if (!q) { this.a.setXYZ(j, 0, 0, -99); this.a.setXYZ(j + 1, 0, 0, -99); continue; } q.vy -= 22 * s; const px = q.x, py = q.y, pz = q.z; q.x += q.vx * s; q.y += q.vy * s; q.z += q.vz * s; const k = 1 - q.age / q.life; this.a.setXYZ(j, px - q.vx * 0.012, py - q.vy * 0.012, pz); this.a.setXYZ(j + 1, q.x, q.y, q.z); this.c.setXYZ(j, 3 * k, k, 0.05); this.c.setXYZ(j + 1, 9 * k, 5.5 * k, 2 * k); } this.a.needsUpdate = this.c.needsUpdate = true; this.o.visible = this.p.length > 0; return this.o.visible; }
+  step(dt) {
+    const s = dt / 1000;
+    this.p = this.p.filter(q => (q.age += s) < q.life);
+    for (let i = 0; i < this.N; i++) {
+      const q = this.p[i], j = i * 2;
+      if (!q) {
+        this.a.setXYZ(j, 0, 0, -99);
+        this.a.setXYZ(j + 1, 0, 0, -99);
+        continue;
+      }
+      q.vy -= 22 * s;
+      const px = q.x, py = q.y, pz = q.z;
+      q.x += q.vx * s; q.y += q.vy * s; q.z += q.vz * s;
+      const k = 1 - q.age / q.life;
+      if (q.trail) {
+        // 侧轮的碎屑速度快。尾迹只占最后几毫秒，长度与设备的帧间隔无关。
+        const tail = Math.min(q.age, q.trail);
+        this.a.setXYZ(j, q.x - q.vx*tail, q.y - q.vy*tail, q.z - q.vz*tail);
+        this.c.setXYZ(j, 1.3*k, .32*k, .03*k);
+      } else {
+        this.a.setXYZ(j, px - q.vx * .012, py - q.vy * .012, pz);
+        this.c.setXYZ(j, 3*k, k, .05);
+      }
+      this.a.setXYZ(j + 1, q.x, q.y, q.z);
+      this.c.setXYZ(j + 1, 9*k, 5.5*k, 2*k);
+    }
+    this.a.needsUpdate = this.c.needsUpdate = true;
+    this.o.visible = this.p.length > 0;
+    return this.o.visible;
+  }
 }
