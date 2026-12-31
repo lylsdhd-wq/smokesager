@@ -8,7 +8,7 @@ def lay(u0,v0,k,xr,yr): return cv2.GaussianBlur(cv2.remap(i,keep(u0*w+X*k,0,w-1,
 LOW=.905; kg=w/30; ridge=(LOW-.797)*h/kg # 远处的月面：整张图横着正好 30 厘米；山脊离地平线 ridge 厘米
 g=lay(.5,LOW,kg,.10,(.745,1,.03)); l=(g@col(.3,.59,.11))[...,None]; g=l*.72*col(1.01,1,.965)+g*.28; g=g/(1+np.maximum(g-.10,0)*3.2) # 颜色收成灰粉，亮斑压下去，跟近处的地是一块
 base=cv2.GaussianBlur(g,(0,0),U*1.6); t=ss(1.5,.2,Y)[...,None]; g=g*(1-t)+base*t; g=g*ss(ridge+.95,ridge+.45,Y)[...,None] # 贴着地平线的那截化开，不留条纹
-R,EX,EY,GL=7.9,.3,8.3,1.35; ke=.502*w/R; dx,dy=X-EX,Y-(EY+R); d=np.hypot(dx,dy) # 地球：最低点在 EY 厘米，稍微偏右一点点
+R,EX,EY,GL=7.9,.3,9.4,1.35; ke=.502*w/R; dx,dy=X-EX,Y-(EY+R); d=np.hypot(dx,dy) # 地球：最低点在 EY 厘米，稍微偏右一点点
 # 原图里地球只露出下半颗，还越往上越黑，镜头一抬就断。上半颗从下半颗亮的地方取云补上：每块换个方向，横着按那一行的弦长收放（边上的蓝圈就对得上），一块叠一块化开
 def half(x,y): return cv2.GaussianBlur(cv2.remap(i,(.5*w+x*R*ke).astype(np.float32),(.6655*h-R*ke-y*R*ke).astype(np.float32),cv2.INTER_AREA,borderMode=cv2.BORDER_REFLECT),(0,0),.8)
 x,y=dx/R,dy/R; bow=lambda v: np.sqrt(np.clip(1-v*v,.02,1)); lift=lambda v: (1+2.2*ss(-.62,-.22,v))[...,None]
