@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { calm } from "./metal.js";
 import { fromCanvas } from "./tex.js";
 
-export const corner=.139, bevel=.032;
+export const corner=.036, bevel=.030; // 定稿的盒子是硬挺的直角，棱上只磨掉 0.3 毫米
 const gap=.003, seamWidth=.088;
 const clamp=t=>Math.max(0,Math.min(t,1));
 
@@ -13,7 +13,7 @@ function sleeveGeometry(f,dz,seam){
   const r=corner+gap,b=bevel+gap;
   const geo=new THREE.BoxGeometry(2,2,2,40,12,18);
   const {position:p,normal:n}=geo.attributes;
-  const edge=[0,b*.28,b*.62,b,r*.48,r*.72,r,.28];
+  const edge=[0,b*.28,b*.62,b,b+(r-b)*.4,b+(r-b)*.7,r,.28];
   function grid(steps,width,end=true) {
     const limit=edge.length-1,run=steps-(end?2:1)*limit;
     return Array.from({length:steps+1},(_,i)=>{

@@ -15,28 +15,44 @@ def save(name, im, quality):
     im.save(OUT / (name+'.webp'), quality=quality, method=5)
 
 
-def panel(name, size, scales, q):
-    # 皮面三通道依次是高低、粗糙度、金属。
-    def read(suffix=''):
-        im = Image.open(HERE/'box'/(name+suffix+'.webp')).convert('L' if suffix else 'RGB')
-        return im
-    save(name, read().resize(size, RESAMPLE), q)
-    if scales:
-        dims = tuple(round(d*scales) for d in size)
-        if name == 'flap':
-            mask = read('-metal').resize(dims, RESAMPLE)
-            data = Image.merge('RGB', (Image.new('L',dims,128),mask.point(lambda p:151-p*43/255),mask))
-        else:
-            data = Image.merge('RGB', tuple(read('-'+tag).resize(dims, RESAMPLE) for tag in ('height','rough','metal')))
-        save(name+'-p', data, 68)
+def panel(name, size, q):
+    save(name, Image.open(HERE/'box'/(name+'.webp')).convert('RGB').resize(size, RESAMPLE), q)
+
+
+def relief(name, scale=.64, q=46):
+    """皮面的起伏。四格拼一张灰图：横斜率、纵斜率、粗糙度、金属。
+
+    皮纹是一粒半毫米的小鼓包，直接存高低图，压缩的噪点比它还大，装进应用就成了一块黑板。
+    斜率把这点起伏放大了存，压完还留得住九成。高低图按 README 的单位读：0 到 1 合 0.44 毫米。
+    皮面那部分的粗糙度换成「沟有多深」：粒和粒之间的沟黑下去，离远了才看得出一粒一粒。
+    定稿粗糙度里大片的深浅不带进来，转盒子时会变成一块块油斑。
+    """
+    from scipy.ndimage import gaussian_filter as blur
+    def read(tag):
+        return np.asarray(Image.open(HERE/'box'/f'{name}-{tag}.webp').convert('L'),np.float32)/255
+    def fit(a):
+        w,h = (round(d*scale/2)*2 for d in a.shape[::-1])
+        return np.asarray(Image.fromarray(a).resize((w,h), RESAMPLE))
+    z, rough, metal, tone = read('height'), read('rough'), read('metal'), np.asarray(Image.open(HERE/'box'/(name+'.webp')).convert('L'),np.float32)/255
+    groove = blur(z,5)-z
+    groove = (groove/np.percentile(groove,96)).clip(0,1)
+    skin = blur(((metal<.05)&(blur(tone,1)<.3)).astype(np.float32),1)
+    rough = rough*(1-skin)+(.34+.3*groove)*skin
+    k, zz = .044*200*scale, fit(z)
+    cells = np.gradient(zz,axis=1)*k*.5+.5, np.gradient(zz,axis=0)*k*.5+.5, fit(rough), fit(metal)
+    atlas = np.block([[cells[0],cells[1]],[cells[2],cells[3]]]).clip(0,1)
+    save(name+'-d', Image.fromarray(np.uint8(atlas*255+.5)).convert('RGB'), q)
 
 
 def paper():
     for face in ('front','back','lid-inside','side-open','side-hinge','end-tip','end-logo','flap'):
         w,h = Image.open(HERE/'box'/(face+'.webp')).size
-        panel(face, (round(w*.8), round(h*.8)), .68 if face != 'flap' else .55, 89)
+        panel(face, (round(w*.8), round(h*.8)), 89)
+        if face != 'flap': relief(face)
+    mask = Image.open(HERE/'box'/'flap-metal.webp').convert('L').resize((1060,506), RESAMPLE)
+    save('flap-p', Image.merge('RGB', (Image.new('L',mask.size,128),mask.point(lambda p:151-p*43/255),mask)), 68)
     for lang in ('jp','en'):
-        panel('card-'+lang,(1971,911),0,92)
+        panel('card-'+lang,(1971,911),92)
     # 细烟已按应用方向排好，三张图原样复制，保留字面和银纹的分辨率。
     for tag in ('c', 'f', 'h'):
         name = f'slim-{tag}.webp'

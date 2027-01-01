@@ -24,7 +24,7 @@ const tile = (th, n, a, b, k, srgb = true) => {
   t.repeat.set(n * 1.4, n); return t;
 };
 export async function prepareLook(renderer, U, th, cfg, book, fonts, parts, reuse) {
-  if (th.format?.flat) return prepareFolio(th, parts);
+  if (th.format?.flat) return prepareFolio(U, th, parts);
   const { sheet, cig, neck, foil, tape } = parts;
   const stock = plain(th, cfg), stockSide = same(th.LOOK, cfg, side), stockNeck = cfg.base === th.LOOK.base;
   const full = (sheet && !stock) || (cig && !stockSide) || (neck && th.neck && !stockNeck);

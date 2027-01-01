@@ -16,12 +16,12 @@ const PI = Math.PI;
 export const leafAngle = 114 * PI/180;
 
 
-async function art(name, detail = false) {
-  const t = await color(name + (detail ? "-p" : ""), { srgb: !detail, aniso: 8 });
-  t.wrapS = THREE.ClampToEdgeWrapping;
-  t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
-}
+const clamped = t => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+const art = async name => clamped(await color(name, { aniso: 8 }));
+// 皮面配起伏图，银徽页配金属遮罩，说明书只有印色。
+const under = async (U, name) => name.startsWith("card") ? null
+  : name==="flap" ? clamped(await color("flap-p", { srgb:false, aniso:8 }))
+  : clamped(await U.planes(name+"-d"));
 
 // 原稿的 u 沿圆周重复，v=1 是银嘴。颜色、粗糙度与金属、高低分别读取。
 async function slimMap(tag) {
@@ -30,9 +30,9 @@ async function slimMap(tag) {
   return t;
 }
 
-export async function prepareFolio(th, { sheet, cig }) {
+export async function prepareFolio(U, th, { sheet, cig }) {
   const [panels, side, slab] = await gather([
-    sheet ? gather(faces.map(name => gather([art(name), name.startsWith("card") ? null : art(name,true)]))) : null,
+    sheet ? gather(faces.map(name => gather([art(name), under(U,name)]))) : null,
     cig ? gather(["c","f","h"].map(slimMap)) : null,
     sheet ? color("stone",{srgb:false}) : null,
   ]);
@@ -47,15 +47,15 @@ export async function prepareFolio(th, { sheet, cig }) {
   } catch (e) { q.drop(); throw e; }
 }
 
-// 一个浅盘从外面板连续绕到内壁。长边贴图横跨合缝，开合时仍与底座各自对齐。
+// 一个浅盘从外面板连续绕到内壁。盖子的外棱和两边的合缝露出皮子底下的灰，定稿里这几道线把盒形勾出来。长边贴图横跨合缝，开合时仍与底座各自对齐。
 function shell({width:w, depth:d, height:h, lid, wall}, top) {
   const joint=h-lid, base=top?h:0, sign=top?-1:1, edge=joint-sign*.01, half=w/2, span=d/2;
-  const groups=Array.from({length:8},()=>[]), p=[], n=[], uv=[];
+  const groups=Array.from({length:9},()=>[]), p=[], n=[], uv=[];
   const coord = [
     (x,y,z)=>[.5+x/w,.5-z/d], (x,y,z)=>[.5+x/w,.5+z/d],
     (x,y,z)=>[.5+x/w,y/h], (x,y,z)=>[.5-x/w,y/h],
     (x,y,z)=>[.5-z/d,y/h], (x,y,z)=>[.5+z/d,y/h],
-    (x,y,z)=>[.5+x/(w-2*wall),.5+z/(d-2*wall)], ()=>[0,0]
+    (x,y,z)=>[.5+x/(w-2*wall),.5+z/(d-2*wall)], ()=>[0,0], ()=>[0,0]
   ];
   function tri(m,a,b,c) {
     const dot=V().subVectors(b.at,a.at).cross(V().subVectors(c.at,a.at)).dot(a.normal);
@@ -85,16 +85,16 @@ function shell({width:w, depth:d, height:h, lid, wall}, top) {
   const b=bevel;
   for(let j=0;j<=4;j++){
     const a=j*PI/8;
-    loop(base+sign*b*(1-Math.cos(a)),b*(1-Math.sin(a)),a,j<3?outer:null,j===0?outer:null);
+    loop(base+sign*b*(1-Math.cos(a)),b*(1-Math.sin(a)),a,top?8:j<3?outer:null,j===0?outer:null);
   }
   loop(edge-sign*b,0,PI/2);
   for(let j=1;j<=4;j++){
     const a=j*PI/8;
-    loop(edge-sign*b*(1-Math.sin(a)),b*(1-Math.cos(a)),PI/2+a,j<3?null:7);
+    loop(edge-sign*b*(1-Math.sin(a)),b*(1-Math.cos(a)),PI/2+a,8);
   }
   for(let j=0;j<=3;j++){
     const a=j*PI/6;
-    loop(edge-sign*b*(1-Math.cos(a)),wall-b*(1-Math.sin(a)),PI+a,7);
+    loop(edge-sign*b*(1-Math.cos(a)),wall-b*(1-Math.sin(a)),PI+a,8);
   }
   loop(base+sign*(wall+b),wall,PI*1.5,7);
   for(let j=1;j<=3;j++){
@@ -139,16 +139,18 @@ export function folioSlots(f) {
 export function buildFolio(f, panels, coat) {
   const {width:w,depth:d,height:h,wall,lid,inset,neck}=f;
   const group=new THREE.Group(), pivot=new THREE.Group(), deck=new THREE.Group();
-  const mats=panels.slice(0,7).map(([map,data],i)=>leather(map,data,.027,i<6?coat:null));
+  const sizes=[[w,d],[w,d],[w,h],[w,h],[d,h],[d,h],[w-2*wall,d-2*wall]];
+  const mats=panels.slice(0,7).map(([map,data],i)=>leather(map,data,sizes[i],i<6?coat:null));
   // 两张薄塑料片都是细哑面。压低薄片反光，徽章仍按原稿的金属遮罩单独反射。
   const satin=opts=>new THREE.MeshPhysicalMaterial({roughness:.56,specularIntensity:.59,...opts});
   const [foil,mask]=panels[7];
   const leafFace=satin({map:foil,roughness:1,roughnessMap:mask,metalness:1,metalnessMap:mask});
   const jp=satin({map:panels[8][0]}), en=satin({map:panels[9][0]});
   const ink=new THREE.MeshStandardMaterial({color:0x19191a,roughness:.63});
+  const edge=new THREE.MeshStandardMaterial({color:new THREE.Color(.085,.090,.100),roughness:.42});
   const white=satin({color:0xd4d2cc,roughness:.80,specularIntensity:.45});
   const paperEdge=new THREE.MeshStandardMaterial({color:0xbbb6ab,roughness:.76});
-  mats.push(ink);
+  mats.push(ink,edge);
   const box=new THREE.Mesh(shell(f,false),mats), cap=new THREE.Mesh(shell(f,true),mats);
   box.name="village-base";cap.name="village-lid";deck.name="village-deck";
   const j=h-lid;

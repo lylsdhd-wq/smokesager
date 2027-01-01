@@ -78,18 +78,49 @@ void main(){
  float veil = .0012 * two + uCr * .03 + fo.g * .008; spec = min(spec, 1.7); gl_FragColor = vec4((vec3(.95, .975, 1.) * spec + vec3(.82, .88, .96) * veil) * uFade, clamp(veil * 2. + spec * .55, 0., .92) * uFade); }` });
 }
 
-// 120s 的六面各有独立的压纹。R 为高低（满幅 0.32 mm），G 为粗糙度，B 为烫银。
-// 皮纹和镶件在同一张 UV 上，转动盒子时高光能穿过同一行字。
-export function leather(map, detail, bumpScale, coat) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 1,
-    roughnessMap: detail, metalnessMap: detail, bumpMap: detail, bumpScale });
-  if (!coat) return m;
+// 120s 的黑皮。relief 四路依次是横斜率、纵斜率、粗糙度、烫银，size 是这一面的厘米数。
+// 定稿是大柔光板照出来的：皮纹每一粒朝向不同，柔光落在上面才一粒亮一粒暗。应用的环境光太匀，照不出来，
+// 所以给盒子单独配两块柔光板，只照皮面，桌上别的东西不受影响。
+export const softbox = { value: 1 };
+export function leather(map, relief, size, coat) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   m.onBeforeCompile = s => {
-    s.uniforms.uFilm = coat.uFilm; s.uniforms.uAmt = coat.uAmt;
+    Object.assign(s.uniforms, { uRelief: { value: relief }, uSoft: softbox, uGrit: grit, uCalm: calm,
+      uFilm: coat?.uFilm || { value: 0 }, uAmt: coat?.uAmt || { value: 0 } });
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uFilm, uAmt;")
-      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor * (uFilm < .5 ? 1.12 : .68), .16, .82);`)
+      .replace("#include <map_pars_fragment>", `#include <map_pars_fragment>
+        ${GRIT}
+        uniform sampler2D uRelief; uniform float uFilm, uAmt, uSoft;
+        vec2 cm(){ return vMapUv * vec2(${size[0].toFixed(3)}, ${size[1].toFixed(3)}); }
+        vec3 pressed(vec3 N, vec2 slope){ // 按厘米算的坐标，往贴图的右边和下边各倾斜多少
+          vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 u = dFdx(cm()), v = dFdy(cm());
+          vec3 p = cross(b, N), q = cross(N, a), T = p * u.x + q * v.x, B = p * u.y + q * v.y;
+          float k = max(dot(T, T), dot(B, B)); return k > 0. ? normalize(N - (T * slope.x + B * slope.y) * inversesqrt(k)) : N; }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        vec4 hide = texture2D(uRelief, vMapUv, -.7); // 一粒皮纹只有三四个像素宽，默认的缩图会把它抹平
+        float foil = hide.a;
+        { float ink = dot(diffuseColor.rgb, vec3(.3, .59, .11)); // 银件凹处的深色留住，家徽才有雕出来的层次
+          diffuseColor.rgb = mix(diffuseColor.rgb * .62, mix(vec3(ink), diffuseColor.rgb, .35) * mix(.22, 1.22, smoothstep(.05, .46, ink)), foil); }`)
+      .replace("#include <roughnessmap_fragment>", `
+        float roughnessFactor = clamp(hide.b * (uFilm < .5 ? 1. : mix(.68, 1., foil)), .16, .9);`)
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = foil;")
+      .replace("#include <normal_fragment_maps>", `
+        normal = pressed(normal, (hide.xy - .5) * 2.);
+        ${SAND("cm()", "foil", .20)}`)
+      .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
+        { float r0 = material.roughness; IncidentLight board; board.visible = true;
+          vec3 nx = dFdx(normal), ny = dFdy(normal);
+          float vary = min(.35 * (dot(nx, nx) + dot(ny, ny)), .12) + (1. - uCalm) * .03;
+          material.roughness = min(1., pow(r0 * r0 * r0 * r0 + .010 + vary, .25)); // 柔光板有面积，高光跟着散开
+          // 粒和粒之间的细沟粗糙度最高，光进不去。离远了法线会被平均掉，沟还是得黑着，皮才有一粒一粒的样子
+          float lit = uSoft * mix(1. - .94 * smoothstep(.345, .52, hide.b), .42, foil);
+          board.direction = normalize(vec3(-.22, .72, .66)); board.color = vec3(1., .96, .90) * 2.5 * lit;
+          RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          board.direction = normalize(vec3(.75, .10, .62)); board.color = vec3(.92, .95, 1.) * .8 * lit;
+          RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          board.direction = normalize(vec3(-.12, -.95, .30)); board.color = vec3(1., .93, .88) * 1.8 * lit;
+          RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+          material.roughness = r0; }`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
         if (uFilm > 1.5) {
           vec3 r = reflect(-normalize(vViewPosition), normal);
@@ -101,6 +132,6 @@ export function leather(map, detail, bumpScale, coat) {
             * uAmt * glint * (uFilm > 3.5 ? .31 : .024) * (1. - metalnessFactor);
         }`);
   };
-  m.customProgramCacheKey = () => "leather";
+  m.customProgramCacheKey = () => "leather-" + size;
   return m;
 }
