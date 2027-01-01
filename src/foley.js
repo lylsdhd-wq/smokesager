@@ -341,6 +341,12 @@ export const FOLEY = {
     air(1250, .22, u => ease(u*12) * Math.exp(-5*u) * (1-u)**2);
     for (let t = 22; t < 260; t += 16 + random()*34) ring(t, 720 + random()*1500, .05*Math.exp(-t/120)*(.5+random()), 2.4);
   }],
+  // 夫人的爪子：刀带起一阵风，碰到烟的那一下是长钢刃的一声「铮」，尾音细细地散掉。不刺耳
+  claw: [2, 960, .026, .15, ({air, ring, random}) => {
+    air(2100, .34, u => u < .13 ? ease(u/.13)**2 * (1 - ease((u-.09)/.04)*.6) : .4*Math.exp(-26*(u-.13)));
+    const hz = 2380 + random()*160;
+    for (const [k, g, d] of [[1, .050, 92], [1.006, .034, 84], [1.52, .040, 70], [2.31, .026, 52], [3.17, .014, 34], [.41, .018, 40]]) ring(88, hz*k, g, d);
+  }],
   stub_brass: stub("brass", "patina"),
   stub_china: stub("china", "ceramic"),
   // 烟头压在铁皮上，只有很轻的一声闷响，剩下是灰和纸在铁面上蹭。

@@ -19,7 +19,8 @@ import { sfx, loop, link, warm } from "./sound.js";
 import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
 import { buildLive, foiled, onPaper, pearl, ashLump, Sparks, Crumbs, standard, CL, CR } from "./cig.js";
-import { buildCoffret, slimKit, slender, creased, BOX } from "./coffret.js";
+import { buildCoffret, slimKit, slender, creased, shade, BOX } from "./coffret.js";
+import { buildClaws, REACH } from "./claws.js";
 import { el, key, face as dress, row, words, dots, slider, sheet as openSheet } from "./ui.js";
 import { url, own, decoded, use, staging } from "./store.js";
 import { planTour, sampleTour, steadyTour } from "./showcase.js";
@@ -179,7 +180,10 @@ export async function mount(kit) {
       roll?.drop(); const [map, orm, high] = q.side, std = { roughness: 1, metalness: 1, map, metalnessMap: orm, roughnessMap: orm, bumpMap: high, bumpScale: 1.1 };
       const sideM = slender(foiled(new THREE.MeshStandardMaterial(std))), plugM = new THREE.MeshStandardMaterial({ color: 0xd8d4cb, roughness: 0.95 }), leafM = new THREE.MeshStandardMaterial({ roughness: 0.72, vertexColors: true, map: q.leaf });
       const leaf = leafEnd(way.CR, -way.CL / 2), geo = capped(way.body, way.plug, leaf), skins = creased(geo, way.body), own = buildLive(sideM, plugM, way.plug, leaf, way); slender(own.rodM); own.dress(leafM);
-      roll = { live: own, sideM, drop() { own.group.removeFromParent(); own.group.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); geo.dispose(); for (const [g] of skins) g.dispose(); for (const m of [sideM, plugM, leafM]) m.dispose(); discard([q.side, q.leaf]); roll = null; } };
+      // 灭烟时切下来飞走的那一小截：自己带着火、灰和一点黑纸，切口朝上。爪子和烟放下以后的影子也在这里
+      const SNIP = 3.2, scrap = new THREE.CylinderGeometry(way.CR, way.CR, SNIP, 40, 50, true), face = leafEnd(way.CR, -SNIP / 2).rotateX(Math.PI), none = new THREE.BufferGeometry(), dusk = Object.assign(leafM.clone(), { color: new THREE.Color(0.22, 0.2, 0.18) }), chip = buildLive(sideM, dusk, face, none, { CL: SNIP, CR: way.CR, MAX: SNIP - 0.4, body: scrap }), claws = buildClaws(), under = shade(way.CL, way.CR * 2);
+      { const uv = scrap.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 0.1 + uv.getY(i) * SNIP / way.CL); } slender(chip.rodM); chip.dress(leafM); chip.long = SNIP; world.add(chip.group, claws.group, under);
+      roll = { live: own, sideM, chip, claws, under, drop() { claws.drop(); under.removeFromParent(); under.geometry.dispose(); under.material.dispose(); chip.group.removeFromParent(); own.group.removeFromParent(); own.group.add(chip.group); own.group.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); geo.dispose(); for (const [g] of skins) g.dispose(); for (const m of [sideM, plugM, leafM]) m.dispose(); discard([q.side, q.leaf]); roll = null; } };
       world.remove(live.group); live = own; live.group.visible = false; world.add(live.group);
       nest = { parent: crate.bed, geo, out: geo, fine: geo, coat: [sideM, plugM, leafM] };
       for (const [i, c] of cigs.entries()) { [c.skin, c.twirl] = skins[i % skins.length]; c.cig = true; c.spot = crate.homes[i]; c.home = c.spot.p; c.row = c.spot.row; c.col = c.spot.col; c.homeQ = crate.laid.clone(); }
@@ -488,7 +492,7 @@ export async function mount(kit) {
       }
     }
     if (haze.shades?.on) haze.shades.behind(live, cam, world, set.res.h); set.last.uniforms.uT.value = now(); haze.u.uGlow.value = cg.lit || cg.stubbing ? live.S.heat : cg.flame * 0.5;
-    set.U.uFire.value.set(fire.position.x, fire.position.y - GROUND, fire.position.z, cg.flame * 5); set.U.uEmber.value.set(ember.position.x, ember.position.y - GROUND, ember.position.z, cg.lit || cg.stubbing ? live.S.heat * 0.5 : 0); set.render(cam, view.pitch, GROUND, { mirror, hide: [hand, ...(haze.shades ? [haze.shades.ink] : []), haze.line, haze.cloud, crumbs.o, sparks.o, ...live.fluff], fog: haze.cloud, ink: haze.shades });
+    set.U.uFire.value.set(fire.position.x, fire.position.y - GROUND, fire.position.z, cg.flame * 5); set.U.uEmber.value.set(ember.position.x, ember.position.y - GROUND, ember.position.z, cg.lit || cg.stubbing ? (roll?.chip.group.visible ? roll.chip : live).S.heat * 0.5 : 0); set.render(cam, view.pitch, GROUND, { mirror, hide: [hand, ...(haze.shades ? [haze.shades.ink] : []), haze.line, haze.cloud, crumbs.o, sparks.o, ...live.fluff], fog: haze.cloud, ink: haze.shades });
   }
   // 面板开着时，镜头按可见的剩余空间取景。旋转和地址栏伸缩都要先更新留白再绘制。
   let panel = null, padId = 0;
@@ -576,9 +580,9 @@ export async function mount(kit) {
         if (S.burnt >= way.MAX && !acting) stub(true);
       }
       cg.d *= Math.exp(-remaining / 0.52);
-      if (cg.lit && !acting) { const p = live.group; if (way.sip) { const want = cg.hold && cg.breath < 1 ? 1 : 0; pull_("p", want, want ? 4.6 : 3.1, Math.min(s, 0.2)); pull_("q", cg.p, 6.5, Math.min(s, 0.2)); led(p, way.RESTING, way.DRAWING, cg.p, cg.q, SIP); } else p.position.lerpVectors(way.RESTING.p, way.DRAWING.p, cg.d); p.position.y += Math.sin(t * 0.9) * 0.05; p.position.x += Math.sin(t * 0.53) * 0.04; if (!way.sip) p.quaternion.slerpQuaternions(way.RESTING.q, way.DRAWING.q, cg.d);
+      if (cg.lit && !acting) { const p = live.group; if (way.sip) { const want = cg.hold && cg.breath < 1 ? 1 : 0; pull_("p", want, want ? 5.6 : 4.2, Math.min(s, 0.2)); pull_("q", cg.p, 8, Math.min(s, 0.2)); led(p, way.RESTING, way.DRAWING, cg.p, cg.q, SIP); } else p.position.lerpVectors(way.RESTING.p, way.DRAWING.p, cg.d); p.position.y += Math.sin(t * 0.9) * 0.05; p.position.x += Math.sin(t * 0.53) * 0.04; if (!way.sip) p.quaternion.slerpQuaternions(way.RESTING.q, way.DRAWING.q, cg.d);
         const k = 1 - Math.exp(-dt / (dragging ? 70 : 380)), x0 = cg.off.x; cg.off.lerp(cg.offGo, k); p.position.add(cg.off); cg.tilt += (clamp((cg.off.x - x0) / Math.max(s, 0.004) * -0.028, -0.5, 0.5) - cg.tilt) * (1 - Math.exp(-dt / 140)); p.quaternion.premultiply(qa.setFromAxisAngle(ZZ, cg.tilt)); afloat(p); }
-      live.update(t); live.group.updateMatrixWorld(true); local(live.coal(tip)); ember.position.set(tip.x, tip.y + 0.2, tip.z + 0.6); ember.intensity = cg.lit || cg.stubbing ? S.heat * 3.4 : 0; if (tray.userData.dust) { const k = tray.userData.dust, g = cg.dust || 0; k.opacity += (g - k.opacity) * Math.min(1, s * 4); }
+      live.update(t); live.group.updateMatrixWorld(true); local(live.coal(tip)); ember.position.set(tip.x, tip.y + 0.2, tip.z + 0.6); ember.intensity = cg.lit || cg.stubbing ? S.heat * 3.4 : 0; if (roll?.chip.group.visible) { const { chip } = roll; chip.update(t); chip.group.updateMatrixWorld(true); local(chip.coal(ember.position)); ember.position.z += 0.5; ember.intensity = chip.S.heat * 3.4; } if (tray.userData.dust) { const k = tray.userData.dust, g = cg.dust || 0; k.opacity += (g - k.opacity) * Math.min(1, s * 4); }
       if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) * (1 - (cg.still || 0)) * (1 - clamp(-cg.vp * 0.9, 0, 0.95)) : cg.last); if (way.sip) for (const q of haze.path) { q.cut ||= cg.still > 0 || cg.vp < -0.55; if (q.cut) q.s *= Math.exp(-dt / 620); } } // 手带着烟走开、或者松手抬起来，留在半空的那一缕没有烟头接着了，自己淡掉，不留一个收口的形状
     } else ember.intensity = 0;
     if (cg.wait) {
@@ -758,7 +762,7 @@ export async function mount(kit) {
   const dish = () => (th.dish === "goblet" ? "glass" : th.dish === "bowl" ? "brass" : th.dish ? "tin" : th.emblem === "star" ? "china" : th.emblem === "shell" ? "brass" : "glass");
   async function toSmoke() {
     const span = clock.sequence(calm ? 120 : Infinity);
-    acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; g.visible = true; if (holo.fits) holo.wear(g); c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0, popped: !!(th.capsule && c.popped) }); bead.uS.value = bead.uH.value = 0; cg.dust = cg.last = 0; Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();
+    acting = true; mode = "smoke"; paint("light"); mood(0.7); const c = held; held = null; c.visible = false; const g = live.group; whole(); g.visible = true; if (holo.fits) holo.wear(g); c.updateWorldMatrix(true, false); world.matrixWorld.clone().invert().multiply(c.matrixWorld).decompose(g.position, g.quaternion, tmp); goal.pitch = LOOKDOWN; vel.yaw = vel.pitch = 0; for (const b of bits) b.visible = false; Object.assign(live.S, { burnt: 0, ash: 0, lit: false, heat: 0, crush: 0, bend: 0, short: 0, popped: !!(th.capsule && c.popped) }); bead.uS.value = bead.uH.value = 0; cg.dust = cg.last = 0; Object.assign(cg, { lit: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, shown: false, tilt: 0 }); cg.off.set(0, 0, 0); cg.offGo.set(0, 0, 0); goal.zoom = 1; haze.clear();
     const a = g.position.clone(), q = g.quaternion.clone(), at = V(-1.02,-.2,-1.5), from = V(9,-1.5,0);
     const end = way.LIGHTING.p.clone();
     if (zip.stand) {
@@ -822,18 +826,18 @@ export async function mount(kit) {
     slideZip(from, zip.press ? V(12,from.y,from.z) : zip.stand ? V(10,from.y+1.6,1) : V(10,-2,1), exitTime, 0, zip.press ? 0 : -.4)
       .then(() => { lighter.visible = false; });
     run(settle, (t) => { tray.position.lerpVectors(V(TRAY.x - 11, TRAY.y, TRAY.z), TRAY, outQ(t)); }, () => sfx.dishLand(dish()));
-    inHand(); if (way.sip) await sweep(way.RESTING, span(1250), V(0.3, 0.5, 0.8)); else { const a = g.position.clone(), q = g.quaternion.clone(); await run(settle, (t) => { const e = ease(t); g.position.lerpVectors(a, way.RESTING.p, e); g.quaternion.slerpQuaternions(q, way.RESTING.q, e); afloat(g); }); } cg.lit = true; cg.breath = 0.55; acting = false; paint();
+    inHand(); if (way.sip) await sweep(way.RESTING, span(1000), V(0.3, 0.5, 0.8)); else { const a = g.position.clone(), q = g.quaternion.clone(); await run(settle, (t) => { const e = ease(t); g.position.lerpVectors(a, way.RESTING.p, e); g.quaternion.slerpQuaternions(q, way.RESTING.q, e); afloat(g); }); } cg.lit = true; cg.breath = 0.55; acting = false; paint();
   }
   async function flick() { if (acting) return; if (way.sip) return tapAsh(); acting = true; cg.hold = false; cg.offGo.set(0, 0, 0); cg.off.set(0, 0, 0); const g = live.group, p = g.position.clone(), q = g.quaternion.clone(), z = V(0, 0, 1), k = new THREE.Quaternion(), over = pose(V(TRAY.x + 0.15, TRAY.y + (tray.userData.wine ? tray.userData.rim + 0.95 : Math.max(2.15, tray.userData.floor + 1.6)), TRAY.z + 0.1), V(-0.62, -0.42, -0.42), 1.2, way.CL), reach = V(0, 1, 0).applyQuaternion(over.q).multiplyScalar(-(live.S.burnt - live.S.ash)); over.p.add(reach); await run(260, (t) => { const e = ease(t); g.position.lerpVectors(p, over.p, e); g.quaternion.slerpQuaternions(q, over.q, e); afloat(g); }); let fell = false; sfx.tap(); await run(330, (t) => { const j = Math.sin(t * Math.PI * 4) * (1 - t) * 0.075; g.quaternion.copy(over.q).premultiply(k.setFromAxisAngle(z, j)); afloat(g); if (t > 0.2 && !fell) { fell = true; drop(true); } }); const now_ = g.position.clone(); await run(300, (t) => { const e = ease(t); g.position.lerpVectors(now_, RESTING.p, e); g.quaternion.slerpQuaternions(over.q, RESTING.q, e); afloat(g); }); acting = false; paint(); }
   // 夫人弹灰：手慢慢带到杯口上面，食指轻轻一点，烟身只颤一下，灰落进酒里，停一停再收回来
   async function tapAsh() {
     acting = true; cg.hold = false; cg.offGo.set(0, 0, 0); cg.off.set(0, 0, 0); const g = live.group, c = tray.position, top = c.y + tray.userData.rim, k = new THREE.Quaternion(), pivot = V();
     const over = facing(V(c.x + 0.1, top + 1.15, c.z + 0.3), V(-0.57, -0.13, -0.81), way.CL); over.p.addScaledVector(V(0, 1, 0).applyQuaternion(over.q), -(live.S.burnt - live.S.ash));
-    await sweep(over, 1150, V(0.2, 0.9, 0.9)); await wait(90);
+    await sweep(over, 860, V(0.2, 0.9, 0.9)); await wait(50);
     const axis = V(0, 0, 1), at = g.position.clone(); pivot.copy(GRIP).applyQuaternion(over.q).add(at); let fell = false; sfx.tap();
-    await run(760, (t) => { // 点下去快，弹回来软，颤两下就停
+    await run(560, (t) => { // 点下去快，弹回来软，颤两下就停
       const j = t < 0.11 ? 0.085 * Math.sin((t / 0.11) * Math.PI * 0.5) : 0.085 * Math.exp(-(t - 0.11) * 7.5) * Math.cos((t - 0.11) * 21); k.setFromAxisAngle(axis, j); g.quaternion.copy(over.q).premultiply(k); g.position.copy(at).sub(pivot).applyQuaternion(k).add(pivot); afloat(g); if (t > 0.1 && !fell) { fell = true; drop(true); } });
-    await wait(160); await sweep(way.RESTING, 1250, V(-0.5, 0.7, 0.9)); inHand(); acting = false; paint();
+    await wait(60); await sweep(way.RESTING, 920, V(-0.5, 0.7, 0.9)); inHand(); acting = false; paint();
   }
   // 掐进烟灰缸：烟头压到缸底，塌下去、折弯，来回捻两三下，松手后倒在缸沿上，再冒一缕烟
   const soot = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: fromCanvas(smudge(), { up: false }), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); soot.renderOrder = 3; soot.visible = false; world.add(soot);
@@ -849,34 +853,54 @@ export async function mount(kit) {
     if (way.gaze) { homing = true; face(true); } // 杯子一让开镜头就跟着回到盒子跟前，一趟走完，不等盒子停了再动
     // 还没散的烟跟着杯子一起走，边走边淡，不能留在原地盖到盒子上
     const plume = way.gaze ? [haze.line, haze.cloud] : [], thick = way.gaze ? [...haze.p.map((q) => [q, "dens", q.dens]), ...haze.path.map((q) => [q, "s", q.s])] : [];
-    const g = live.group, go = [tray, g, soot, ...plume, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(way.sip ? 980 : 620, (t) => { const e = way.sip ? calmly(t) : ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; for (const [q, k, v] of thick) q[k] = v * (1 - Math.min(1, t * 1.25)); crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); for (const o of plume) o.position.x = 0; mode = "pack"; homing = false; if (!way.gaze) goal.pitch = 0.42; acting = false; paint(); keep();
+    const g = live.group, go = [tray, g, soot, ...(roll ? [roll.under] : []), ...plume, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(way.sip ? 860 : 620, (t) => { const e = way.sip ? calmly(t) : ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; for (const [q, k, v] of thick) q[k] = v * (1 - Math.min(1, t * 1.25)); crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; whole(); soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); for (const o of plume) o.position.x = 0; mode = "pack"; homing = false; if (!way.gaze) goal.pitch = 0.42; acting = false; paint(); keep();
   }
-  // 灭在酒里：手把烟带到杯口上面，顺着杯壁慢慢沉进酒里，哧一声，松手，烟靠到杯沿上。不捻，不来回晃，也不急。
-  async function dunk() {
-    const g = live.group, S = live.S, { wine, rim } = tray.userData, c = tray.position, top = c.y + rim, level = c.y + wine.level, R = way.CR, heat = S.heat, tail = V(), at = V(), q0 = g.quaternion.clone(), ash = S.ash, any = () => Math.random() - 0.5;
-    const turn = 0.42, side = V(Math.cos(turn), 0, Math.sin(turn)), lean = (slide, over) => { // 烟头在酒面下、离杯心多远，烟身靠着对面的杯沿哪里
-      const b = c.clone().addScaledVector(side, -slide); b.y = level - 0.55; const e = c.clone().addScaledVector(side, over); e.y = top; const up = e.sub(b).normalize(); return { b, up, q: pose(V(), up.clone().negate(), 0.8, way.CL).q };
+  const whole = () => { if (!roll) return; roll.live.rodM.cut.value = -1; roll.live.raw.position.y = 0; for (const o of [roll.chip.group, roll.claws.group, roll.under]) o.visible = false; };
+  /* 夫人灭烟。元梁的主意：「用夫人这个大爪子把那个燃烧的部分切下来飞进杯子里」「剩下的烟不管抽完没抽完都放在桌子上，然后就退出这个场景」。
+     爪子从右上角伸进来，亮一下刀，往左横着一挥；带火的那一截打着转飞进酒里，哧一声；手里剩下的平放到桌上。 */
+  async function slash() {
+    const g = live.group, S = live.S, { chip, claws, under } = roll, { wine, rim } = tray.userData, c = tray.position, top = c.y + rim, level = c.y + wine.level, any = () => Math.random() - 0.5, rest = way.RESTING, hand = claws.group;
+    const snip = Math.min(S.burnt + 0.5, way.snip), y0 = -way.CL / 2 + snip, K = V(0, y0, 0).applyQuaternion(rest.q).add(rest.p), from = { p: g.position.clone(), q: g.quaternion.clone() }; // K：切在哪
+    const P = (x, y) => hand.position.set(K.x + x, K.y + REACH + y, K.z), HIGH = 3.0, BACK = 0.16, FAR = -0.66;
+    inHand(); hand.visible = true;
+    await run(620, (t) => { const e = calmly(t), d = 1 - (1 - t) ** 3; led(g, from, rest, e, e); afloat(g); P(-0.9 + 1.6 * (1 - d), HIGH + 10 * (1 - d)); claws.swing(-0.16 + 0.12 * (1 - d), 0.35 + 0.65 * calmly(t)); claws.glint.value = -0.25 + 1.0 * t; });
+    await run(260, (t) => { const e = calmly(t); P(-0.9 + 1.1 * e, HIGH + 0.7 * e); claws.swing(-0.16 + (BACK + 0.16) * e, 1 - 0.1 * e); claws.glint.value = 0.75 + 0.6 * t; });
+    sfx.claw();
+    let hit = null; const u0 = BACK / (BACK - FAR);
+    const sever = () => { // 刀刃到了：火、灰和一小圈纸归切下来的那截，手里的剩一个齐齐的切口
+      Object.assign(chip.S, { burnt: chip.long - 0.5, ash: Math.min(S.ash, chip.long - 0.7), lit: true, heat: Math.max(0.9, S.heat) }); chip.rod.material.envMapIntensity = live.rod.material.envMapIntensity;
+      chip.group.quaternion.copy(g.quaternion); chip.group.position.set(0, y0 - chip.long / 2, 0).applyQuaternion(g.quaternion).add(g.position); chip.group.visible = true;
+      live.rodM.cut.value = snip / way.CL; live.raw.position.y = snip; Object.assign(S, { burnt: 0, ash: 0, heat: 0, lit: false }); cg.lit = false; cg.last = 0; cg.still = 1; holo.dim();
+      sparks.burst(K, 16, 0.75, -1); return fly(); };
+    const fly = async () => { // 先往左上抛起来，再落进杯口。过杯沿的时候已经在正上方，不会磕到杯子
+      const o = chip.group, q0 = o.quaternion.clone(), heart = V(0, chip.long / 2 - 0.8, 0), a = heart.clone().applyQuaternion(q0).add(o.position), peak = Math.max(a.y + 1.5, top + 2.1), G = 62, up = Math.sqrt((2 * (peak - a.y)) / G), down = Math.sqrt((2 * (peak - level)) / G), over = up + Math.sqrt((2 * (peak - top - 0.9)) / G), axis = V(0.22, 0.12, 1).normalize(), at = V(), turn = new THREE.Quaternion(); let puffed = 0;
+      await run((up + down) * 1000, (t) => { const s = t * (up + down), k = Math.min(1, s / over), w = 1 - (1 - k) ** 1.35; at.set(a.x + (c.x + 0.1 - a.x) * w, peak - (G * (s - up) ** 2) / 2, a.z + (c.z + 0.15 - a.z) * w); turn.setFromAxisAngle(axis, 8.4 * t); o.quaternion.copy(q0).premultiply(turn); o.position.copy(heart).applyQuaternion(o.quaternion).negate().add(at); if (s > puffed) { puffed += 0.035; whiff(at, 1, 0.26, 0.16); } });
+      o.visible = false; chip.S.heat = 0; cg.stubbing = false; sfx.stub("wine"); wine.ripple(at.x - c.x, at.z - c.z, 0.9);
+      for (let i = 0; i < 9; i++) haze.puff(c.x - 0.1 + any() * 1.5, top - 0.5 - i * 0.05, c.z + any() * 0.8, any() * 0.9, 1.7 + i * 0.42, 0, 1.3 + i * 0.07, 3.4, 1.3 + Math.random() * 0.5, 0.24 - i * 0.012); // 哧一下，一口白汽从杯口散上来
     };
-    const go = lean(0.75, wine.mouth - R - 0.35), end = lean(1.25, wine.mouth - R - 0.06), pin = () => { live.gravity(); live.tipOf(tail).applyQuaternion(g.quaternion); g.position.copy(at).sub(tail); };
-    live.gravity(); const from = live.tipOf(V()).applyQuaternion(q0).add(g.position), above = V(c.x + 0.15, top + 3.3, c.z + 0.2), rise_ = from.clone().add(V(-0.6, 1.5, 1.6));
-    let hit = false;
-    await run(2350, (t) => { // 烟头走一条弯路：先提起来，弯到杯口正上方，再直直地沉进酒里。中间不停，烟身一路跟着立起来
-      const e = calmly(t) * 0.55 + (t * t * (3 - 2 * t)) * 0.45, i = 1 - e; { const k = Math.min(1, t * 1.08); g.quaternion.slerpQuaternions(q0, go.q, calmly(k) * 0.35 + k * k * (3 - 2 * k) * 0.65); }
-      at.set(0, 0, 0).addScaledVector(from, i * i * i).addScaledVector(rise_, 3 * i * i * e).addScaledVector(above, 3 * i * e * e).addScaledVector(go.b, e * e * e); pin(); if (!hit) cg.still = Math.min(1, t * 3); // 手一动烟就扯没了，不在半空留一道折线
-      if (hit || at.y > level) return;
-      hit = true; cg.lit = false; cg.last = cg.still = 0; S.heat = heat * 0.25; S.ash = Math.min(ash, 0.05); sfx.stub("wine"); holo.dim();
-      wine.ripple(at.x - c.x, at.z - c.z, 0.5); for (let i = 0; i < 9; i++) haze.puff(c.x - 0.2 + any() * 1.5, top - 0.5 - i * 0.05, c.z + any() * 0.8, any() * 0.9, 1.7 + i * 0.42, 0, 1.3 + i * 0.07, 3.4, 1.3 + Math.random() * 0.5, 0.24 - i * 0.012); // 哧一下，一口白汽从杯口散上来
-    });
-    S.heat = 0; cg.stubbing = false;
-    await run(760, (t) => { const e = calmly(t); g.quaternion.slerpQuaternions(go.q, end.q, e); at.lerpVectors(go.b, end.b, e); pin(); });
-    await run(440, () => {}); await leave();
+    await run(240, (t) => { // 横着一挥：快到烟跟前才落到这个高度，切过去就往上扬，刀尖从杯口上面掠过
+      const u = t ** 1.6, k = Math.min(1, u / u0), lift = 1 - k * k * (3 - 2 * k), on = Math.max(0, (u - u0) / (1 - u0)); P(0.2 * lift, (HIGH + 0.7) * lift + 1.5 * on ** 1.4); claws.swing(BACK + (FAR - BACK) * u, 0.9); claws.glint.value = 0.35 + 0.8 * t; /* 挥的时候刀身再亮一道 */
+      if (u >= u0) hit ??= sever(); });
+    const off = run(430, (t) => { const e = 1 - (1 - t) ** 4; P(0, 1.5 + 2.2 * e); claws.swing(FAR - 0.5 * e, 0.9 + 0.1 * e); }).then(() => run(300, (t) => { P(0, 3.7 + 13 * t * t); claws.swing(FAR - 0.5, 1); })).then(() => { hand.visible = false; });
+    // 手被带得轻轻一颤
+    const k = new THREE.Quaternion(), Z = V(0, 0, 1), grip = GRIP.clone().applyQuaternion(rest.q).add(rest.p);
+    await run(240, (t) => { k.setFromAxisAngle(Z, 0.045 * Math.sin(t * Math.PI) * (1 - t)); g.quaternion.copy(rest.q).premultiply(k); g.position.copy(rest.p).sub(grip).applyQuaternion(k).add(grip); });
+    // 剩下的平放到桌上：银嘴朝着人，切口朝右上
+    const lay = V(0.64, 0, -0.77).normalize(), flat = facing(V(-2.3, GROUND + way.CR + 0.02, 7.2).addScaledVector(lay, way.CL), lay.clone(), way.CL), v = V(), w = V(), now = { p: g.position.clone(), q: g.quaternion.clone() }, mid = (y0 + way.CL / 2) / 2; let down = false;
+    under.visible = true;
+    await run(880, (t) => {
+      const e = calmly(t); led(g, now, flat, e, late(t, 0.04), V(0, 0.7, 0.4));
+      let sink = 0; for (const y of [y0, way.CL / 2]) sink = Math.max(sink, GROUND + way.CR + 0.02 - v.set(0, y, 0).applyQuaternion(g.quaternion).add(g.position).y); g.position.y += sink;
+      v.set(0, mid, 0).applyQuaternion(g.quaternion).add(g.position); w.set(0, -1, 0).applyQuaternion(g.quaternion); under.position.set(v.x, GROUND + 0.03, v.z); under.rotation.y = Math.atan2(-w.z, w.x); under.scale.x = Math.max(0.05, Math.hypot(w.x, w.z) * (1 - snip / way.CL)); under.material.uniforms.uUp.value = Math.max(0, v.y - GROUND - way.CR) * 1.1;
+      if (!down && t > 0.93) { down = true; sfx.tap(); } });
+    await Promise.all([hit, off, wait(260)]); cg.still = 0; await leave();
   }
   async function stub(self) {
     acting = true;
     // 取消未吐出的一口，正在播的呼吸也在这里收住。短动画也不能把吐气带回烟盒。
     Object.assign(cg, { stubbing: true, hold: false, breath: 0, wait: 0, out: 0, load: 0, len: 0, spit: 0 });
     quiet("inS", "outS");
-    paint("stub"); if (tray.userData.wine) return dunk();
+    paint("stub"); if (way.sip) return slash();
     const g = live.group, S = live.S, a = g.position.clone(), q = g.quaternion.clone(), [px, pz] = tray.userData.spot || [-0.42, -0.22], x = TRAY.x + px, z = TRAY.z + pz, floor = tray.position.y + tray.userData.floor, b0 = S.burnt, long = S.ash, heat = S.heat, az = 37 * DEG, roll = 1.2;
     // 先算好最后倒在哪
     const was = { burnt: b0, ash: long, crush: 0, bend: 0, short: 0 }; Object.assign(S, { burnt: b0 + 0.12, ash: 0.03, crush: 1, bend: 0.62, short: 0.26 }); const end = leanOn(x, z), low = Math.max(43 * DEG, end.el + 11 * DEG); Object.assign(S, was);

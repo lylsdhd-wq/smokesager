@@ -226,6 +226,7 @@ export const sfx = {
   tap: () => play("tap"),
   ash: () => play("ash",1,-.25),
   stub: dish => play("stub_"+dish,1,-.24),
+  claw: () => play("claw",1,.10),
   dish: dish => play("dish_"+dish,1,-.24),
   dishLand: dish => play("dish_"+dish,1,-.24,true),
   bead: () => play("bead"),

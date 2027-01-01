@@ -143,7 +143,7 @@ export function buildLive(side, filterEnd, TOP, LEAF, size = standard) {
     }
     return v.applyQuaternion(group.quaternion).add(group.position);
   };
-  return { group, rod, rodM, S, fluff: [shreds, tuft], middle, gravity, contact,
+  return { group, rod, rodM, raw, S, fluff: [shreds, tuft], middle, gravity, contact,
     // 转成这个朝向时往哪边弯：朝地面那边。floor：缸底多高
     settle(floor) { gravity(); const l = Math.hypot(dv.x, dv.z) || 1; u.uW.value.set(dv.x / l, dv.z / l, S.bend, S.short); u.uF.value.set(-dv.x, -dv.y, -dv.z, floor - group.position.y); }, tipOf: (v) => middle(-CL / 2 + S.burnt - S.ash, v), dress(leaf) { rodM.map = side.map; rodM.metalnessMap = rodM.roughnessMap = side.metalnessMap; rodM.bumpMap = side.bumpMap; rodM.bumpScale = side.bumpScale; rodM.needsUpdate = true; raw.material = leaf; },
     update(t) { gravity(); u.uT.value = t; u.uL.value = S.lit || S.burnt > 0 ? 1 : 0; u.uB.value = -CL / 2 + S.burnt; u.uE.value = u.uB.value - S.ash; u.uG.value = S.heat; u.uK.value = S.crush; const on = S.burnt > 0; plug.visible = on; { const n = shreds.geometry.index.count / 42, at = (y) => Math.max(0, Math.min(n, Math.floor(((y + CL / 2 + 0.05) / (MAX + 0.4)) * n))), i0 = at(u.uE.value - 0.12), i1 = at(u.uB.value + 0.06); shreds.geometry.setDrawRange(i0 * 42, (i1 - i0) * 42); } /* 烟丝是按高低排的，只画烧到的那一截 */ shreds.visible = tuft.visible = on && S.crush < 0.35; tuft.position.y = u.uE.value + 0.02; raw.visible = !on; },

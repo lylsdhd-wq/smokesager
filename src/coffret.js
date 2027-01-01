@@ -176,7 +176,7 @@ function supple(o) {
 }
 
 // 纸躺在桌上的影子：挨着桌面的时候又窄又实，拿起来就散开、淡掉
-function shade(w, d) {
+export function shade(w, d) {
   const u = { uSize: { value: new THREE.Vector2(w / 2, d / 2) }, uUp: { value: 0 } }, o = new THREE.Mesh(new THREE.PlaneGeometry(w + 5, d + 5).rotateX(-PI / 2), new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, toneMapped: false,
     vertexShader: "varying vec2 q; void main(){ q = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
@@ -252,12 +252,12 @@ function lining(sign) {
 const SPLIT = (SLIM.SEAM - 0.0005) / SLIM.CL;
 /* 烟支。银嘴、烫字、黑杆都要有一道柔光才立得起来；光收窄、两边压暗，六毫米粗也不显胖 */
 export function slender(m) {
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.twirl = { value: 0 }; // 烟纸那一截绕着转多少，点着的那支用
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.twirl = { value: 0 }; m.cut = { value: -1 }; // twirl：烟纸那一截绕着转多少，点着的那支用。cut：从点火那头切掉几成
   m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r); s.uniforms.uSoft = softbox; s.uniforms.uTwirl = m.twirl; const grain = "if (sv > .02) {"; if (!s.fragmentShader.includes(grain)) throw Error("细烟：银砂的写法变了");
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTwirl;").replace("#include <uv_vertex>", `#include <uv_vertex>
- if (uv.y < ${SPLIT.toFixed(7)}) { vMapUv.x += uTwirl; vMetalnessMapUv.x += uTwirl; vRoughnessMapUv.x += uTwirl; vBumpMapUv.x += uTwirl; }`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uSoft;")
+    was.call(m, s, r); s.uniforms.uSoft = softbox; s.uniforms.uTwirl = m.twirl; s.uniforms.uCut = m.cut; const grain = "if (sv > .02) {"; if (!s.fragmentShader.includes(grain)) throw Error("细烟：银砂的写法变了");
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTwirl; varying float vLong;").replace("#include <uv_vertex>", `#include <uv_vertex>
+ vLong = uv.y; if (uv.y < ${SPLIT.toFixed(7)}) { vMapUv.x += uTwirl; vMetalnessMapUv.x += uTwirl; vRoughnessMapUv.x += uTwirl; vBumpMapUv.x += uTwirl; }`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uSoft, uCut; varying float vLong;").replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n if (vLong < uCut) discard;")
       .replace(grain, `sv *= vMapUv.y < ${(1 - SLIM.TIP / SLIM.CL).toFixed(4)} ? .16 : .42; ${grain}`) // 银嘴是哑银，只留一点点砂；银字多留些
       .replace("#include <lights_fragment_maps>", `
  { float r0 = material.roughness, silver = smoothstep(.06, .40, metalnessFactor), foil = silver * (1. - metalnessFactor); IncidentLight board; board.visible = true; material.roughness = mix(r0, max(.33, r0 - .12), silver); // 哑银：中间一道柔光，往两边沉下去
@@ -354,5 +354,5 @@ export function creased(geo, body) {
 /* 这一款的烟：身子照定稿的形状，盒里、手里、点着用同一个 */
 export function slimKit() {
   const body = slimSide(THREE), plug = slimPlug(THREE);
-  return { CL: SLIM.CL, CR: SLIM.CR, MAX: SLIM.MAX, body, plug };
+  return { CL: SLIM.CL, CR: SLIM.CR, MAX: SLIM.MAX, snip: SLIM.SEAM - 0.05, body, plug }; // snip：最多切到哪，再往后就是滤嘴
 }

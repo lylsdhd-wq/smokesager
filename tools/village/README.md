@@ -50,7 +50,7 @@
 - 二十支烟的暗纹不一样，是七份转了角度的形状（`creased`），贴图只有一套。
 - `stone.py` 照 `table-candle.jpg` 画旧大理石：R 底色深浅，G 石花，B 磨旧的程度，四边连得上。`src/marble.js` 管颜色、倒影和影子。`rooms.py` 出大厅背景 `hall` 和大厅的灯 `light`。`env-m.webp` 是打火机和酒杯自己的光，别动。
 - `package.py` 后面加 `walls`、`sheets`、`rose`、`smokes` 只做一样：盒子六面、纸和银字、挡纸上的黑玫瑰、细烟。
-- 手动灭烟与自然燃尽共用触酒动作，碰到酒就灭，很短，这支丢掉，随后镜头和盒子一趟回来。
+- 手动灭烟与自然燃尽共用一个动作：夫人的爪子把带火的一截切下来，飞进酒杯里灭掉，剩下的平放在桌上，随后镜头和盒子一趟回来，这支丢掉。
 - 酒杯优先对准 `goblet-*.jpg` 中能看到的部分。手套挡住的托底、垂珠和柄上花纹按元梁补的四面图延续。银托、杯身、酒液分件。酒量按旧液面以下的内壁体积减半，含弯月面约 16.31 ml。生成器算出的高度同时供酒面、落灰和湿熄使用。
 - `goblet.py` 根据参考机位和截面标定尺寸，调用 `goblet_mesh.py` 在 Blender 中建模。银饰按 `goblet_chasing.py` 的曲线走向起伏，`goblet_capture.py` 排除手套和遮挡面并采样银面。应用读取 `goblet.bin` 和 `goblet-silver.webp`。文件解包后保留全部量化顶点和纹理通道。
 - 打火机的结构和验证见 [ronson.md](ronson.md)。日常只改应用代码时，执行下面最后两条。重做资源用 Python 3、NumPy、SciPy、Pillow、OpenCV 和 Blender 4.3，在项目根目录运行。

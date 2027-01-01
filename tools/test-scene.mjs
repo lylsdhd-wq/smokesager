@@ -436,8 +436,12 @@ await frame(4000);
   app.cg.hold = false; app.wake(); await pass(400); assert(cg.p>.3,"不会一下弹回去"); await pass(5000); assert(off(way.RESTING)<.15,"放回原来拿着的地方，不蹭着桌子");
   const from = now; click(boxKit.goB); await until(() => !app.acting); assert(now-from>2500 && now-from<5000,"弹灰不赶："+Math.round(now-from)); await pass(60); assert(off(way.RESTING)<.2,"弹完回到原来拿着的地方，不跳一下"); }
 const before = now; click(boxKit.backB);
-await until(() => app.mode==="pack" && !app.acting);
-assert(now-before > 3500 && now-before < 6000,"灭在酒里不赶也不拖，用了 "+Math.round(now-before)+" 毫秒");
+// 爪子把带火的一截切下来，飞进酒里；剩下的平放到桌上再退场
+{ let claws; app.scene.traverse(o => { if (o.name==="claws") claws = o; }); const { live, cg } = app, near = [new Vector3(), new Vector3()];
+  await until(() => claws.visible); await until(() => live.rodM.cut.value>0); assert(!cg.lit && live.S.burnt===0,"火跟着切下来的那截走，手里只剩齐齐的切口"); assert(now-before<1400);
+  await until(() => app.away<1); assert(!claws.visible,"退场前爪子已经收走"); near.forEach((v,i) => v.set(0,i ? 6 : -6,0).applyQuaternion(live.group.quaternion)); assert(Math.abs(near[0].y-near[1].y)<.05,"剩下的烟平放在桌上"); }
+await until(() => app.mode==="pack" && !app.acting); assert.equal(app.live.rodM.cut.value,-1,"下一支是完整的");
+assert(now-before > 3500 && now-before < 6000,"灭烟不赶也不拖，用了 "+Math.round(now-before)+" 毫秒");
 assert(app.crate===box && box.base.geometry===shell,"抽完回来不能重建盒子");
 assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
 assert(box.sheets.every(o => o.visible));
