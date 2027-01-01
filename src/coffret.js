@@ -207,9 +207,11 @@ function lining(sign) {
 
 /* 烟支。银嘴、烫字、黑杆都要有一道柔光才立得起来；光收窄、两边压暗，六毫米粗也不显胖 */
 export function slender(m) {
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey;
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.twirl = { value: 0 }; // 烟纸那一截绕着转多少，点着的那支用
   m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r); s.uniforms.uSoft = softbox; const grain = "if (sv > .02) {"; if (!s.fragmentShader.includes(grain)) throw Error("细烟：银砂的写法变了");
+    was.call(m, s, r); s.uniforms.uSoft = softbox; s.uniforms.uTwirl = m.twirl; const grain = "if (sv > .02) {"; if (!s.fragmentShader.includes(grain)) throw Error("细烟：银砂的写法变了");
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTwirl;").replace("#include <uv_vertex>", `#include <uv_vertex>
+ if (uv.y < ${(SLIM.SEAM / SLIM.CL).toFixed(5)}) { vMapUv.x += uTwirl; vMetalnessMapUv.x += uTwirl; vRoughnessMapUv.x += uTwirl; vBumpMapUv.x += uTwirl; }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uSoft;")
       .replace(grain, `sv *= vMapUv.y < ${(1 - SLIM.TIP / SLIM.CL).toFixed(4)} ? .16 : .42; ${grain}`) // 银嘴是哑银，只留一点点砂；银字多留些
       .replace("#include <lights_fragment_maps>", `
@@ -292,6 +294,15 @@ export function buildCoffret(q) {
     },
   };
   out.reset(); moveLid(0); show(false); return out;
+}
+
+// 烟纸皱的地方，每支转到不一样的角度，排在一起才不像复印的。只换贴图坐标，别的都共用。回来 [形状, 转了多少]
+export function creased(geo, body) {
+  const n = body.attributes.position.count, seam = SLIM.SEAM / SLIM.CL;
+  return [0, 0.38, 0.76, 0.14, 0.52, 0.9, 0.28].map((t) => {
+    const g = new THREE.BufferGeometry(), uv = geo.attributes.uv.clone(); for (const k of ["position", "normal", "color"]) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.groups = geo.groups;
+    for (let i = 0; i < n; i++) if (uv.getY(i) < seam - 1e-5) uv.setX(i, uv.getX(i) + t); g.setAttribute("uv", uv); return [g, t];
+  });
 }
 
 /* 这一款的烟：身子照定稿的形状，盒里、手里、点着用同一个 */

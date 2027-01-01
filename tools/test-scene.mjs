@@ -398,8 +398,8 @@ const boxLoaded = app.rest(); // 酒杯的网格要解压，多给几轮真时�
 for (let i=0; !app.ready && i<20000; i++) { if (i%20===0) await frame(); await setImmediate(); }
 await boxLoaded; assert(app.ready,"扁盒没有准备好");
 const idle = () => until(() => !app.acting), step = async () => { app.next(); await idle(); };
-const box = app.crate, shell = box.base.geometry, { CR:thick } = app.way, { RING:ring, TIP:mouth } = SLIM;
-assert.equal(ring.toFixed(2),(mouth-ring).toFixed(2),"黑烟纸和黑滤嘴必须一样长");
+const box = app.crate, shell = box.base.geometry, { CR:thick } = app.way, { SEAM:seam, TIP:mouth } = SLIM;
+assert.equal(seam.toFixed(2),(mouth-seam).toFixed(2),"黑烟纸和黑滤嘴必须一样长");
 assert.equal(thick,.30,"细烟直径 6 毫米");
 await step(); await step(); await frame(1500); await settle();
 const pages = () => box.pages;

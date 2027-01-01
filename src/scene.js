@@ -19,7 +19,7 @@ import { sfx, loop, link, warm } from "./sound.js";
 import { line, isOn, setSound, getVolume, setVolume } from "./engine.js";
 import { buildLighter, loadLighter, buildFlame, LW, LH, LD } from "./lighter.js";
 import { buildLive, foiled, onPaper, pearl, ashLump, Sparks, Crumbs, standard, CL, CR } from "./cig.js";
-import { buildCoffret, slimKit, slender, BOX } from "./coffret.js";
+import { buildCoffret, slimKit, slender, creased, BOX } from "./coffret.js";
 import { el, key, face as dress, row, words, dots, slider, sheet as openSheet } from "./ui.js";
 import { url, own, decoded, use, staging } from "./store.js";
 import { planTour, sampleTour, steadyTour } from "./showcase.js";
@@ -174,11 +174,11 @@ export async function mount(kit) {
     if (q.side) {
       roll?.drop(); const [map, orm, high] = q.side, std = { roughness: 1, metalness: 1, map, metalnessMap: orm, roughnessMap: orm, bumpMap: high, bumpScale: 1.1 };
       const sideM = slender(foiled(new THREE.MeshStandardMaterial(std))), plugM = new THREE.MeshStandardMaterial({ color: 0xd8d4cb, roughness: 0.95 }), leafM = new THREE.MeshStandardMaterial({ roughness: 0.72, vertexColors: true, map: q.leaf });
-      const leaf = leafEnd(way.CR, -way.CL / 2), geo = capped(way.body, way.plug, leaf), own = buildLive(sideM, plugM, way.plug, leaf, way); slender(own.rodM); own.dress(leafM);
-      roll = { live: own, sideM, drop() { own.group.removeFromParent(); own.group.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); geo.dispose(); for (const m of [sideM, plugM, leafM]) m.dispose(); discard([q.side, q.leaf]); roll = null; } };
+      const leaf = leafEnd(way.CR, -way.CL / 2), geo = capped(way.body, way.plug, leaf), skins = creased(geo, way.body), own = buildLive(sideM, plugM, way.plug, leaf, way); slender(own.rodM); own.dress(leafM);
+      roll = { live: own, sideM, drop() { own.group.removeFromParent(); own.group.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); geo.dispose(); for (const [g] of skins) g.dispose(); for (const m of [sideM, plugM, leafM]) m.dispose(); discard([q.side, q.leaf]); roll = null; } };
       world.remove(live.group); live = own; live.group.visible = false; world.add(live.group);
       nest = { parent: crate.bed, geo, out: geo, fine: geo, coat: [sideM, plugM, leafM] };
-      for (const [i, c] of cigs.entries()) { c.cig = true; c.spot = crate.homes[i]; c.home = c.spot.p; c.row = c.spot.row; c.col = c.spot.col; c.homeQ = crate.laid.clone(); }
+      for (const [i, c] of cigs.entries()) { [c.skin, c.twirl] = skins[i % skins.length]; c.cig = true; c.spot = crate.homes[i]; c.home = c.spot.p; c.row = c.spot.row; c.col = c.spot.col; c.homeQ = crate.laid.clone(); }
       restoreSlots(mine()); showSlots(stage >= 3);
     }
     wake();
@@ -186,7 +186,7 @@ export async function mount(kit) {
   // 换回标准盒。
   function unfit() {
     if (!crate) return;
-    for (const c of cigs) { guts.add(c); c.home = c.std.p; c.row = c.std.row; c.col = c.std.col; }
+    for (const c of cigs) { delete c.skin; guts.add(c); c.home = c.std.p; c.row = c.std.row; c.col = c.std.col; }
     nest = { parent: guts, geo: cigIn, out: cigG, fine: cigFine, coat: COAT }; world.remove(live.group); live = stick; live.group.visible = false; world.add(live.group);
     roll?.drop(); crate.drop(); crate = null; set.U.tSlab.value = null; set.U.uLid.value.set(0, 0, 0, 0); pack.visible = true; way = WAYS.box; TRAY.copy(way.tray);
   }
@@ -609,7 +609,7 @@ export async function mount(kit) {
     for (const c of cigs) {
       if (c.parent !== nest.parent) nest.parent.add(c);
       c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.scale.setScalar(1);
-      c.geometry = nest.geo; c.material = nest.coat;
+      c.geometry = c.skin || nest.geo; c.material = nest.coat;
     }
     if (crate) { crate.reset(saved.pages); if (saved.stage === 2) saved = { ...saved, stage: 3 }; } // 扁盒没有锡纸，开了盖就能拿
     return readSlots(cigs, saved, th.capsule);
@@ -659,15 +659,15 @@ export async function mount(kit) {
   async function pull(c) {
     if (acting || held || c.gone) return;
     const page = c.paper, to = page ? way.PAGE : way.HOLD, home = page ? c.position.clone() : c.home;
-    acting = true; paint(); resetBead(); if (page) crate.take(c); else c.geometry = th.capsule ? nest.fine : nest.out; if (th.capsule) { c.material = [heldSide, endA, endB]; bead.uC.value = c.popped ? 1 : 0; if (holo.fits) holo.wear(c); } sfx.slide(); if (crate) { hand.attach(c); const desk = c.from === "desk"; await carry(c, page ? (desk ? 860 : 800) : 860, () => { const a = slot(c, 0), q = homeQ(c); return { p: [a, slot(c, 1.15), to.p.clone().add(page ? V(0.5, desk ? -2.2 : -0.9, 1.5) : V(0.3, -1.5, 1.3)), to.p], q: [q, !page ? q : desk ? q.clone().slerp(to.q, 0.5) : q.clone().multiply(peel), to.q] }; }); } else { const out = rise(c); await run(420, (t) => { c.position.copy(home).addScaledVector(out, ease(t)); }); hand.attach(c); const a = c.position.clone(), q = c.quaternion.clone(), m = a.clone().lerp(to.p, 0.5); m.y += 1.4; m.z += 1.5;
+    acting = true; paint(); resetBead(); if (page) crate.take(c); else c.geometry = c.skin || (th.capsule ? nest.fine : nest.out); if (c.skin) live.rodM.twirl.value = c.twirl; if (th.capsule) { c.material = [heldSide, endA, endB]; bead.uC.value = c.popped ? 1 : 0; if (holo.fits) holo.wear(c); } sfx.slide(); if (crate) { hand.attach(c); const desk = c.from === "desk"; await carry(c, page ? (desk ? 860 : 800) : 860, () => { const a = slot(c, 0), q = homeQ(c); return { p: [a, slot(c, 1.15), to.p.clone().add(page ? V(0.5, desk ? -2.2 : -0.9, 1.5) : V(0.3, -1.5, 1.3)), to.p], q: [q, !page ? q : desk ? q.clone().slerp(to.q, 0.5) : q.clone().multiply(peel), to.q] }; }); } else { const out = rise(c); await run(420, (t) => { c.position.copy(home).addScaledVector(out, ease(t)); }); hand.attach(c); const a = c.position.clone(), q = c.quaternion.clone(), m = a.clone().lerp(to.p, 0.5); m.y += 1.4; m.z += 1.5;
     await run(480, (t) => { const e = ease(t), i = 1 - e; c.position.set(0, 0, 0).addScaledVector(a, i * i).addScaledVector(m, 2 * i * e).addScaledVector(to.p, e * e); c.quaternion.slerpQuaternions(q, to.q, e); }); } held = c; cg.spin.x = page ? 0 : 0.0016; cg.spin.y = 0; goal.zoom = 1; mood(0.4); acting = false; paint(); keep();
     const hint = beadId;
     if (th.capsule && !holo.fits && !c.popped) run(2600, (t) => { if (hint === beadId) bead.uH.value = held === c && !c.popped ? 0.55 * Math.max(0, -Math.cos(t * Math.PI * 4)) ** 2 * (1 - t * 0.3) : 0; }, null, 350); // 小手亮两下：这里能捏。Lucy 那支不提示，没捏就是一张印刷
   }
   // where：纸可以放回盒里（in），也可以搁在桌上（desk）
   async function putBack(where = "in") { const c = held; held = null; if (c.paper) crate.aim(c, where); const home = lair(c).p; holo.dim(); acting = true; goal.zoom = 1; mood(0); paint();
-    if (crate) { const page = c.paper, a = c.position.clone(), q = c.quaternion.clone(), desk = page && where === "desk"; await carry(c, desk ? 940 : 860, () => { const z = homeQ(c); return { p: [a, a.clone().add(V(0, 0.5, 1.2)), slot(c, desk ? 1 : 1.15), slot(c, 0)], q: [q, desk ? q.clone().slerp(z, 0.5) : page ? z.clone().multiply(peel) : z, z] }; }, sfx.slideIn); lair(c).parent.attach(c); if (page) crate.seat(c, where); else { c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.geometry = nest.geo; c.material = nest.coat; } resetBead(); holo.off(); acting = false; paint(); keep(); return; }
-    await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 1), e); c.quaternion.slerpQuaternions(q, homeQ(c), e); }); lair(c).parent.attach(c); c.quaternion.copy(c.homeQ); sfx.slideIn(); const out = rise(c); await run(300, (t) => { c.position.copy(home).addScaledVector(out, 1 - ease(t)); }); c.position.copy(c.home); c.geometry = nest.geo; c.material = nest.coat; resetBead(); holo.off(); acting = false; paint(); keep(); }
+    if (crate) { const page = c.paper, a = c.position.clone(), q = c.quaternion.clone(), desk = page && where === "desk"; await carry(c, desk ? 940 : 860, () => { const z = homeQ(c); return { p: [a, a.clone().add(V(0, 0.5, 1.2)), slot(c, desk ? 1 : 1.15), slot(c, 0)], q: [q, desk ? q.clone().slerp(z, 0.5) : page ? z.clone().multiply(peel) : z, z] }; }, sfx.slideIn); lair(c).parent.attach(c); if (page) crate.seat(c, where); else { c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.geometry = c.skin || nest.geo; c.material = nest.coat; } resetBead(); holo.off(); acting = false; paint(); keep(); return; }
+    await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 1), e); c.quaternion.slerpQuaternions(q, homeQ(c), e); }); lair(c).parent.attach(c); c.quaternion.copy(c.homeQ); sfx.slideIn(); const out = rise(c); await run(300, (t) => { c.position.copy(home).addScaledVector(out, 1 - ease(t)); }); c.position.copy(c.home); c.geometry = c.skin || nest.geo; c.material = nest.coat; resetBead(); holo.off(); acting = false; paint(); keep(); }
   function fresh() {
     cancelInput(); still(); restoreSlots({}); Object.assign(cfg, codes());
     face(false); goal.zoom = 1;
