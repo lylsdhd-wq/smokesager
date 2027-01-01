@@ -64,14 +64,14 @@ const LIGHTING_TIP = V(-1.2, 3.75, -.2), LIGHTING = pose(LIGHTING_TIP, V(-0.86, 
 const LOOKDOWN = 0.24; // 抽烟时镜头往下看多少
 const euler = (x, y, z, o = "ZXY") => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, o));
 // 一种烟怎么拿、怎么点、怎么抽。普通烟一套，扁盒的细长烟按它的长短另给一套数，走的是同一段动作。
-//   steady：玩盒子这一段镜头钉在哪，合着、开着、手里拿着东西都不变；yaw：开盖时盒子自己转过来多少
+//   gaze：玩盒子时镜头只有三处：合着、纸还在里面（签名和纸都看得见）、看到烟。画面装多高多宽、盒子朝哪；拿起放下都不动
 //   held、smoke：画面装多大；back：拿在手里时盒子往后退到哪；rise：从盒里往哪边抽出来
 const WAYS = {
   box: { ...standard, tray: TRAY.clone(), LIGHTING_TIP, LIGHTING, RESTING, DRAWING, HOLD: { p: V(0.1, 0.25, 6), q: euler(0.12, Math.PI / 2, -0.56) }, rise: V(0, 8.5, 0),
     held: { h: 11.4, w: 6.7, x: 0, y: 0.35 }, smoke: { h: 17.2, w: 9.4, x: 0, y: 2.5 }, back: V(-1.2, 0, -9) },
   coffret: (kit) => { const L = kit.CL, mid = GROUND + BOX.width / 2; return { ...kit, tray: V(-2.7, GROUND, -2.2), LIGHTING_TIP, LIGHTING: pose(LIGHTING_TIP, V(-0.66, 0.5, -0.56), 1.9, L), RESTING: pose(V(0.7, 5.4, -0.2), V(-0.28, 0.86, -0.42), 0.8, L), DRAWING: pose(V(1.3, 1.9, -3.4), V(-0.13, 0.3, -0.95), 0.5, L),
     HOLD: { p: V(0.14, mid + 0.35, 8.4), q: euler(0.12, Math.PI, -0.56) }, PAGE: { p: V(0.15, mid - 0.1, 7), q: euler(0, 0, Math.PI / 2 - 0.075).multiply(euler(Math.PI / 2 - 0.10, -0.13, 0, "YXZ")) }, rise: V(1.4, 3.2, 0),
-    steady: { h: 16, w: 9.9, x: 0, y: mid + 0.4, pitch: 0.2, yaw: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
+    gaze: { shut: [16, 10, -0.42], sheets: [16, 11.7, -0.12], cigs: [16, 10.4, 0.06] }, eye: { x: 0, y: mid + 0.4, pitch: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
 };
 
 function smudge() { const c = document.createElement("canvas"); c.width = 384; c.height = 280; const g = c.getContext("2d"); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); g.translate(192, 140); // 捻过的地方蹭出来的一片黑，顺着来回的方向拖开
@@ -315,7 +315,7 @@ export async function mount(kit) {
     applyLook(q); install(gear); book.release();
     for (const x of new Set([cigSide.map, cigSide.roughnessMap, cigSide.bumpMap])) if (x) renderer.initTexture(x); // 烟一开始压在纸底下没画过，先把贴图送进去，掀开时才不会卡
     kit.step?.(98); await compile(); ready = true;
-    if (stage >= 2 && !lidGo && !acting) { pop(true); way.steady ? face(true) : (goal.pitch = 0.42); }
+    if (stage >= 2 && !lidGo && !acting) { pop(true); way.gaze ? face(true) : (goal.pitch = 0.42); }
     paint(); wake();
   });
 
@@ -356,7 +356,10 @@ export async function mount(kit) {
 
   /* 镜头和动作 */
   const view = { yaw: -0.42, pitch: 0.13, zoom: 1 }, goal = { ...view }, vel = { yaw: 0, pitch: 0 }, shot = { h: 0, w: 0, x: 0, y: 0 }, pad = { t: 0, b: 0 };
-  const stance = (open) => (way.steady ? [open ? way.steady.yaw : -0.42, way.steady.pitch] : [-0.42, open ? 0.42 : 0.13]), face = (open) => { const [y, p] = stance(open), round = 2 * Math.PI; goal.yaw = y + Math.round((view.yaw - y) / round) * round; goal.pitch = p; }; // 盒子停下来时朝哪、镜头往下看多少
+  const gaze = (open) => way.gaze[!open ? "shut" : crate?.sheets.some((o) => o !== crate.strip && (o.at || o.from) === "in") ? "sheets" : "cigs"];
+  const stance = (open) => (way.gaze ? [gaze(open)[2], way.eye.pitch] : [-0.42, open ? 0.42 : 0.13]), face = (open) => { const [y, p] = stance(open), round = 2 * Math.PI; goal.yaw = y + Math.round((view.yaw - y) / round) * round; goal.pitch = p; if (way.gaze) { glide = true; vel.yaw = vel.pitch = 0; } }; // 盒子停下来时朝哪、镜头往下看多少
+  // 慢慢起步、慢慢停，中途换目标也不会顿一下。glide：这一下是我们带着转的，手一碰就交还给手
+  let glide = false; const coast = {}, soft = (o, n, to, dt, w = 5.6) => { const d = o[n] - to, v = coast[n] || 0, c = v + w * d, e = Math.exp(-w * dt); o[n] = to + (d + c * dt) * e; coast[n] = (v - w * c * dt) * e; if (Math.abs(o[n] - to) + Math.abs(coast[n]) > 0.002) return true; o[n] = to; coast[n] = 0; return false; };
   let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
   const cg = { lit: false, stubbing: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
   const turned = { yaw: 0, pitch: 0 };
@@ -369,7 +372,7 @@ export async function mount(kit) {
   const run = (ms, fn, done, delay = 0) => new Promise((ok) => { runs.add({ t: -delay, ms: calm ? Math.min(ms, 120) : ms, fn, done: () => { done?.(); ok(); } }); wake(); }), wait = (ms) => run(ms, () => {});
   const want = () => { // 要把多大一块装进画面（厘米）、对准哪
     const c = Math.cos(view.pitch);
-    if (way.steady && mode === "pack") return way.steady;
+    if (way.gaze && mode === "pack") { const [h, w] = gaze(lidGo > 0.5); return { h, w, x: way.eye.x, y: way.eye.y }; }
     if (mode === "smoke") return !cg.shown && zip?.stand ? zip.stand.frame : cg.lit || cg.shown ? way.smoke : { h: 13.4, w: 8.6, x: 0.3, y: 2.0 };
     if (mode === "lighter" && zip.frame) { const f = zip.open ? zip.frame.open : zip.frame.shut; return { h: f.h, w: f.w, x: f.x, y: (GROUND + zip.size.h / 2) * c + f.y }; }
     if (mode === "lighter") return zip.open ? { h: 11.2, w: 9, x: -0.7, y: (GROUND + LH / 2) * c + 1.1 } : { h: 8.6, w: 6.4, x: 0, y: (GROUND + LH / 2) * c };
@@ -410,16 +413,16 @@ export async function mount(kit) {
       if ((sparks.o.visible || sparks.p.length) && sparks.step(h)) on = true;
       if (crumbs.step(h)) on = true;
     }
-    const k = 1 - Math.exp(-dt / (dragging ? 28 : 95)); for (const n in view) { const d = goal[n] - view[n]; if (Math.abs(d) > 0.0004) { view[n] += d * k; on = true; } else view[n] = goal[n]; }
+    const k = 1 - Math.exp(-dt / (dragging ? 28 : 95)); if (dragging || tour) glide = false; for (const n in view) { if (glide && n !== "zoom") { if (soft(view, n, goal[n], dt / 1000)) on = true; continue; } const d = goal[n] - view[n]; if (n !== "zoom") coast[n] = 0; if (Math.abs(d) > 0.0004) { view[n] += d * k; on = true; } else view[n] = goal[n]; }
     { const w = ((Math.abs(view.yaw - turned.yaw) + Math.abs(view.pitch - turned.pitch)) * 16.7) / Math.max(dt, 4); Object.assign(turned, { yaw: view.yaw, pitch: view.pitch }); spun = w > spun ? spun + (w - spun) * 0.7 : spun + (w - spun) * (1 - Math.exp(-dt / 150)); shine.value = 1 / (1 + (spun / 0.022) ** 2); if (shine.value < 0.995) on = true; else shine.value = 1; } // 转多快：反光跟着散开、收拢
-    if (Math.abs(lidGo - lidAt) + Math.abs(lidV) > 0.006) { // 盒盖：约 0.2 秒掀开或合上，碰到的那一下才出声
-      on = true; for (let n = Math.ceil(physical / 9), h = physical / 1000 / n; n--; ) { const was = lidAt; lidV += (lidGo ? (1 - lidAt) * 190 - lidV * 17 : -lidAt * 130 - lidV * 9) * h; lidAt += lidV * h; if (lidGo && was < 1 && lidAt >= 1 && lidV > 0.8) sfx.lidStop(lidV); if (lidAt < 0) { lidAt = 0; if (lidV < -0.8) sfx.lidShut(-lidV); lidV *= -0.16; } }
+    if (Math.abs(lidGo - lidAt) + Math.abs(lidV) > 0.006) { // 盒盖：约 0.2 秒掀开或合上，碰到的那一下才出声。扁盒的盖子又宽又长，慢一倍
+      on = true; for (let n = Math.ceil(physical / 9), h = physical / 1000 / n; n--; ) { const was = lidAt; lidV += (lidGo ? (crate ? (1 - lidAt) * 74 - lidV * 14 : (1 - lidAt) * 190 - lidV * 17) : crate ? -lidAt * 62 - lidV * 7 : -lidAt * 130 - lidV * 9) * h; lidAt += lidV * h; if (lidGo && was < 1 && lidAt >= 1 && lidV > 0.8) sfx.lidStop(lidV); if (lidAt < 0) { lidAt = 0; if (lidV < -0.8) sfx.lidShut(-lidV); lidV *= -0.16; } }
     } else { lidAt = lidGo; lidV = 0; } lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * Math.min(1, lidAt * 6)); guts.visible = lidGuts.visible = lidAt > 0.002 || lidGo > 0.5; if (crate) { crate.moveLid(lidAt); crate.show(guts.visible); const goal_ = held?.paper ? 1 : 0, d = goal_ - crate.lift.value; if (Math.abs(d) > 0.004) { crate.lift.value += d * (1 - Math.exp(-dt / 160)); on = true; } else crate.lift.value = goal_; if (tray.userData.wine && tray.visible) { tray.userData.wine.step(dt / 1000); } }
     { const b = held ? 1 : 0; if (Math.abs(b - back) > 0.002) { back += (b - back) * (1 - Math.exp(-dt / 240)); on = true; } else back = b; }
     const g = want(), q = shot.h ? 1 - Math.exp(-dt / 260) : 1;
     // 盒盖打开后重心偏向背面，环绕时横移要跟上转角，否则边缘会出画。
     if (tour && lidGo) shot.x = g.x;
-    for (const n in shot) { const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
+    for (const n in shot) { if (way.gaze && mode === "pack" && q < 1) { if (soft(shot, n, g[n], dt / 1000)) on = true; continue; } coast[n] = 0; const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
     if (Math.abs(dimGo - dim) > 0.002) { dim += (dimGo - dim) * (1 - Math.exp(-dt / 320)); on = true; } else dim = dimGo;
     if (zip?.flow && zip.group.visible) zip.flow(calm ? 0 : now());
     if (smoulder(dt, dt / 1000)) on = true;
@@ -448,7 +451,7 @@ export async function mount(kit) {
   const veil = (c) => { const on = crate.hides(c); if (!!c.veiled !== on) { c.veiled = on; c.traverse((o) => { o.layers.mask = on ? 0 : 1; }); } }; // 整支被纸盖住就不画，不然银嘴的亮点会从纸上漏出来
   function draw(mirror = true) {
     if (crate) cigs.forEach(veil);
-    scene.environmentIntensity = 0.92 - dim * 0.52; if (zip) zip.lit(1 - dim * 0.30); holo.lit(1 - dim * 0.32); if (th.bright) (roll?.sideM || cigSide).envMapIntensity = live.rod.material.envMapIntensity = th.bright[1] * (1 - dim * 0.3); const far = th.set.lamp?.[2] || 1; sun.position.copy(KEY).multiplyScalar(far); set.U.uKey.value.set(sun.position.x, sun.position.y - GROUND, sun.position.z); sun.intensity = 232 * far * far * (1 - dim * 0.72) * (th.set.lamp?.[1] || 1); sun.color.setHex(th.set.lamp?.[0] || 0xfff3e4); set.U.uDim.value = 1 - dim * 0.62; set.back.material.uniforms.uDim.value = 1 - dim * 0.5; root.visible = away < 0.995; root.position.set(-15 * (crate ? 1.4 : 1) * away + way.back.x * back + (way.steady && lidAt > 0 ? aside() : 0), up, -2 * away + way.back.z * back); root.rotation.y = view.yaw; if (mode === "lighter") zip.group.rotation.set(0, view.yaw, 0);
+    scene.environmentIntensity = 0.92 - dim * 0.52; if (zip) zip.lit(1 - dim * 0.30); holo.lit(1 - dim * 0.32); if (th.bright) (roll?.sideM || cigSide).envMapIntensity = live.rod.material.envMapIntensity = th.bright[1] * (1 - dim * 0.3); const far = th.set.lamp?.[2] || 1; sun.position.copy(KEY).multiplyScalar(far); set.U.uKey.value.set(sun.position.x, sun.position.y - GROUND, sun.position.z); sun.intensity = 232 * far * far * (1 - dim * 0.72) * (th.set.lamp?.[1] || 1); sun.color.setHex(th.set.lamp?.[0] || 0xfff3e4); set.U.uDim.value = 1 - dim * 0.62; set.back.material.uniforms.uDim.value = 1 - dim * 0.5; root.visible = away < 0.995; root.position.set(-15 * (crate ? 1.4 : 1) * away + way.back.x * back + (way.gaze && lidAt > 0 ? aside() : 0), up, -2 * away + way.back.z * back); root.rotation.y = view.yaw; if (mode === "lighter") zip.group.rotation.set(0, view.yaw, 0);
     const F = set.U.uFoot.value, T = set.U.uTurn.value, foot = (i, on, x, z, hx, hz, yaw, r, h) => { F[i].set(x, z, on ? hx : 0, hz); T[i].set(Math.cos(yaw), Math.sin(yaw), r, h); }, zg = zip?.group; foot(0, root.visible, root.position.x, root.position.z, crate ? BOX.depth / 2 : W / 2, crate ? BOX.height / 2 : D / 2, view.yaw, crate ? 0.04 : 0.09, up); if (crate) lidShadow(); if (zg) foot(1, zg.visible, zg.position.x, zg.position.z, zip.foot?.[0] ?? size().w / 2, zip.foot?.[1] ?? size().d / 2, zg.rotation.y, zip.foot ? -1 : zip.size ? 0.09 : 0.24, Math.max(0, zg.position.y - size().h / 2 - GROUND)); { const { r, half = r, turn = 0, round = r } = tray.userData; foot(2, tray.visible, tray.position.x, tray.position.z, half, half, turn, round, Math.max(0, tray.position.y - GROUND)); } set.U.uTall.value.set(crate ? BOX.width : H, zip?.open ? size().split : size().h, tray.userData.tall || 1.1); if (th.set.moon) { set.U.uCut.value.set(0, 0, tray.userData.cut || 0); const [a, b] = set.U.uRod.value, g = live.group; if (g.visible) for (const [v, y] of [[a, CL / 2], [b, tail_()]]) { live.middle(y, v).applyQuaternion(g.quaternion).add(g.position); v.y -= GROUND; } set.U.uRodR.value = g.visible ? CR : 0; set.U.uRodK.value = 1 - THREE.MathUtils.smoothstep(b.y, 1.5, 4); } // 烟拿在手里悬着就不落影子，按进烟灰缸才有
     if (th.set.moon) {
       const cap = set.U.uCap.value;
@@ -631,7 +634,7 @@ export async function mount(kit) {
     wrapTop.visible = wrapBot.visible = false; stage = 1; run(420, (t) => { up = 2.4 * (1 - ease(t)); }, () => { up = 0; sfx.put(); }); acting = false; paint(); keep();
   }
   const pop = (open) => { lidGo = open ? 1 : 0; lidV = open ? 2.2 : -2.2; if (open) sfx.lidLift(); };
-  async function flip(open) { if (open && !ready) { acting = true; paint(); await rest(); acting = false; } pop(open); if (open) { stage = Math.max(crate ? 3 : 2, stage); if (crate) showSlots(true); if (way.steady) face(true); else { goal.pitch = clamp(goal.pitch, 0.42, 0.7); goal.yaw = Math.round(goal.yaw / (2 * Math.PI)) * 2 * Math.PI - 0.42; } vel.yaw = vel.pitch = 0; } else if (way.steady) { face(false); vel.yaw = vel.pitch = 0; } paint(); keep(); wake(); }
+  async function flip(open) { if (open && !ready) { acting = true; paint(); await rest(); acting = false; } pop(open); if (open) { stage = Math.max(crate ? 3 : 2, stage); if (crate) showSlots(true); if (way.gaze) face(true); else { goal.pitch = clamp(goal.pitch, 0.42, 0.7); goal.yaw = Math.round(goal.yaw / (2 * Math.PI)) * 2 * Math.PI - 0.42; } vel.yaw = vel.pitch = 0; } else if (way.gaze) { face(false); vel.yaw = vel.pitch = 0; } paint(); keep(); wake(); }
   async function rip() { acting = true; showSlots(true); paint(); sfx.foil(); await run(640, (t) => { const e = outQ(t); flap.rotation.set(e * 1.25, 0, -e * 0.25); flap.position.set(e * 0.8, e * 0.9 + Math.sin(e * 2.2) * 1.5, e * 3.2); flap.material.opacity = 1 - Math.max(0, t - 0.45) / 0.55; }); flap.visible = false; stage = 3; acting = false; paint(); keep(); }
   // c 插在哪、往外抽出多少：烟插在盒里，纸铺在盒口或者靠在盖子里，都按它自己的位置算
   const lair = (c) => (c.paper ? crate.spot(c, c.at || c.from) : { parent: nest.parent, p: c.home }), homeQ = (c) => lair(c).parent.getWorldQuaternion(new THREE.Quaternion()).multiply(c.paper ? new THREE.Quaternion() : c.homeQ);
@@ -651,7 +654,7 @@ export async function mount(kit) {
     if (th.capsule && !holo.fits && !c.popped) run(2600, (t) => { if (hint === beadId) bead.uH.value = held === c && !c.popped ? 0.55 * Math.max(0, -Math.cos(t * Math.PI * 4)) ** 2 * (1 - t * 0.3) : 0; }, null, 350); // 小手亮两下：这里能捏。Lucy 那支不提示，没捏就是一张印刷
   }
   // where：纸可以放回盒里（in），也可以靠在翻开的盖子里（lid）
-  async function putBack(where = "in") { const c = held; held = null; if (c.paper) crate.aim(c, where); const home = lair(c).p; holo.dim(); acting = true; goal.zoom = 1; mood(0); paint(); await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 1), e); c.quaternion.slerpQuaternions(q, homeQ(c), e); }); lair(c).parent.attach(c); if (c.paper) c.quaternion.identity(); else c.quaternion.copy(c.homeQ); sfx.slideIn(); const out = rise(c); await run(300, (t) => { c.position.copy(home).addScaledVector(out, 1 - ease(t)); }); if (c.paper) crate.seat(c, where); else { c.position.copy(c.home); c.geometry = nest.geo; c.material = nest.coat; } resetBead(); holo.off(); acting = false; paint(); keep(); }
+  async function putBack(where = "in") { const c = held, was = crate && gaze(true); held = null; if (c.paper) { crate.aim(c, where); if (gaze(true) !== was) face(true); } const home = lair(c).p; holo.dim(); acting = true; goal.zoom = 1; mood(0); paint(); await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 1), e); c.quaternion.slerpQuaternions(q, homeQ(c), e); }); lair(c).parent.attach(c); if (c.paper) c.quaternion.identity(); else c.quaternion.copy(c.homeQ); sfx.slideIn(); const out = rise(c); await run(300, (t) => { c.position.copy(home).addScaledVector(out, 1 - ease(t)); }); if (c.paper) crate.seat(c, where); else { c.position.copy(c.home); c.geometry = nest.geo; c.material = nest.coat; } resetBead(); holo.off(); acting = false; paint(); keep(); }
   function fresh() {
     cancelInput(); still(); restoreSlots({}); Object.assign(cfg, codes());
     face(false); goal.zoom = 1;
@@ -717,7 +720,7 @@ export async function mount(kit) {
     else {
       still(); goal.zoom = 1;
       if (zip.open) { cap(false); await wait(260); }
-      sfx.packGlide(); face(way.steady && lidGo > 0.5); mood(0);
+      sfx.packGlide(); face(way.gaze && lidGo > 0.5); mood(0);
     }
     paint(); const a0 = away; await run(620, (t) => { const e = ease(t); away = show ? a0 + (1 - a0) * e : 1 - e; zip.group.position.set(show ? 13 * (1 - e) : 13 * e, GROUND + size().h / 2, 0); });
     if (!show) { zip.group.visible = false; mode = "pack"; if (lidGo) face(true); } acting = false; paint();
@@ -805,7 +808,7 @@ export async function mount(kit) {
   // 缸、烟蒂、灰一起往左滑走，烟盒滑回来
   async function leave(settle) {
     if (dead) return; mood(0); sfx.packGlide();
-    const g = live.group, go = [tray, g, soot, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; if (way.steady) face(true); else goal.pitch = 0.42; acting = false; paint(); keep();
+    const g = live.group, go = [tray, g, soot, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; if (way.gaze) face(true); else goal.pitch = 0.42; acting = false; paint(); keep();
   }
   // 灭在酒里：抬到杯口上面，顺着杯壁一下按进酒里，哧一声就松手，烟靠在杯沿上。不捻，不来回晃。
   async function dunk() {
@@ -917,7 +920,7 @@ export async function mount(kit) {
   const canTour = () => mode === "pack" && !held && !acting && !dead;
   function showcase() {
     still();
-    tour = { start: null, frames: way.steady ? steadyTour(view, stance(lidGo > 0.5)[0], way.steady.pitch, calm) : planTour(view, lidGo, calm) };
+    tour = { start: null, frames: way.gaze ? steadyTour(view, stance(lidGo > 0.5)[0], way.eye.pitch, calm) : planTour(view, lidGo, calm) };
     if (calm) confirmTour(); // 已经在默认角度也能看出双击生效了
     wake();
   }
@@ -1170,7 +1173,7 @@ export async function mount(kit) {
   setB.onclick = () => { if (!acting) settings(); };
 
   /* 开始：先画没拆开的样子（或合着盖的样子），内容补好了再开盖 */
-  applyLook(first); first = null; if (way.steady) goal.pitch = view.pitch = way.steady.pitch; setStage(restoreSlots(mine())); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on"); setTimeout(() => !dead && document.documentElement.classList.add("live"), 1200); // 画面出来以后撤掉垫底的封面图，万一哪帧没跟上，露出来的是暗底
+  applyLook(first); first = null; if (way.gaze) goal.pitch = view.pitch = way.eye.pitch; setStage(restoreSlots(mine())); lidAt = lidGo = 0; guts.visible = lidGuts.visible = false; fitRoom(); shot.h = 0; { const g = want(); Object.assign(shot, g); } draw(); canvas.classList.add("on"); setTimeout(() => !dead && document.documentElement.classList.add("live"), 1200); // 画面出来以后撤掉垫底的封面图，万一哪帧没跟上，露出来的是暗底
   kit.step?.(93);
   canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); dead = true; cancelInput(); clock.pause(); document.documentElement.classList.remove("live"); kit.lost(); });
   const resume = () => { if (!dead && !document.hidden) clock.resume(); };
