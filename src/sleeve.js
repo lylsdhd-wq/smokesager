@@ -1,177 +1,168 @@
-// 日版横盒的紧包膜。盒皮的圆角与这两片外套共用半径，尺寸单位为厘米。
+// 日版单盒的塑封，照 tools/village/real/wrap.jpg。膜紧贴着盒子，一圈透明撕带跟银线垂直，离银嘴那头约 28%。单位厘米。
 import * as THREE from "three";
 import { calm } from "./metal.js";
-import { fromCanvas } from "./tex.js";
 
 export const corner=.036, bevel=.030; // 定稿的盒子是硬挺的直角，棱上只磨掉 0.3 毫米
-const gap=.003, seamWidth=.088;
-const clamp=t=>Math.max(0,Math.min(t,1));
+const gap=.003, bandWidth=.20, bandAt=.28;
+const clamp=t=>Math.max(0,Math.min(t,1)), smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t);};
 
-// 在盒沿集中布点。平面没有褶纹，四角连续地绕过横盒大圆角与上下小倒圆。
-function sleeveGeometry(f,dz,seam){
-  const X=f.width/2, Y=f.height/2, Z=f.depth/2;
-  const r=corner+gap,b=bevel+gap;
-  const geo=new THREE.BoxGeometry(2,2,2,40,12,18);
-  const {position:p,normal:n}=geo.attributes;
-  const edge=[0,b*.28,b*.62,b,b+(r-b)*.4,b+(r-b)*.7,r,.28];
-  function grid(steps,width,end=true) {
-    const limit=edge.length-1,run=steps-(end?2:1)*limit;
-    return Array.from({length:steps+1},(_,i)=>{
-      if(i<=limit)return edge[i];
-      if(end && steps-i<=limit)return width-edge[steps-i];
-      return .28+(width-(end ? .56 : .28))*(i-limit)/run;
-    });
+// 撕带把膜断成两截，银嘴那头像个帽，另一头像个套。盒沿集中布点，平面没有褶。
+function sleeveGeometry(f,dx,cut){
+  const X=f.width/2+gap, Y=f.height/2+gap, Z=f.depth/2+gap, r=corner+gap, b=bevel+gap;
+  const nx=dx>0?24:48, ny=8, nz=30, geo=new THREE.BoxGeometry(2,2,2,nx,ny,nz);
+  const {position:p,normal:n}=geo.attributes, edge=[0,b*.35,b*.7,r];
+  const grid=(steps,width,both)=>Array.from({length:steps+1},(_,i)=>{
+    const e=edge.length-1, last=both?steps-e:steps;
+    if(i<=e)return edge[i];
+    if(both && i>=last)return width-edge[steps-i];
+    return r+(width-(both?2:1)*r)*(i-e)/(last-e);
+  });
+  const gx=grid(nx,X-dx*cut,false), gy=grid(ny,2*Y,true), gz=grid(nz,2*Z,true);
+  const round=(v,k,R)=>Math.sign(v)*Math.max(0,Math.abs(v)-k+R);
+  for(let i=0;i<p.count;i++){
+    const x=dx*(X-gx[Math.round((1-dx*p.getX(i))*nx/2)]), y=gy[Math.round((1+p.getY(i))*ny/2)]-Y, z=gz[Math.round((1+p.getZ(i))*nz/2)]-Z;
+    const ex=round(x,X,r), ey=round(y,Y,b), ez=round(z,Z,r), u=Math.max(Math.abs(ex),Math.abs(ez)), len=Math.hypot(ex,ez)||1;
+    const ax=ex/len, az=ez/len, out=Math.max(0,u-r+b), h=Math.hypot(out,ey)||1;
+    const mx=ax*out/h, my=ey/h, mz=az*out/h;
+    p.setXYZ(i,x-ex+ax*(u-out)+b*mx,y-ey+b*my,z-ez+az*(u-out)+b*mz);
+    n.setXYZ(i,mx,my,mz);
   }
-  const gx=grid(40,f.width+2*gap),gz=grid(18,Z+gap-dz*seam,false);
-  const gy=[0,.28*b,.62*b,b,.12,.37,Y+gap];
-  for(let i=0;i<p.count;i++) {
-    const x=gx[Math.round((1+p.getX(i))*20)]-X-gap;
-    const t=Math.round(p.getY(i)*6);
-    const y=Math.sign(t)*(Y+gap-gy[6-Math.abs(t)]);
-    const z=dz*(Z+gap-gz[Math.round((1-dz*p.getZ(i))*9)]);
-    const dx=Math.sign(x)*Math.max(0,Math.abs(x)-X+corner);
-    const dy=Math.sign(y)*Math.max(0,Math.abs(y)-Y+bevel);
-    const dz0=Math.sign(z)*Math.max(0,Math.abs(z)-Z+corner);
-    const u=Math.max(Math.abs(dx),Math.abs(dz0)),len=Math.hypot(dx,dz0)||1;
-    const ax=dx/len,az=dz0/len,ex=Math.max(0,u-r+b);
-    const h=Math.hypot(ex,dy)||1,nx=ax*ex/h,ny=dy/h,nz=az*ex/h;
-    p.setXYZ(i,x-dx+ax*(u-ex)+b*nx,y-dy+b*ny,z-dz0+az*(u-ex)+b*nz);
-    n.setXYZ(i,nx,ny,nz);
-  }
-  // 拆带位置贯通，不画两张穿过盒体的断面。
-  const skip=geo.groups[dz>0?5:4], idx=Array.from(geo.index.array);
-  idx.splice(skip.start,skip.count);geo.clearGroups();geo.setIndex(idx);
-  geo.deleteAttribute("uv");
+  const open=geo.groups[dx>0?1:0], idx=Array.from(geo.index.array); // 断口那头是空的
+  idx.splice(open.start,open.count);geo.clearGroups();geo.setIndex(idx);geo.deleteAttribute("uv");
   return geo;
 }
 
-function sleeveMaterial(f) {
+function filmMaterial(f,band) {
   return new THREE.ShaderMaterial({
-    transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,
-    premultipliedAlpha:true,
+    transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false,premultipliedAlpha:true,
+    defines:band?{BAND:""}:{},
     uniforms:{uCalm:calm,uSlide:{value:0},uFade:{value:1},uSize:{value:new THREE.Vector3(f.width/2,f.height/2,f.depth/2)}},
     vertexShader:`
-      uniform float uSlide;
-      uniform vec3 uSize;
-      varying vec3 vLocal,vN,vP;
-      varying float vFree;
+      uniform float uSlide; uniform vec3 uSize;
+      varying vec3 vLocal,vN,vP; varying float vFree;
+      #ifdef BAND
+      attribute float aFree; varying float vAcross;
+      #endif
       void main(){
-        vec3 p=position;
-        // 套在盒上的部分始终贴合。滑过盒沿的部分才放松、起翘。
-        float t=max(0.,abs(p.z+uSlide)-uSize.z);
-        vFree=smoothstep(0.,2.45,t);
-        vLocal=p;
-        float s=sign(uSlide);
-        vec3 wave=vec3(sin(1.7*p.x+1.2*p.z),cos(1.9*p.x-.78*p.z),sin(2.6*p.y+.91*p.x));
-        p+=vFree*(.056*wave+vec3(.31*s,.46+.06*p.x,.04*p.x));
-        vN=normalMatrix*normalize(normal+.082*vFree*wave);
-        vec4 mv=modelViewMatrix*vec4(p,1.);
-        vP=mv.xyz;
-        gl_Position=projectionMatrix*mv;
+        vec3 p=position; vLocal=p;
+        #ifdef BAND
+        vFree=aFree; vAcross=uv.y;
+        #else
+        // 还套在盒上的一直绷着，滑过盒顶的才塌下来、起皱。
+        vFree=smoothstep(0.,2.2,p.x+uSlide-uSize.x);
+        vec3 w=vec3(sin(p.z*2.3+p.x*1.1)+.6*sin(p.x*3.7-p.y*2.),sin(p.x*1.9+p.z*1.3)+.7*sin(p.z*4.1+p.x*2.6),sin(p.x*2.4+p.y*3.)+.6*sin(p.x*4.6-p.z*1.7));
+        p.yz*=1.-vec2(.38,.16)*vFree; p+=vFree*w*vec3(.07,.15,.13);
+        #endif
+        vN=normalMatrix*normal;
+        vec4 mv=modelViewMatrix*vec4(p,1.); vP=mv.xyz; gl_Position=projectionMatrix*mv;
       }`,
     fragmentShader:`
-      uniform float uCalm,uFade;
-      uniform vec3 uSize;
-      varying vec3 vLocal,vP,vN;
-      varying float vFree;
+      uniform float uCalm,uFade; uniform vec3 uSize;
+      varying vec3 vLocal,vN,vP; varying float vFree;
+      #ifdef BAND
+      varying float vAcross;
+      #endif
+      float line(float d,float w){ float aa=w+fwidth(d); return (1.-smoothstep(0.,aa,abs(d)))*w/aa; }
+      // 房间里斜着的几片柔光。盒子一转，光就从膜上扫过去，一边是齐的，往另一头慢慢淡掉。
+      float room(vec3 R){
+        float a=(R.x+.55*R.y)*1.22+.31, k=floor(a), t=a-k, soft=.02+.14*(1.-uCalm)+fwidth(a);
+        float pane=smoothstep(0.,soft,t)*(1.-smoothstep(.10,.62,t));
+        return pane*(.62+.38*sin(k*2.4+.6))*smoothstep(-.95,-.2,R.y);
+      }
+      // 揉皱的膜是一片片平面，中间折着硬棱。
+      vec3 crush(vec3 p){
+        vec3 g=vec3(0.); p+=.16*sin(p.yzx*2.7);
+        for(int i=0;i<5;i++){ float f=float(i); vec3 d=normalize(vec3(sin(f*2.1+.4),cos(f*1.3+2.),sin(f*3.7+1.)))*(2.+f*1.15);
+          float a=dot(d,p)+f*1.7; g+=d*cos(a)*sign(sin(a))*(.34-.045*f); }
+        return g;
+      }
       void main(){
-        vec3 N=normalize(vN), V=normalize(-vP);
-        float nv=abs(dot(N,V));
-        vec3 R=reflect(-V,N);
-        // 膜面只映房间里柔和的竖光。掠射角下看得见，正看保留黑皮压纹。
-        float fresnel=pow(1.-min(nv,1.),4.);
-        float a=R.x+.29*R.y+.12*R.z;
-        float spread=.065+.095*(1.-uCalm)+min(.35,fwidth(a));
-        float light=exp(-pow(abs(a+.31)/spread,2.))*.065/spread
-                  + .38*exp(-12.*(a-.24)*(a-.24));
-        vec3 d=uSize-abs(vLocal);
-        float fold=abs(min(d.z-d.y,d.y-.075));
-        float aa=.006+fwidth(fold);
-        float hem=(1.-smoothstep(0.,aa,fold))*.006/aa*(1.-smoothstep(0.,.04,d.x));
-        float k=.00019+.00086*light+(.0036+.028*light)*fresnel+.013*hem;
-        k+=vFree*(.012+.058*light+.032*fresnel);
-        gl_FragColor=vec4(vec3(1.,.97,.93)*k*uFade,min(.35,k*1.7)*uFade);
+        vec3 V=normalize(-vP), N=normalize(vN);
+        #ifndef BAND
+        N=normalize(N+crush(vLocal)*min(.55,vFree*.8));
+        #endif
+        N*=sign(dot(N,V));
+        float nv=clamp(dot(N,V),0.,1.), F=.045+.955*pow(1.-nv,5.);
+        float light=room(reflect(-V,N)), k=min(F,.075)*1.30*light+.05*F, veil=.0010;
+        #ifdef BAND
+        veil+=.0035; k*=1.25; k+=.045*(line(vAcross-.06,.03)+line(vAcross-.94,.03))+.10*light*vFree;
+        #else
+        float tight=1.-vFree; vec3 q=abs(vLocal);
+        float end=smoothstep(uSize.x-.01,uSize.x+.001,q.x)*step(.5,abs(normalize(cross(dFdx(vLocal),dFdy(vLocal))).x));
+        // 短端像包礼物：两侧先折进去，上下两片再压过来，叠出两个叉和两道平行的封口。
+        float s=uSize.z-q.z, y=vLocal.y, flap=.26, w=.010, folds=0.;
+        folds+=line(s-(y+uSize.y),w)*step(y,flap)+line(s-(uSize.y-y),w)*step(-flap,y);
+        folds+=(line(y-flap,w)+line(y+flap,w))*step(uSize.y-flap,s)+.6*line(s-1.18,w);
+        float layers=step(s,1.18)+step(-flap,y)*step(uSize.y-y,s)+step(y,flap)*step(uSize.y+y,s);
+        k+=end*tight*(.20*folds+.0045*layers+F*.30*light*layers);
+        // 背着开口那条长边上，膜自己搭了一道。
+        k+=.045*line(y-.30,w)*step(vLocal.z,-uSize.z+.001)*(1.-end)*tight;
+        #endif
+        k+=vFree*(.004+.45*light*F+.055*light); veil+=.007*vFree;
+        gl_FragColor=vec4((vec3(1.,.97,.93)*k+vec3(.80,.86,.95)*veil)*uFade,clamp(veil*2.+k*.5,0.,.9)*uFade);
       }`
   });
 }
 
-
-// 透明拆封带顺着定稿银线，露在右短边的带头沿盒壁收着，离盒后才卷起。
 export function wrapping(f){
-  const {width:w,height:h,depth:d}=f, seam=3.105-d/2;
-  const root=new THREE.Group(), pieces=[], clips=[];
-  root.name="village-wrap";
-  for(const dz of [-1,1]){
-    const obj=new THREE.Mesh(sleeveGeometry(f,dz,seam),sleeveMaterial(f));
-    obj.name=dz>0?"village-wrap-front":"village-wrap-back";
-    obj.renderOrder=3;
-    root.add(obj);pieces.push({obj,dz});
+  const {width:w,height:h,depth:d}=f, seam=w/2-w*bandAt;
+  const root=new THREE.Group(); root.name="village-wrap"; root.position.y=h/2;
+  const [cap,tube]=[1,-1].map(dx=>{
+    const o=new THREE.Mesh(sleeveGeometry(f,dx,seam+dx*bandWidth/2),filmMaterial(f));
+    o.name=dx>0?"village-wrap-cap":"village-wrap-tube"; o.renderOrder=3; o.frustumCulled=false; root.add(o); return o;
+  });
+  // 撕带绕盒一圈的路线，从开口那边的正中起，按弧长走。a 是深度方向，b 是厚度方向。
+  const lift=gap+.002, sa=d/2+lift, sb=h/2+lift, rad=bevel+lift, path=[{a:sa,b:0,s:0}];
+  const point=(a,b)=>{const o=path.at(-1);path.push({a,b,s:o.s+Math.hypot(a-o.a,b-o.b)});};
+  for(let j=0;j<4;j++)for(let i=0;i<=8;i++){
+    const t=(j+i/8)*Math.PI/2;
+    point((j===0||j===3?1:-1)*(sa-rad)+rad*Math.cos(t),(j<2?1:-1)*(sb-rad)+rad*Math.sin(t));
   }
-  const lift=gap+.002, sx=w/2+lift, sy=h/2+lift, rad=bevel+lift;
-  const PI=Math.PI;
-  let length=0;
-  const path=[];
-  function point(x,y) {
-    const last=path.at(-1); if(last) length+=Math.hypot(x-last.x,y-last.y);
-    path.push({x,y,length});
-  }
-  point(sx,0);
-  for(let j=0;j<4;j++) for(let i=0;i<=10;i++) {
-    const a=(j+i/10)*PI/2;
-    point((j===0||j===3?1:-1)*(sx-rad)+rad*Math.cos(a),(j<2?1:-1)*(sy-rad)+rad*Math.sin(a));
-  }
-  point(sx,0);
+  point(sa,0);
+  const length=path.at(-1).s;
   const read=s=>{
-    let i=1;while(i<path.length-1 && s>path[i].length) i++;
-    const p=path[i-1],q=path[i],ds=q.length-p.length;
-    const x=(q.x-p.x)/ds,y=(q.y-p.y)/ds;
-    return {x:p.x+x*(s-p.length),y:p.y+y*(s-p.length),tx:x,ty:y};
+    s=Math.min(s,length-1e-6);let i=1;while(s>path[i].s)i++;
+    const p=path[i-1],q=path[i],l=q.s-p.s,k=(s-p.s)/l;
+    return {a:p.a+(q.a-p.a)*k,b:p.b+(q.b-p.b)*k,ta:(q.a-p.a)/l,tb:(q.b-p.b)/l};
   };
-  const canvas=document.createElement("canvas");canvas.width=864;canvas.height=48;
-  const pen=canvas.getContext("2d");
-  pen.fillStyle="#dbdadd";pen.fillRect(0,0,864,48);pen.fillStyle="#53545a";
-  pen.font="bold 31px serif";pen.textAlign="center";pen.fillText("◆     C A S T L E    D I M I T R E S C U     ◆",432,35);
-  const mark=fromCanvas(canvas,{aniso:8}); mark.wrapT=THREE.ClampToEdgeWrapping;
-  const silver=new THREE.MeshStandardMaterial({
-    map:mark,metalness:.38,roughness:.28,side:THREE.DoubleSide,transparent:true,
-    opacity:.135,depthWrite:false,forceSinglePass:true
-  }), loose=silver.clone();
-  const N=224,M=36;
-  for(const count of [N,M]) {
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1,count,1),count===N?silver:loose);
-    m.name=count===N?"village-band":"village-tab";
-    m.renderOrder=count===N?4:5;
-    m.position.set(0,h/2,seam);m.frustumCulled=false;root.add(m);clips.push(m);
-  }
+  const N=180,M=90, strips=[N,M].map((count,k)=>{
+    const g=new THREE.PlaneGeometry(1,1,count,1);
+    g.setAttribute("aFree",new THREE.Float32BufferAttribute(new Float32Array(2*(count+1)).fill(k),1));
+    const o=new THREE.Mesh(g,filmMaterial(f,true));
+    o.name=k?"village-tab":"village-band"; o.renderOrder=4+k; o.frustumCulled=false; root.add(o); return o;
+  });
+  const P=new THREE.Vector3(), D=new THREE.Vector3(), W=new THREE.Vector3(), O=new THREE.Vector3(), T=new THREE.Vector3();
+  const lay=(o,i,count)=>{
+    const {position:p,uv}=o.geometry.attributes;
+    for(const j of [0,1]){ const n=i+j*(count+1), e=(j-.5)*bandWidth; p.setXYZ(n,P.x+W.x*e,P.y+W.y*e,P.z+W.z*e); uv.setXY(n,i/count,j); }
+    p.needsUpdate=uv.needsUpdate=true;
+  };
+  // 撕到哪，哪里就离盒。离了盒的那段越撕越长，先离开盒面，再顺着手往上走。
   function ribbon(t){
-    const from=t*length, q=read(from),out=clamp(t*18);
-    loose.opacity=.29+.33*out;
-    for(const [k,count] of [N,M].entries()){
-      const g=clips[k].geometry, {position:p,uv}=g.attributes;
-      for(let i=0;i<=count;i++){
-        const dist=k?i/count*(.22+Math.min(1,5*t)*3.3):from+(length-from)*i/count;
-        const {x,y}=k?q:read(dist);
-        const swing=k?dist*(1-out)+Math.sin(dist*.8)*.7*out:0;
-        const rise=k?dist*(.055+.865*out):0;
-        for(let j=0;j<2;j++){
-          const index=i+j*(count+1);
-          p.setXYZ(index,x+q.ty*rise-q.tx*swing,y-q.tx*rise-q.ty*swing,(j-.5)*seamWidth+(k?.45*dist*out*Math.sin(dist*.87+t*6):0));
-          uv.setXY(index,(k?from-dist:dist)/2.5,1-j);
-        }
-      }
-      p.needsUpdate=uv.needsUpdate=true;
-      g.computeVertexNormals();
+    const from=t*length, q=read(from), [band,tab]=strips;
+    W.set(1,0,0);
+    for(let i=0;i<=N;i++){const {a,b}=read(from+(length-from)*i/N);P.set(seam,b,a);lay(band,i,N);}
+    band.visible=t<.999; band.geometry.computeVertexNormals();
+    O.set(0,0,0);for(let i=-4;i<=4;i++){const c=read((from+i*.5+length)%length);O.y-=c.ta;O.z+=c.tb;}
+    O.normalize();T.set(0,O.z,-O.y);
+    const loose=.42+from, step=loose/M, grip=smooth(0,.06,t);
+    P.set(seam,q.b,q.a);
+    for(let i=0;i<=M;i++){
+      const s=i*step, twist=grip*smooth(.1,1.8,s)*Math.PI/2, rise=grip*smooth(.9,4.2,s)*1.28;
+      const sway=grip*.22*Math.sin(s*.9-t*7)*smooth(.8,3,s);
+      W.set(Math.cos(twist),0,0).addScaledVector(T,Math.sin(twist)).normalize(); lay(tab,i,M);
+      D.copy(O).multiplyScalar(Math.cos(rise)*(.06+.94*grip)).addScaledVector(T,sway-(1-grip));
+      D.x+=Math.sin(rise); P.addScaledVector(D.normalize(),step);
     }
-    for(const o of clips)o.visible=t<.999;
+    tab.geometry.computeVertexNormals();
   }
-
+  // 先摘银嘴那头的帽，再把套从盒子上往上抽出来。撕下来的带子跟着手走。
   function slide(t){
-    for (const {obj,dz} of pieces) {
-      obj.position.set(0,h/2,dz*t*(d/2+1.6));
-      const u=obj.material.uniforms;
-      u.uSlide.value=obj.position.z;
-      u.uFade.value=1-clamp((t-.64)/.36);
+    const up=smooth(0,.52,t), pull=smooth(.26,1,t), long=w-w*bandAt;
+    for(const [o,at,fade] of [[cap,up*5.2,smooth(.30,.54,t)],[tube,pull*(long+2.6),smooth(.76,1,t)]]){
+      o.position.x=at;o.material.uniforms.uSlide.value=at;o.material.uniforms.uFade.value=1-fade;
     }
+    const tab=strips[1]; tab.position.x=smooth(0,.4,t)*5; tab.material.uniforms.uFade.value=1-smooth(.08,.36,t);
   }
-  return {root,ribbon,slide,reset(){ribbon(0);slide(0);},mark};
+  return {root,ribbon,slide,reset(){ribbon(0);slide(0);}};
 }

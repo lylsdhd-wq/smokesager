@@ -264,7 +264,7 @@ export function buildFolio(f, panels, coat) {
         if(o.material) for(const m of [o.material].flat()) materials.add(m);
       });
       for(const m of materials)m.dispose();
-      discard([panels,skin.mark]);
+      discard([panels]);
     }
   };
 }

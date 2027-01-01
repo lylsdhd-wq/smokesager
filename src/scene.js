@@ -679,12 +679,11 @@ export async function mount(kit) {
   async function unwrap() {
     acting = true; paint();
     if(folio) {
-      const skin=folio.skin;
-      sfx.tape();
-      await run(970,t=>{skin.ribbon(ease(t));up=2.55*Math.sin(t*Math.PI*.8);});
-      sfx.film();const a=up;
-      await run(810,t=>{skin.slide(outQ(t));up=a*(1-ease(t));});
-      skin.root.visible=false;up=0;stage=1;acting=false;sfx.put();paint();keep();return;
+      // 跟别的款一样，捏着带子绕一圈，盒子跟着微微转。盒子一直立在桌上，膜从上面抽走。
+      const skin=folio.skin, yaw=goal.yaw;
+      sfx.tape(); await run(1150,t=>{skin.ribbon(ease(t));goal.yaw=yaw+Math.sin(t*Math.PI)*.5;});
+      goal.yaw=yaw; sfx.film(); await run(1250,t=>skin.slide(t));
+      skin.root.visible=false;stage=1;acting=false;paint();keep();return;
     }
     sfx.tape(); const tall = (own?.h || 0.13) / 2, mid = own?.y ?? tapeY, peel = peelTape(tape.geometry), tp = tail.geometry.attributes.position, yaw = goal.yaw; tail.visible = true;
     await run(1150, (t) => { // 捏着带子绕盒子撕一圈，盒子跟着转
