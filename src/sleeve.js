@@ -164,9 +164,5 @@ export function wrapping(f){
     }
     const tab=strips[1]; tab.position.x=smooth(0,.4,t)*5; tab.material.uniforms.uFade.value=1-smooth(.08,.36,t);
   }
-  // 倒过来：套和帽从两头滑回盒子上，带子最后贴平。fade 是整层膜淡掉
-  const band=strips[0].material.uniforms.uFade;
-  function dress(t){ slide(1-t); band.value=smooth(.62,.95,t); }
-  function fade(k){ for(const o of [cap,tube,...strips]) o.material.uniforms.uFade.value=k; }
-  return {root,ribbon,slide,dress,fade,reset(){ribbon(0);slide(0);band.value=1;}};
+  return {root,ribbon,slide,reset(){ribbon(0);slide(0);}};
 }

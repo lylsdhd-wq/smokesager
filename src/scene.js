@@ -187,7 +187,7 @@ export async function mount(kit) {
       world.remove(live.group); live = own; live.group.visible = false; world.add(live.group);
       nest = { parent: crate.bed, geo, out: geo, fine: geo, coat: [sideM, plugM, leafM] };
       for (const [i, c] of cigs.entries()) { [c.skin, c.twirl] = skins[i % skins.length]; c.cig = true; c.spot = crate.homes[i]; c.home = c.spot.p; c.row = c.spot.row; c.col = c.spot.col; c.homeQ = crate.laid.clone(); }
-      restoreSlots(mine()); showSlots(stage >= 3);
+      restoreSlots(mine()); showSlots(stage >= 3); crate.film.root.visible = stage < 1; // 没拆的盒子一进来就套着膜
     }
     wake();
   }
@@ -1012,11 +1012,11 @@ export async function mount(kit) {
     Object.assign(goal, view, { zoom: 1 }); ok();
   }
 
-  /* 扁盒的自动演示，照人拆一包新的那样从头来：套着膜转一圈，撕带子抽膜，开盖，银徽页、说明书挨个拿到眼前，看完搁在桌上，
-     抽走挡纸，抽一支烟转一圈看银环两面，然后一样一样收回去，膜、挡纸、两张纸、盖子都跟演示以前一样。
-     已经拆过的盒子先合上、把膜套回去再演，里面少了几支烟就是几支。镜头从头到尾不动。碰一下就停，停在哪就从哪接着玩。 */
+  /* 扁盒的自动演示，从盒子现在的样子接着往下拆：还封着就先撕带子抽膜，再转一圈看六面，开盖，银徽页、说明书挨个拿到眼前，看完搁在桌上，
+     抽走挡纸，抽一支烟转一圈看银环两面，然后把纸和挡纸照原样收回去。开着盖就直接从拿卡片开始。
+     撕掉的膜不会再套回去，你自己抽走的挡纸也不会再变出来。镜头从头到尾不动。碰一下就停，停在哪就从哪接着玩。 */
   async function play() {
-    const me = reel = { dark: false }, was = { stage, open: lidGo > 0.5, ...crate.pages }, { crest, note, film } = crate;
+    const me = reel = { dark: false }, was = { stage, open: lidGo > 0.5, ...crate.pages }, { crest, note } = crate;
     const go = () => reel === me && !dead, flow = (t) => t * t * t * (10 + t * (6 * t - 15)), axis = V(0, 1, 0);
     // 手里的东西慢慢转过去：by 转多少，own 是绕它自己的长边转
     const turn = (ms, by, own) => { const c = held, q = c.quaternion.clone(), r = new THREE.Quaternion(); return run(ms, (t) => { if (!go() || held !== c) return; r.setFromAxisAngle(axis, by * flow(t)); if (own) c.quaternion.copy(q).multiply(r); else c.quaternion.copy(r).multiply(q); }); };
@@ -1025,22 +1025,23 @@ export async function mount(kit) {
       if (c === crest) return turn(2600, 0.86);
       await turn(1500, 0.38); if (!go()) return; await turn(1500, Math.PI - 0.34); if (go()) await turn(1500, 0.36);
     };
-    const shut = [() => flip(false), () => wait(900)], opened = [() => flip(true), () => wait(1300)], steps = [];
-    const wrap = async () => { film.reset(); film.dress(0); film.root.visible = true; sfx.film(); await run(1100, (t) => { if (go()) film.dress(t * t * (3 - 2 * t)); }); if (go()) film.reset(); };
-    if (was.note === "desk" || was.crest === "desk") { if (!was.open) steps.push(...opened); if (was.note === "desk") steps.push(() => shift(note, "in")); steps.push(() => shift(crest, "in"), ...shut); } else if (was.open) steps.push(...shut);
-    steps.push(() => { if (was.stage) crate.reset({}); return Promise.all([turnBox(), was.stage ? wrap() : 0]); }, () => wait(150), unwrap, () => wait(450), ...opened); // 盖子合着，里面的纸照新的一包摆好
-    steps.push(() => { me.dark = true; mood(0.4); }, () => look(crest), () => putBack("desk"), () => look(note), () => putBack("desk"), () => wait(250), () => clear(), () => wait(250));
+    const steps = [];
+    if (!was.stage) steps.push(unwrap, () => wait(450));
+    if (was.open) steps.push(() => face(true)); else steps.push(turnBox, () => wait(150), () => flip(true), () => wait(1300));
+    steps.push(() => { me.dark = true; mood(0.4); });
+    if (crate.pile === note) steps.push(() => look(note), () => putBack("in")); // 两张都在桌上：先看盖在上面的说明书
+    steps.push(() => look(crest), () => putBack("desk"));
+    if (was.note === "in") steps.push(() => look(note), () => putBack("desk")); else steps.push(() => shift(note, "desk"));
+    steps.push(() => wait(250)); if (was.strip === "in") steps.push(() => clear(), () => wait(250));
     steps.push(async () => { const c = cigs.find((x) => !x.gone); if (!c) return; await pull(c); if (!go()) return; cg.spin.x = 0; await turn(3800, Math.PI * 2, true); if (go()) await putBack(); });
     steps.push(() => { me.dark = false; mood(0); });
     if (was.strip === "in") steps.push(() => clear(true));
     if (was.note === "in") steps.push(() => shift(note, "in"));
     if (was.crest === "in") steps.push(() => shift(crest, "in"));
-    if (!was.open) steps.push(() => wait(150), ...shut);
-    if (!was.stage) steps.push(wrap);
+    if (!was.open) steps.push(() => wait(150), () => flip(false), () => wait(900));
     paint();
-    for (const step of steps) { await step(); if (go()) continue; // 半路停下：拆过的盒子不能又变成封着的，把膜撤掉
-      if (dead) return; if (was.stage) { stage = Math.max(stage, was.stage); if (film.root.visible) run(260, (t) => film.fade(1 - t), () => { film.root.visible = false; film.reset(); }); } paint(); keep(); return; }
-    stage = was.stage; if (!stage) showSlots(false); reel = null; paint(); keep();
+    for (const step of steps) { await step(); if (!go()) { if (!dead) { paint(); keep(); } return; } }
+    stage = Math.max(1, was.stage); reel = null; paint(); keep();
   }
 
   // 首击只让触点泛一层柔光，交给合成器。等第二下时不必唤醒整个 3D 场景。

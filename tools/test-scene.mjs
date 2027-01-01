@@ -396,7 +396,7 @@ const boxKit = {
 app = await mount(boxKit);
 const boxLoaded = app.rest(); // 酒杯的网格要解压，多给几轮真时间
 for (let i=0; !app.ready && i<20000; i++) { if (i%20===0) await frame(); await setImmediate(); }
-await boxLoaded; assert(app.ready,"扁盒没有准备好");
+await boxLoaded; assert(app.ready,"扁盒没有准备好"); assert(app.stage===0 && app.crate.film.root.visible,"没拆的盒子一进来就套着膜");
 const idle = () => until(() => !app.acting), step = async () => { app.next(); await idle(); };
 const box = app.crate, shell = box.base.geometry, { CR:thick } = app.way, { SEAM:seam, TIP:mouth } = SLIM;
 assert.equal(seam.toFixed(2),(mouth-seam).toFixed(2),"黑烟纸和黑滤嘴必须一样长");
@@ -453,19 +453,18 @@ assert(box.sheets.every(o => o.visible));
   box.reset({strip:"in",note:"desk",crest:"in"}); assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
   app.pull(box.pile); await idle(); assert(app.held===box.note); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"});
   app.pull(box.pile); await idle(); assert(app.held===box.crest); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"}); assert(box.crest.position.y>box.note.position.y,"银徽页盖回最上面");
-// 自动演示：不管盒子原来什么样，都从套着膜开始，撕带子、开盖、看银徽页和说明书、抽走挡纸、看一支烟，最后盒子、纸、膜和存档都跟演示以前一样
-{ const twice = async () => { const [x,y] = [12,90]; pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(100); pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(); }, { crest, note:leaf, strip, film } = box, seen = [], add = x => { if (!seen.includes(x)) seen.push(x); };
-  const play = async () => { seen.length = 0; for (let t=now; app.playing; ) { assert(now-t<60000,"演示没有停"); await frame(); if (film.root.visible && box.hinge<.01) add("膜"); if (app.held) add(app.held.name||"烟"); if (!strip.visible && seen.includes(leaf.name)) add("抽走挡纸"); } await idle(); }, whole = ["膜",crest.name,leaf.name,"抽走挡纸","烟"];
-  const same = (p,k,w) => { assert.deepEqual(seen,whole); assert(!app.held); assert.deepEqual(pages(),p); assert.equal(JSON.stringify(saved),k,w); assert(!boxKit.lighterB.disabled,"演完键就回来"); };
-  const was = pages(), kept = JSON.stringify(saved);
-  await twice(); assert(app.playing); assert(boxKit.backB.disabled && boxKit.goB.disabled && boxKit.lighterB.disabled,"演示的时候画面上没有键"); await play(); await settle(); same(was,kept,"演示不改存档"); assert(box.hinge>.99 && !film.root.visible,"原来开着盖，演完还开着");
-  app.flip(false); await frame(1500); await settle(); const shut = JSON.stringify(saved); await twice(); await play(); await settle(); same(was,shut,"合着盖也一样"); assert(box.hinge<.01 && !film.root.visible);
+// 自动演示：从盒子现在的样子往下拆。封着就先撕膜再转圈，撕掉的膜不会回来；开着盖直接拿卡片；抽走过的挡纸不会再变出来。别的都照原样收好
+{ const twice = async () => { const [x,y] = [12,90]; pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(100); pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(); }, { crest, note:leaf, film } = box, seen = [], add = x => { if (!seen.includes(x)) seen.push(x); };
+  const play = async () => { seen.length = 0; const yaw = app.view.yaw, sealed = film.root.visible, tucked = pages().strip==="in"; for (let t=now; app.playing; ) { assert(now-t<60000,"演示没有停"); await frame(); if (!sealed) assert(!film.root.visible,"撕掉的膜又套回去了"); if (sealed && app.stage===1) add("撕膜"); if (Math.abs(app.view.yaw-yaw)>3) add("转圈"); if (app.held) add(app.held.name||"烟"); if (tucked && pages().strip==="out") add("抽走挡纸"); } await idle(); await settle(); };
+  const before = pages(), was = {strip:"in",note:"in",crest:"in"}, same = (list,p,k) => { assert.deepEqual(seen,list); assert(!app.held); assert.deepEqual(pages(),p); if (k) assert.equal(JSON.stringify(saved),k,"演示不改存档"); assert(!film.root.visible); assert(!boxKit.lighterB.disabled,"演完键就回来"); };
+  box.reset(was); let kept = JSON.stringify(saved); await twice(); assert(app.playing); assert(boxKit.backB.disabled && boxKit.goB.disabled && boxKit.lighterB.disabled,"演示的时候画面上没有键"); await play(); same([crest.name,leaf.name,"抽走挡纸","烟"],was,kept); assert(box.hinge>.99,"原来开着盖，演完还开着");
+  app.flip(false); await frame(1500); await settle(); kept = JSON.stringify(saved); for (let n=0;n<2;n++) { await twice(); await play(); same(["转圈",crest.name,leaf.name,"抽走挡纸","烟"],was,kept); assert(box.hinge<.01,"原来合着，演完还合着"); }
   app.flip(true); await frame(1500); await settle();
-  await twice(); await until(() => box.hinge<.01); await until(() => box.hinge>.5); await until(() => app.held===crest); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing,"碰一下就停"); await frame(1200); assert(app.held===crest,"停下来以后手里拿着的还在手里"); assert(!boxKit.backB.disabled); click(boxKit.backB); await idle(); assert.deepEqual(pages(),was);
-  await twice(); await until(() => film.root.visible); await frame(1500); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing); for (let i=0;i<20;i++) await frame(); assert(!film.root.visible && app.stage===3,"拆过的盒子半路停下也不会变回封着的"); app.flip(true); await frame(1500); await settle();
-  box.reset({strip:"out",note:"desk",crest:"desk"}); app.flip(true); const desk = JSON.stringify(saved); await twice(); await play(); await settle(); same({strip:"out",note:"desk",crest:"desk"},desk,"纸在桌上、挡纸扔了的也照原样收场"); assert(leaf.position.y>crest.position.y);
-  app.setStage(0); box.reset({}); film.root.visible = true; await settle(); await twice(); await play(); await settle(); assert.deepEqual(seen,whole); assert.equal(app.stage,0); assert(film.root.visible && box.hinge<.01,"没拆过的演完还是封着的"); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"});
-  app.setStage(3); box.reset(was); app.flip(true); await frame(1500); await settle(); }
+  await twice(); await until(() => app.held===crest); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing,"碰一下就停"); await frame(1200); assert(app.held===crest,"停下来以后手里拿着的还在手里"); assert(!boxKit.backB.disabled); click(boxKit.backB); await idle(); assert.deepEqual(pages(),was);
+  await twice(); await until(() => app.acting); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing); await idle(); assert(app.held===crest,"正在拿的那一下先走完"); click(boxKit.backB); await idle();
+  const desk = {strip:"out",note:"desk",crest:"desk"}; box.reset(desk); app.flip(true); kept = JSON.stringify(saved); await twice(); await play(); same([leaf.name,crest.name,"烟"],desk,kept); assert(leaf.position.y>crest.position.y,"桌上那叠先看上面的说明书，演完还是它在上面");
+  box.reset({}); app.setStage(0); await settle(); await twice(); await play(); same(["撕膜","转圈",crest.name,leaf.name,"抽走挡纸","烟"],{strip:"in",note:"in",crest:"in"}); assert.equal(app.stage,1,"膜真的撕掉了"); assert.equal(saved.packs.village.stage,1); assert(box.hinge<.01);
+  app.setStage(3); box.reset(before); app.flip(true); await frame(1500); await settle(); }
   box.reset({strip:"in",note:"desk",crest:"desk"}); app.wake(); await frame(60); }
 // 挡纸：点一下就抽走，不拿在手里。没抽走之前不能从它底下拿烟
 for (const c of app.cigs) if (!box.under(c)) { c.gone = true; c.visible = false; }
