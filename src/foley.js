@@ -335,11 +335,11 @@ export const FOLEY = {
     for (let i=0; i<7; i++) layer("dust", i*24+random()*14, .32*(1-i/7), .8+random()*.28);
   }],
   stub_glass: stub("glass", "stone"),
-  // 烟头触酒，只留短促的吸水声。没有干摩擦、玻璃敲击或二次尾响。
-  stub_wine: [2, 188, .017, .085, ({air,ring,random}) => {
-    air(2350+random()*190,.22,u=>ease(u*16)*Math.exp(-4.3*u)*(1-u));
-    air(840,.18,u=>pulse(u)*(1-u)**3);
-    ring(6,580+random()*80,.024,8);
+  // 烟头按进酒里：先是火碰到酒的一声哧，几粒水泡炸开，再闷闷地收掉
+  stub_wine: [3, 430, .024, .11, ({air, ring, random}) => {
+    air(3100 + random()*400, .30, u => ease(u*45) * Math.exp(-9*u) * (1-u));
+    air(1250, .22, u => ease(u*12) * Math.exp(-5*u) * (1-u)**2);
+    for (let t = 22; t < 260; t += 16 + random()*34) ring(t, 720 + random()*1500, .05*Math.exp(-t/120)*(.5+random()), 2.4);
   }],
   stub_brass: stub("brass", "patina"),
   stub_china: stub("china", "ceramic"),

@@ -1,18 +1,20 @@
 // 八尺夫人的细烟和纸托，形状已经做好，直接拿去用。
 // 轴向跟 src/cig.js 一样：沿 Y 躺，-Y 是点火那头，+Y 是银嘴；u 绕一圈，v 从点火那头的 0 到银嘴的 1，正好贴 slim-c.webp、slim-f.webp。
 // 印字在贴图正中间那一列，朝 -Z。单位厘米。用法：import * as THREE from "three"; const g = slimSide(THREE);
-export const SLIM = { CL: 12, CR: 0.21, RING: 4.6, TIP: 9.7, MAX: 4.2, ROWS: 2, PER_ROW: 10, PITCH: 0.628, LAYER: 0.5 }; // MAX：烧到银环前面就停
+// 粗 6 毫米，照真盒里一排十支挨着量的。黑烟纸 4.85、黑滤嘴 4.85，一样长，剩下 2.3 是银嘴。
+export const SLIM = { CL: 12, CR: 0.30, RING: 4.85, TIP: 9.7, MAX: 4.4, ROWS: 2, PER_ROW: 10, PITCH: 0.624, LAYER: 0.60 }; // MAX：烧到银环前面就停
 
-const R = SLIM.CR, L = SLIM.CL, END = 0.47, FLAT = 0.72; // END：银嘴末尾收到几成粗；FLAT：末尾再压扁到几成厚
+const R = SLIM.CR, L = SLIM.CL, K = (R / 0.21) ** 0.65, END = 0.47, FLAT = 0.72; // END：银嘴末尾收到几成粗；FLAT：末尾再压扁到几成厚；K：银环和小箍跟着烟的粗细放大多少，cig.py 里的脏痕用同一个数
 
 // 从点火那头量起的 [离头多远, 半径]
 export function slimProfile() {
-  const p = [[0, R - 0.012], [0.012, R]], ring = SLIM.RING, t0 = SLIM.TIP, arc = (c, w, h, n = 8) => { for (let i = 0; i <= n; i++) p.push([c + w * Math.cos(Math.PI * (1 - i / n)), R + 0.004 + h * Math.sin((Math.PI * i) / n)]); };
-  for (let x = 0.1; x < ring - 0.16; x += 0.075) p.push([x, R]); // 会烧的这一截分得密，烧的时候着色器要挪这些点
-  p.push([ring - 0.15, R], [ring - 0.131, R]); arc(ring - 0.094, 0.036, 0.02); arc(ring, 0.056, 0.014); arc(ring + 0.094, 0.036, 0.02); p.push([ring + 0.131, R], [ring + 0.15, R]); // 小银环：三道圆棱
+  const p = [[0, R - 0.012], [0.012, R]], ring = SLIM.RING, t0 = SLIM.TIP, arc = (c, w, h, n = 8) => { for (let i = 0; i <= n; i++) p.push([ring + K * (c + w * Math.cos(Math.PI * (1 - i / n))), R + K * (0.004 + h * Math.sin((Math.PI * i) / n))]); };
+  for (let x = 0.1; x < ring - 0.16 * K; x += 0.075) p.push([x, R]); // 会烧的这一截分得密，烧的时候着色器要挪这些点
+  p.push([ring - 0.15 * K, R], [ring - 0.131 * K, R]); arc(-0.094, 0.036, 0.02); arc(0, 0.056, 0.014); arc(0.094, 0.036, 0.02); p.push([ring + 0.131 * K, R], [ring + 0.15 * K, R]); // 小银环：三道圆棱
   for (let x = ring + 0.6; x < t0 - 0.2; x += 0.5) p.push([x, R]);
-  p.push([t0 - 0.02, R], [t0 - 0.004, R], [t0 + 0.012, R + 0.01], [t0 + 0.035, R + 0.017], [t0 + 0.065, R + 0.018], [t0 + 0.095, R + 0.013], [t0 + 0.118, R + 0.004], [t0 + 0.135, R + 0.001]); // 银嘴头上鼓起的一圈小箍
-  for (let i = 1; i <= 30; i++) p.push([t0 + 0.135 + ((L - 0.03 - t0 - 0.135) * i) / 30, R * (1 - (1 - END) * (i / 30) ** 1.06)]); // 一路收细
+  for (const [x, h] of [[-0.02, 0], [-0.004, 0], [0.012, 0.01], [0.035, 0.017], [0.065, 0.018], [0.095, 0.013], [0.118, 0.004], [0.135, 0.001]]) p.push([t0 + K * x, R + K * h]); // 银嘴头上鼓起的一圈小箍
+  const t1 = t0 + 0.135 * K;
+  for (let i = 1; i <= 30; i++) p.push([t1 + ((L - 0.03 - t1) * i) / 30, R * (1 - (1 - END) * (i / 30) ** 1.06)]); // 一路收细
   const e = R * END; p.push([L - 0.01, e - 0.004], [L, e - 0.016], [L, e - 0.045], [L - 0.05, e - 0.045]); // 银嘴的口，往里翻一点
   return p;
 }

@@ -23,7 +23,6 @@ function needed(n, id) {
   if (optional.test(n) || /^assets\/ds\/ash-[cdh]\.webp$/.test(n)) return false;
   if (!n.startsWith("assets/")) return true;
   if (n.indexOf("/", 7) !== -1) return n.startsWith("assets/" + id + "/");
-  if (id === "village") return /^assets\/(?:board-d|film-d|foil-d)\.webp$/.test(n);
   return (id === "queen" || !queenOnly.test(n)) && !FILES["assets/" + id + "/" + n.slice(7)];
 }
 export async function missing(id) {

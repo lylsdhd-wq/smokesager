@@ -1,9 +1,10 @@
 // 展示从最近的一面开始。背面起步就先读背面，再越过侧面看正面。
 const PI = Math.PI;
-export function planTour({ yaw, pitch, zoom }, open, calm, home = -0.42) { // home：停下来时的偏航
+export function planTour({ yaw, pitch, zoom }, open, calm) {
   const start = [0, yaw, pitch, zoom], rest = open ? 0.42 : 0.13;
   if (calm) {
-    return [start, [600, Math.round((yaw - home) / (2 * PI)) * 2 * PI + home, rest, 1]];
+    const home = Math.round((yaw + 0.42) / (2 * PI)) * 2 * PI - 0.42;
+    return [start, [600, home, rest, 1]];
   }
 
   // 各列是毫秒、偏航、俯仰、倍率。开盖时把盖子和盒身一起装进画面。
@@ -19,10 +20,10 @@ export function planTour({ yaw, pitch, zoom }, open, calm, home = -0.42) { // ho
       [4200, front - dir * 0.23, 0.07, open ? 0.95 : 1.08],
       [5150, front + dir * 0.18, 0.16, open ? 0.94 : 1.12],
       [6300, front + (dir > 0 ? 0.48 : -0.72), high, open ? 0.86 : 1],
-      [7400, front + home, rest, 1],
+      [7400, front - 0.42, rest, 1],
     ];
   }
-  const rear = face + dir * PI, end = face + dir * 2 * PI + home;
+  const rear = face + dir * PI, end = face + dir * 2 * PI - 0.42;
   return [
     start,
     [1100, first, 0.08, open ? 1 : 1.07],

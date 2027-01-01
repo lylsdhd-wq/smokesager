@@ -27,7 +27,7 @@ export const preload = () => Promise.all(["shelf", "shade", ...ids.map((i) => "p
 const spot = {}; let rows = 0;
 { let side = 0;
   for (const id of ids) {
-    const flat = !!THEMES[id].format?.flat;
+    const flat = !!THEMES[id].flat;
     if (flat && side) { rows++; side = 0; }
     spot[id] = { row: rows, side, flat };
     if (flat || side) { rows++; side = 0; } else side = 1;
@@ -66,7 +66,7 @@ export async function openShelf(scene, trigger) {
     wall.style.width = W + "px";
     Object.assign(wood.style, { height: Math.max(H, pad * 2 + rows * cell) + "px", backgroundSize: W + "px " + cell + "px", backgroundPositionY: pad + "px" });
     for (const id of ids) {
-      const { s, sh, p, n, own } = slots[id], { row: line, side, flat } = spot[id], f = THEMES[id].format, k = own ? [1, 1] : PAD;
+      const { s, sh, p, n, own } = slots[id], { row: line, side, flat } = spot[id], f = THEMES[id].flat, k = own ? [1, 1] : PAD;
       let w = W * BOX.w * k[0], h = cell * BOX.h * k[1], cx = (side ? 0.2478 : 0.2522) * W, cy = (BOX.y + BOX.h / 2) * cell;
       if (flat) { // 跟旁边的盒子按同一把尺子摆，底边对齐，影子跟着放宽、压低
         const cm = W * BOX.w / 5.5, base = (BOX.y + BOX.h) * cell, low = f.depth * cm / (cell * BOX.h);

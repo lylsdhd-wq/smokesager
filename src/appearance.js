@@ -3,9 +3,9 @@ import * as THREE from "three";
 import { W, D, SHEET_W, SHEET_H, PANEL } from "./geo.js";
 import { Sheet, cigTexture, motifTile, paperOf, setLogo, clearDyes } from "./print.js";
 import { paperTexture } from "./ends.js";
-import { prepareFolio } from "./folio.js";
 import { printedTape, sealOf } from "./tape.js";
 import { color, fromCanvas, gather, discard } from "./tex.js";
+import { loadCoffret } from "./coffret.js";
 
 const same = (a, b, keys) => keys.every((k) => a[k] === b[k]);
 const cover = ["base", "warnF", "warnB", "nf", "nb"], side = ["base", "tip", "ring"];
@@ -24,8 +24,8 @@ const tile = (th, n, a, b, k, srgb = true) => {
   t.repeat.set(n * 1.4, n); return t;
 };
 export async function prepareLook(renderer, U, th, cfg, book, fonts, parts, reuse) {
-  if (th.format?.flat) return prepareFolio(U, th, parts);
   const { sheet, cig, neck, foil, tape } = parts;
+  if (th.coffret) { const q = await loadCoffret(U, th, { box: sheet, cig }); return { coffret: q, drop: q.drop }; } // 扁盒的图是定稿现成的，不现印
   const stock = plain(th, cfg), stockSide = same(th.LOOK, cfg, side), stockNeck = cfg.base === th.LOOK.base;
   const full = (sheet && !stock) || (cig && !stockSide) || (neck && th.neck && !stockNeck);
   const [pics, coverMap, sideMap, collar, seal] = await gather([
