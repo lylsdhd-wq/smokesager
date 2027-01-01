@@ -71,6 +71,9 @@ npm --prefix tools test
 - `side-open`、`side-hinge`、`end-logo`、`end-tip` 四条侧边（`side-hinge`、`end-logo` 是银色款，位置一样）
 - `flap`、`flap-hinge` 是银徽页在盒内和拿起时的照片，`flap-up` 能看到白背。
 - `card-jp` 日文面朝上放在烟支上，`card-en` 英文面，`card-plastic` 拿在手中的样子。
+- `wrap` 没拆的黑色单盒，做塑封看这张：斜放在最上面那盒，能看到拆封带横穿银线，短端两侧的折角和中间的封痕。
+- `strip` 银色款开盒，开口一侧有一条压纸压住靠外的烟，上层的烟一支挨着一支。
+- `take` 蓝白款正在取烟，压纸压着外侧，里面两层烟都露得出来。后面立着的是整条外盒，别拿来量。
 
 ## 素材
 
