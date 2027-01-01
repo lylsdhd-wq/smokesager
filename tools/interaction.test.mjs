@@ -99,14 +99,14 @@ test("减少动态时沿最短方向回正，600 ms 结束", () => {
 });
 
 test("扁盒只往一个方向转，经过背面时放慢，停回原来朝的那面", () => {
-  for (const yaw of [-0.42, 0, 1.3, 2.9, 3.4, -1.9, -3.1, 7.2, -9]) {
-    const rest = -0.42, frames = steadyTour({ yaw, pitch: 0.2, zoom: 1 }, rest, 0.2, false), total = frames.at(-1)[0], dir = yaw > rest ? -1 : 1, out = {};
+  for (const yaw of [-0.42, 0, 1.3, 2.9, 3.4, -1.9, -3.1, 7.2, -9, -0.42 + 2 * Math.PI, -0.42 - 6 * Math.PI, 31]) {
+    const rest = -0.42, frames = steadyTour({ yaw, pitch: 0.2, zoom: 1 }, rest, 0.2, false), total = frames.at(-1)[0], dir = Math.sign(frames.at(-1)[1] - yaw), out = {};
     let was = yaw, slow = Infinity, at = 0;
     for (let t = 10; t <= total; t += 10) {
       sampleTour(frames, t, out); const step = (out.yaw - was) * dir; assert.ok(step > -1e-9, "不回头");
       if (t > 1500 && t < total - 1500 && step < slow) { slow = step; at = out.yaw; } was = out.yaw;
     }
     sampleTour(frames, total, out); const turns = (x) => Math.abs(x / (2 * Math.PI) - Math.round(x / (2 * Math.PI)));
-    assert.ok(turns(out.yaw - rest) < 1e-9); assert.ok(Math.abs(out.yaw - yaw) >= 2 * Math.PI - 1e-9); assert.ok(turns(at - Math.PI) < 0.06, "最慢的时候正对背面");
+    assert.ok(turns(out.yaw - rest) < 1e-9); assert.ok(Math.abs(out.yaw - yaw) >= 2 * Math.PI - 1e-9); assert.ok(Math.abs(out.yaw - yaw) <= 3 * Math.PI + 1e-9, "转过几圈以后再来，也只转一圈"); assert.ok(turns(at - Math.PI) < 0.06, "最慢的时候正对背面");
   }
 });

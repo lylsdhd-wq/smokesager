@@ -37,9 +37,9 @@ export function planTour({ yaw, pitch, zoom }, open, calm) {
 
 // 双击扁盒：镜头不动，盒子自己慢慢转一整圈，到背面放慢让人把那句话看完，再接着转回原来朝的那面。
 export function steadyTour({ yaw, pitch, zoom }, rest, tilt, calm) {
-  const TAU = 2 * PI, dir = yaw > rest ? -1 : 1, start = [0, yaw, pitch, zoom];
-  if (calm) return [start, [600, rest + Math.round((yaw - rest) / TAU) * TAU, tilt, 1]];
-  const end = rest + dir * (Math.floor(Math.abs(yaw - rest) / TAU) + 1) * TAU;
+  const TAU = 2 * PI, home = rest + Math.round((yaw - rest) / TAU) * TAU, dir = yaw > home ? -1 : 1, start = [0, yaw, pitch, zoom]; // home：离现在最近的那个正面，不管以前转过几圈，都只再转一圈
+  if (calm) return [start, [600, home, tilt, 1]];
+  const end = home + dir * TAU;
   const rear = (dir > 0 ? Math.floor((end - PI) / TAU) : Math.ceil((end - PI) / TAU)) * TAU + PI, near = rear - dir * 0.24, far = rear + dir * 0.24; // 停下来以前最后一次正对背面
   const there = 800 + 600 * Math.abs(near - yaw), by = there + 1700;
   return [start, [there, near, tilt, 1], [by, far, tilt, 1], [by + 800 + 600 * Math.abs(end - far), end, tilt, 1]];
