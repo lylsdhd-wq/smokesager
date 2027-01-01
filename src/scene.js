@@ -653,7 +653,8 @@ export async function mount(kit) {
   async function clear() { // 挡纸：点一下就从开口那边抽走，不拿在手里
     const o = crate.strip, p = o.position.clone(), free = !crate.covering; if (acting || held || o.at !== "in") return;
     acting = true; paint(); crate.take(o); sfx.slide();
-    await run(860, (t) => { const up = free ? Math.sin(Math.min(1, t * 1.25) * Math.PI / 2) ** 2 : 0; o.position.set(p.x + 0.6 * up * t, p.y + 2.6 * up, p.z + 12 * t ** 3.2 + 30 * t ** 9); o.rotation.set(free ? 0.85 * up : 0, free ? 0.16 * t * t : 0, 0); }); // 先把靠烟这一边掀起来，再往外带
+    const lean = o.lean, soft_ = (a, b, t) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+    await run(900, (t) => { const up = free ? soft_(0, 0.62, t) : 0; o.lean = lean + 0.62 * soft_(0, 0.34, t) - 0.30 * soft_(0.5, 0.9, t); o.bend = Math.PI / 2 - 0.55 * soft_(0.34, 0.8, t); o.position.set(p.x + 0.5 * up * t, p.y + 3.1 * up, p.z + 14 * t ** 4.4 + 28 * t ** 9); o.rotation.set(0.42 * soft_(0.36, 0.9, t), 0.16 * t * t, 0); }); // 手指挑起靠烟的那一边，把插在盒壁里的一半提出来，再往外带走
     crate.toss(); acting = false; keep(); paint();
   }
   async function pull(c) {

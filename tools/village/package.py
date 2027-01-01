@@ -47,7 +47,7 @@ def relief(name, scale=.64, q=46):
 
 WALLS = ('front', 'back', 'side-open', 'side-hinge', 'end-tip', 'end-logo')  # 盒子的六个外面，各配一张起伏
 SHEETS = {'flap': (1446, 690, 89), 'card-jp': (1971, 911, 92), 'card-en': (1971, 911, 92)}  # 单张的纸：宽、高、压缩质量
-MARKS = {'sign': ('lid-inside-metal', .3, 1, 89), 'flap-p': ('flap-metal', .5, 4.1, 89)}  # 哪里是银的：盖子里的签名、银徽页的家徽。倍数：家徽在定稿里只记了四分之一的金属，提到满
+MARKS = {'sign': ('lid-inside-metal', .6, 1, 88), 'flap-p': ('flap-metal', .5, 4.1, 89)}  # 哪里是银的：盖子里面的字和签名、银徽页的家徽。倍数：家徽在定稿里只记了四分之一的金属，提到满
 SMOKES = {'slim-c': (482, 3072), 'slim-f': (482, 3072), 'slim-h': (320, 2048)}  # 细烟：颜色、质地、起伏。ready/ 里是大图，照手机上看得到的大小缩
 
 

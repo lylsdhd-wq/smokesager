@@ -53,9 +53,10 @@ def back(k='v'):   # 油画铺满一整面，警示文是画里的题字，跟�
     im,t=brushed(im,np.clip(m,0,1),wob=.28 if k in 'ps' else 1.,col=GILT if k in 'vh' else (.93,.92,.89) if k in 'ps' else CREAM); c,z,r=paint(im,calm=(g(.525)/W,.155,.095,.062)); F.c=np.clip(c*1.18,0,1); F.z=z*.8+.55*G(t,2.2); F.r=r; F.m[:]=0; return F
 T1=['20歳未満の者の','喫煙は、法律で','禁じられています。','喫煙は、様々な','疾病になる危険性','を高め、あなたの','健康寿命を短くする','おそれがあります。','ニコチンには','依存性があります。']
 WT=(.90,.92,.95)
+ARROW=[(0,-.105),(.135,.012),(.080,.012),(.080,.105),(-.080,.105),(-.080,.012),(-.135,.012)]   # 照元梁给的日版单盒照片：头扁扁的，柄短短的、宽宽的
 def ends(D):   # 四个侧面，照单盒照片：前侧面只有 OPEN，银烟嘴那头一行滤嘴和支数，另一头只有标志
     O=hide(L,T,3); stamp(O,O.mask(lambda d: text(d,'OPEN',L/2,LID+(T-LID)*.5+.11,.30,'serif','center',.14)),wear=.1,drop=.1)
-    stamp(O,O.mask(lambda d: d.polygon([((L/2)*S,(LID/2-.15)*S),((L/2+.135)*S,(LID/2)*S),((L/2)*S,(LID/2+.15)*S),((L/2-.135)*S,(LID/2)*S)],fill=255)),wear=.08,drop=.05); O.save(D+'open')   # 盖子那条边正中的小银菱形，照元梁给的掀盖图
+    stamp(O,O.mask(lambda d: d.polygon([((L/2+x)*S,(LID/2+y)*S) for x,y in ARROW],fill=255)),wear=.08,drop=.05); O.save(D+'open')   # 盖子那条边正中的小箭头，指着正面，意思是从这里往上掀
     P=hide(L,T,4)
     def q(d):
         for i,t in enumerate(['20 cigarettes with long holder filter','MANUFACTURED BY THE HOUSE OF DIMITRESCU','Castle Dimitrescu, The Village','UNDER THE CONTROL OF MOTHER MIRANDA','RESIDENT EVIL VILLAGE']): text(d,t,.24,.965+i*.132,3.7*PT,'num')

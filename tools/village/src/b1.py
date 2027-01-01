@@ -38,8 +38,14 @@ def backh(k='1',sig='c'):   # 照单盒背面横着排：左上条码和回收�
     stamp(F,bar(F,0,y0+.02,L,y0+.08),seed=9,wear=.12,drop=.1); white(F,np.clip((G(rowmask(F,B4,1.22,4.02,12.1,1.66,tr=.045),1.0)-.42)/.58*1.9,0,1),col=(.93,.95,.98),wear=.16,deep=.45); return F
 def flapt():
     F=sheetface(12.05,5.75,21,.036); silver_tile(F,12.05/2,5.75/2,1.9); k=(F.m>.02)[...,None]; F.c=np.where(k,np.clip(F.c*1.25+.02,0,1),F.c); F.m*=.30; F.r=np.where(k[...,0],.42,F.r); return F   # 真盒那张是印银，不是嵌金属，平看也要亮
-def lidsig():
-    w,h=L-.17,W-.17; I=hide(w,h,9); signature(I,w/2,h/2+.05,5.0); return I
+LIDTEXT=(('CASTLE DIMITRESCU',None,1.35,.170,.72,1.3),('Long Slims',None,4.55,.21,.16,.55),('LONG HOLDER FILTER',None,4.93,.118,.20,.7),('ORIGINAL',10.90,5.98,.135,.25,.5))   # 字、中线、基线、大写多高、字距、词距。整版比真盒往下挪半厘米多：应用里斜着看盖子，最上面一厘米被盖子自己的边挡着
+from cig import arms
+from f1 import autograph
+def lidsig():   # 盖子里面：平整的黑卡纸，照 real/lid.jpg 排。最上面一行字，下面小家徽，正中她的签名，再是两行规格，右下角一行小字
+    w,h=L-.17,W-.17; I=Face(w,h,rough=.55); I.c[:]=.030; I=paper(I,9); m=np.zeros_like(I.m)
+    for t,x,y,cap,gap,sp in LIDTEXT: m=np.maximum(m,titlemask(I,t,x or w/2,y,cap,gap=gap,space=sp)[0])
+    
+    a,lit=arms(.40*S); Y,X=round(1.85*S-a.shape[0]/2),round(w/2*S-a.shape[1]/2); m[Y:Y+a.shape[0],X:X+a.shape[1]]=np.maximum(m[Y:Y+a.shape[0],X:X+a.shape[1]],a*(.80+.20*lit)); I.foil(m,(.90,.90,.91),.30,-.10); q=autograph(4.55); k=np.zeros_like(I.m); Y,X=round(3.10*S-q.shape[0]/2),round(w/2*S-q.shape[1]/2); k[Y:Y+q.shape[0],X:X+q.shape[1]]=q; I.foil(k,(.86,.86,.88),.27,-.12); return I
 def plastic(w,h):   # 说明卡是塑料的：平、哑光里带一点滑，没有纸纹
     F=Face(w,h,rough=.33); F.c[:]=.042; F.r=F.r+.015*(lambda n:n/n.std())(G(np.random.default_rng(4).normal(size=F.m.shape).astype(np.float32),2)); return F
 WN=['20歳未満の者の喫煙は、法律で禁じられています。','たばこの煙は、周りの人の健康に悪影響を及ぼします。健康増進法で禁じられている場所では喫煙できません。','喫煙は、様々な疾病になる危険性を高め、あなたの健康寿命を短くするおそれがあります。ニコチンには依存性があります。']
@@ -58,15 +64,15 @@ def sline(d,t,x,y,s,al='left',tr=0):
 def justify(d,t,x0,x1,y,s):
     f=sans(round(s*S)); ws=t.split(' '); lw=[f.getlength(q)/S for q in ws]; gp=(x1-x0-sum(lw))/(len(ws)-1); x=x0
     for q,l in zip(ws,lw): d.text((x*S,y*S),q,font=f,fill=255,anchor='ls'); x+=l+gp
-def cigart(F,cx,cy,w,tilt=2.6):   # 卡上那支烟：照定稿的细烟一段一段画。哑黑烟纸、小银环、又黑又滑的杆、收细的银嘴；外面一圈淡淡的光边，微微往上斜
-    hh,ww=F.m.shape; yy,xx=np.mgrid[0:hh,0:ww].astype(np.float32)/S; t=math.radians(tilt); X=(xx-cx)*math.cos(t)-(yy-cy)*math.sin(t)+w/2; Y=(xx-cx)*math.sin(t)+(yy-cy)*math.cos(t); r=.094; k=w/12
-    rg_,tp=4.6*k,9.70*k; aa=lambda v: np.clip(.5-v*S/1.3,0,1); q=np.clip((X-tp)/(w-tp),0,1); R=np.where(X>tp,r*(1-.53*q),r); hw=.13*k*1.5
-    R=np.where(np.abs(X-rg_)<hw,r*1.13,R); R=np.where((X>tp-.008)&(X<tp+.055),r*1.11,R); body=aa(np.abs(Y)-R)*aa(-X)*aa(X-w); v=np.clip(Y/R,-1,1)
+def cigart(F,cx,cy,w,tilt=2.6):   # 卡上那支烟：跟 ready/ 里的细烟一个比例。哑黑烟纸、黑滤嘴纸、断开的细银环和小家徽、短短的银嘴；外面一圈淡淡的光边，微微往上斜
+    hh,ww=F.m.shape; yy,xx=np.mgrid[0:hh,0:ww].astype(np.float32)/S; t=math.radians(tilt); X=(xx-cx)*math.cos(t)-(yy-cy)*math.sin(t)+w/2; Y=(xx-cx)*math.sin(t)+(yy-cy)*math.cos(t); k=w/12; r=.30*k
+    sm,tp=5.3*k,10.6*k; aa=lambda v: np.clip(.5-v*S/1.3,0,1); q=np.clip((X-tp)/(w-tp),0,1); R=np.where(X>tp,r*(1-.38*q),r); R=np.where((X>tp-.004)&(X<tp+.050),r*1.07,R); body=aa(np.abs(Y)-R)*aa(-X)*aa(X-w); v=np.clip(Y/R,-1,1)
     g=np.random.default_rng(3); n_=lambda s:(lambda u:(u-u.mean())/u.std())(G(g.random(X.shape).astype(np.float32),s)); rim=np.clip((np.abs(v)-.80)/.20,0,1)
     hi=lambda c_,s_:np.exp(-((v-c_)/s_)**2)
-    paper=.34+.16*hi(-.3,.55)+.035*n_(1.0)+.03*n_(3.5); stem=.07+.62*hi(-.38,.15)+.10*hi(.55,.20)+.34*rim; tail=.58+.42*hi(-.30,.36)-.20*hi(.62,.28); ring=.66+.34*hi(-.3,.4)+.05*n_(1.2)
-    tone=np.where(X<rg_,paper,np.where(X<tp,stem,tail)); tone=np.where(np.abs(X-rg_)<hw,ring,tone)
-    for s_ in (rg_-hw,rg_-hw*.40,rg_+hw*.40,rg_+hw,tp,tp+.055): tone=np.where(np.abs(X-s_)<.0065,.05,tone)
+    paper=.34+.14*hi(-.3,.55)+.030*n_(1.0)+.030*n_(3.5); stem=.085+.16*hi(-.35,.40)+.26*rim; tail=.58+.42*hi(-.30,.36)-.20*hi(.62,.28)
+    tone=np.where(X<sm,paper,np.where(X<tp,stem,tail)); tone=np.where(np.abs(X-tp-.050)<.0055,.10,tone); arc=np.arcsin(v)*.30
+    for a_,b_ in ((5.62,5.663),(5.689,5.78)): m_=aa(a_*k-X)*aa(X-b_*k)*aa((.24-np.abs(arc))*k); tone=tone*(1-m_)+(.80+.15*hi(-.5,.4))*m_
+    m_,lit=(np.rot90(v_,-1) for v_ in arms(.39*k*S*3)); px=(X/k-5.70)/.39+.5*m_.shape[1]/m_.shape[1]; iy=arc/.39*m_.shape[1]+m_.shape[0]/2; ix=px*m_.shape[1]; d_=nd.map_coordinates(G(m_,1.2),[iy,ix],order=1,mode='constant'); tone=tone*(1-d_)+(.80+.16*hi(-.5,.4))*d_
     ex,ey=.30,.30; wav=.045*np.sin(Y/ey*math.pi); u0,u1=-ex+.0+wav,w+ex-.05+wav; bx=np.maximum(np.maximum(u0-X,X-u1),np.abs(Y)-ey); fr=np.clip(1-np.abs(bx)*S/2.2,0,1)*.62   # 外面那圈像一张小纸条的细框，两头是波浪
     a=np.clip(np.maximum(body*np.clip(tone,0,1),fr*(1-body)),0,1); k_=np.maximum(body,fr)[...,None]; F.c=F.c*(1-k_)+np.asarray(WT,np.float32)*a[...,None]
 def cards(D):   # 说明卡：真卡两面拉正以后，一个位置一个位置照着摆
@@ -74,7 +80,7 @@ def cards(D):   # 说明卡：真卡两面拉正以后，一个位置一个位�
     for lang in ('jp','en'):
         F=plastic(w,h)
         if lang=='jp':
-            P=['このたばこは、ドミトレスク夫人が愛用する「シガレットホルダー」をイメージしたデザインです。黒い紙巻きをいぶし銀のリングで留め、艶のある長いホルダー部分の先に、銀の吸い口をあしらいました。','また、この長いホルダーにより、煙が十分に冷やされる為、＊喫煙中、熱を指先に感じることが少なくなるという特徴があります。','ドミトレスク城の地下醸造庫で熟成させた赤ワイン「サン・ヴィエルジェ」とともに、ごゆっくりお楽しみください。']
+            P=['このたばこは、ドミトレスク夫人が愛用する「シガレットホルダー」をイメージしたデザインです。黒い紙巻きに艶を抑えた長いホルダー部分を合わせ、銀のリングと紋章、銀の吸い口をあしらいました。','また、この長いホルダーにより、煙が十分に冷やされる為、＊喫煙中、熱を指先に感じることが少なくなるという特徴があります。','ドミトレスク城の地下醸造庫で熟成させた赤ワイン「サン・ヴィエルジェ」とともに、ごゆっくりお楽しみください。']
             J=[]
             for p in P:
                 while p: 
@@ -88,7 +94,7 @@ def cards(D):   # 说明卡：真卡两面拉正以后，一个位置一个位�
                 for i,t in enumerate(WN): cells(d,t,.50,4.55+i*.353,.190,.1885,.10)
             F.ink(np.clip(G(F.mask(body),.9)*1.55,0,1),WT,.42); px,py,lx,ly,line=5.33,3.02,10.35,3.62,4.19; wc=3.75
         else:
-            E1=[('Drawn after the long holder that never leaves her hand, this piece sets black paper',1),('in a ring of aged silver and carries it on a slender black stem. The smoke has a long',1),('way to travel, and it arrives cool.',0),('Our exclusive silver mouthpiece, polished in the halls of Castle Dimitrescu, finishes',1),('the piece as she would have it. Best enjoyed slowly, by candlelight, beside a glass',1),('of red.',0)]
+            E1=[('Drawn after the long holder that never leaves her hand, this piece joins black paper',1),('to a slender stem of matte black, marked with a silver ring and crest. The smoke has',1),('a long way to travel, and it arrives cool.',0),('Our exclusive silver mouthpiece, polished in the halls of Castle Dimitrescu, finishes',1),('the piece as she would have it. Best enjoyed slowly, by candlelight, beside a glass',1),('of red.',0)]
             def en(d):
                 sline(d,'LONG SLIMS. AN INSTANCE OF HER TASTE',5.72,.50,.285,'center')
                 for i,(t,j) in enumerate(E1):
