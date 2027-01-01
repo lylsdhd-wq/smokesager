@@ -1,10 +1,11 @@
-// 日版横盒。局部 y=0 在桌面，+z 是 OPEN 边，-z 是合页，+x 是银嘴。
+// 日版横盒。盒子自己的坐标里 y=0 是盒底，+z 是 OPEN 边，-z 是合页，+x 是银嘴。
+// 在场景里竖着立：银嘴朝上，正面朝人，合页在左手边。
 import * as THREE from "three";
 import { color, fromCanvas, gather, discard } from "./tex.js";
 import { paperTexture } from "./ends.js";
 import { leather } from "./look.js";
 import { corner, bevel, wrapping } from "./sleeve.js";
-import { SLIM, slimHomes, slimTray } from "../tools/village/ready/slim.js";
+import { SLIM, slimHomes } from "../tools/village/ready/slim.js";
 
 // 只传给定稿生成器所用的三个类，避免把整套 Three.js 一并打进移动包。
 export const slimKit = { BufferGeometry:THREE.BufferGeometry,
@@ -109,6 +110,37 @@ function shell({width:w, depth:d, height:h, lid, wall}, top) {
   return g;
 }
 
+// 银徽正对着看几乎是黑的，一转才泛银。白纸边比一个像素还细，按露出来多宽补在正面的边上，不会断成一截一截。
+function crested(m,w,d,thick) {
+  m.onBeforeCompile=s=>{
+    s.uniforms.uSize={value:new THREE.Vector3(w,d,thick)};
+    s.vertexShader=s.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vAcross, vDown;")
+      .replace("#include <begin_vertex>","#include <begin_vertex>\n vAcross=normalMatrix*vec3(1.,0.,0.); vDown=normalMatrix*vec3(0.,0.,1.);");
+    s.fragmentShader=s.fragmentShader.replace("#include <common>","#include <common>\nvarying vec3 vAcross, vDown; uniform vec3 uSize;")
+      .replace("#include <opaque_fragment>",`{
+ vec3 V=normalize(vViewPosition), N=normalize(vNormal), face=reflect(-V,N);
+ float ink=dot(diffuseColor.rgb,vec3(.333)), turn=face.z+(ink-.35)*.05;
+ float crest=max(metalnessFactor,smoothstep(.03,.10,ink));
+ outgoingLight*=mix(1.,mix(1.25,.09,smoothstep(.84,.985,turn)),crest);
+ vec2 q=vMapUv*uSize.xy, px=max(fwidth(q),vec2(1e-4));
+ vec4 seen=vec4(-dot(vAcross,V),dot(vAcross,V),dot(vDown,V),-dot(vDown,V))*uSize.z/max(dot(N,V),.2);
+ vec4 near=vec4(q.x/px.x,(uSize.x-q.x)/px.x,q.y/px.y,(uSize.y-q.y)/px.y);
+ vec4 line=clamp(seen/px.xxyy,0.,.8)*(1.-step(1.,near));
+ outgoingLight+=vec3(.20,.19,.175)*max(max(line.x,line.y),max(line.z,line.w));
+}
+#include <opaque_fragment>`);
+  };
+  return m;
+}
+function paperSide(m) {
+  m.onBeforeCompile=s=>{
+    s.vertexShader=s.vertexShader.replace("#include <common>","#include <common>\nvarying float vThick;").replace("#include <begin_vertex>","#include <begin_vertex>\n vThick=uv.y;");
+    s.fragmentShader=s.fragmentShader.replace("#include <common>","#include <common>\nvarying float vThick;")
+      .replace("#include <map_fragment>","#include <map_fragment>\n diffuseColor.rgb*=mix(1.,.02,smoothstep(.5,1.1,fwidth(vThick)));");
+  };
+  return m;
+}
+
 // 银徽页和说明页都可拿到手里。两面各自印刷，从短边翻过来仍能正读。
 // 以中性面弧长求弯曲，纸厚沿弧面法线偏移，四条边都能离开盒子。
 function slip(w,d,thick,front,back,edge){
@@ -138,120 +170,90 @@ export function folioSlots(f) {
 
 export function buildFolio(f, panels, coat) {
   const {width:w,depth:d,height:h,wall,lid,inset,neck}=f;
-  const group=new THREE.Group(), pivot=new THREE.Group(), deck=new THREE.Group();
+  const group=new THREE.Group(), stand=new THREE.Group(), pivot=new THREE.Group(), deck=new THREE.Group();
+  stand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0,1,0),V(0,0,1),V(1,0,0)));
+  stand.position.set(0,w/2,-h/2);
   const sizes=[[w,d],[w,d],[w,h],[w,h],[d,h],[d,h],[w-2*wall,d-2*wall]];
   const mats=panels.slice(0,7).map(([map,data],i)=>leather(map,data,sizes[i],i<6?coat:null));
   // 两张薄塑料片都是细哑面。压低薄片反光，徽章仍按原稿的金属遮罩单独反射。
   const satin=opts=>new THREE.MeshPhysicalMaterial({roughness:.56,specularIntensity:.59,...opts});
   const [foil,mask]=panels[7];
-  const leafFace=satin({map:foil,roughness:1,roughnessMap:mask,metalness:1,metalnessMap:mask});
+  const leafFace=crested(satin({map:foil,roughness:1,roughnessMap:mask,metalness:1,metalnessMap:mask}),12.05,5.75,.018);
   const jp=satin({map:panels[8][0]}), en=satin({map:panels[9][0]});
   const ink=new THREE.MeshStandardMaterial({color:0x19191a,roughness:.63});
   const edge=new THREE.MeshStandardMaterial({color:new THREE.Color(.085,.090,.100),roughness:.42});
   const white=satin({color:0xd4d2cc,roughness:.80,specularIntensity:.45});
-  const paperEdge=new THREE.MeshStandardMaterial({color:0xbbb6ab,roughness:.76});
+  const paperEdge=paperSide(new THREE.MeshStandardMaterial({color:0xbbb6ab,roughness:.76}));
   mats.push(ink,edge);
   const box=new THREE.Mesh(shell(f,false),mats), cap=new THREE.Mesh(shell(f,true),mats);
   box.name="village-base";cap.name="village-lid";deck.name="village-deck";
   const j=h-lid;
   pivot.position.set(0,j,-d/2); cap.position.copy(pivot.position).negate();pivot.add(cap);
-  group.add(box,pivot,deck);
-  // 每层一张连在一起的黑纸托。上层用完才整张取走，空槽不会直接露出下一支。
-  const paper = new THREE.MeshStandardMaterial({color:new THREE.Color(.0075,.0075,.0085), roughness:.62});
-  const grooves = slimTray(slimKit);
-  const trays = f.rows.map((_,i)=>{
-    const tray = new THREE.Mesh(grooves,paper);
-    tray.name="village-tray-"+i;
-    tray.position.y=f.top-i*SLIM.LAYER;
-    tray.visible=false;
-    group.add(tray);
-    return tray;
-  });
-  function showLayer(row) {
-    for (const [i,tray] of trays.entries()) tray.visible=i===row;
-  }
+  stand.add(box,pivot,deck);group.add(stand);
   const walls=[];
   function frame(W,H,D,X,Y,Z) {
     const o=new THREE.Mesh(new THREE.BoxGeometry(W,H,D),ink);
-    o.position.set(X,Y,Z);group.add(o);walls.push(o);
+    o.position.set(X,Y,Z);stand.add(o);walls.push(o);
   }
   for (const sign of [-1,1]){
     frame(w-2*inset,neck-wall,.05,0,(neck+wall)/2,sign*(d/2-inset-.025));
     frame(.05,neck-wall,d-2*inset-.10,sign*(w/2-inset-.025),(neck+wall)/2,0);
   }
   frame(w-.05,.095,.05,0,j,-d/2+.008);
+  // 开口那边的压纸连着内框前壁的上沿，折过来盖住外边四支。实拍里它占盒里的四成宽。
+  const cover=2.6, strip=new THREE.Group(), press=new THREE.Mesh(
+    new THREE.BoxGeometry(w-2*inset-.02,.020,cover).translate(0,.010,-cover/2),
+    new THREE.MeshStandardMaterial({color:new THREE.Color(.0105,.0105,.0115),roughness:.66}));
+  strip.position.set(0,neck,d/2-inset);strip.add(press);stand.add(strip);
+  press.name="village-strip";
   const flap=slip(12.05,5.75,.018,leafFace,white,paperEdge);
-  const card=slip(10.95,5.06,.03,jp,en,ink);
+  const card=slip(10.95,5.06,.018,jp,en,ink);
   flap.name="village-leaf";card.name="village-card";
-  const sheets=[flap,card], skin=wrapping(f);group.add(skin.root);
-  // 盒内日文朝上，银徽页在最上方。桌上给两张纸各留一个位置，拿起时不会穿过另一张。
+  const sheets=[flap,card], skin=wrapping(f);stand.add(skin.root);
+  // 在盒里：银徽页盖在最上面，底下是日文朝上的说明书。放到桌上：两张错开，摊在盒子跟前。
   function place(o,desk){
     if(o===flap) return desk
-      ? {p:V(-1.76,.012,6.86),turn:-.064,bend:.016}
-      : {p:V(0,1.407,-.075),turn:0,bend:.026};
+      ? {p:V(.5,.014,7.9),turn:1.50,bend:.016}
+      : {p:V(.03,1.458,-.075),turn:0,bend:.010};
     return desk
-      ? {p:V(.28,.018,15.42),turn:.077,bend:.014}
-      : {p:V(0,1.343,.16),turn:0,bend:.008};
+      ? {p:V(1.5,.046,8.7),turn:1.66,bend:.014}
+      : {p:V(0,1.434,.16),turn:0,bend:.006};
   }
   function seat(o,desk){
     const {p,turn,bend}=place(o,desk);
-    group.add(o); o.position.copy(p);o.rotation.set(0,turn,0);
-    o.bend(bend);o.onDesk=desk;o.landing=null;
+    (desk?group:stand).add(o); o.position.copy(p);o.rotation.set(0,turn,0);
+    o.bend(bend);o.onDesk=desk;
   }
   let angle=-1;
   function moveLid(at){
     const a=Math.min(1.035,Math.max(0,at)); if(a===angle)return;angle=a;
     pivot.rotation.x=-a*leafAngle;
     pivot.position.set(0,j+.056*a,-d/2-.014*a);
-    deck.visible=at>.001;
+    deck.visible=strip.visible=at>.001;
   }
+  // 压纸往开口那边翻出去，翻到底正好靠在盒子侧面的棱上。
+  const rest=PI+Math.atan2(neck-(h-lid),inset)-.03;
+  const fold=at=>{ strip.at=at; strip.rotation.x=at*rest; };
   function reset(stage,leafOut){
     skin.root.visible=stage===0;
     if(!stage)skin.reset();
     seat(flap,stage===3 || (stage===2 && !!leafOut));
     seat(card,stage===3);
-    moveLid(0);
-  }
-  // 把当前盒盖、卡片和桌上烟斗投到相机平面，给透视缩短和上下两排按钮留量。
-  // 只量实际的角点。横向看时，合页和烟斗的间隔会变成画面所需的宽度。
-  const v=V(), up=V(0,1,0), signs=[-1,1];
-  function bounds(view,cam,room,pad,rest){
-    const tan=Math.tan(cam.fov*PI/360),tx=tan*room.w/room.h;
-    const top=tan*(1-2*pad.t/room.h),bottom=tan*(1-2*pad.b/room.h);
-    const c=Math.cos(view.yaw),s=Math.sin(view.yaw),a=Math.cos(view.pitch),b=Math.sin(view.pitch);
-    let l=Infinity,r=-Infinity,t=-Infinity,lo=Infinity;
-    function include(p,base,rad=0){
-      const x=c*p.x+s*p.z, dz=c*p.z-s*p.x;
-      const y=a*(base+p.y)-b*dz, z=b*(base+p.y)+a*dz-1;
-      l=Math.min(l,x-tx*z-rad);r=Math.max(r,x+tx*z+rad);
-      t=Math.max(t,y+top*z+rad);lo=Math.min(lo,y-bottom*z-rad);
-    }
-    pivot.updateMatrix();
-    for(const sheet of sheets)if(sheet.parent===group)sheet.updateMatrix();
-    for(const i of signs)for(const k of signs) {
-      for(const j of [0,1]) {
-        include(v.set(i*w/2,j*neck,k*d/2),group.position.y);
-        include(v.set(i*w/2,j*lid,k>0?d:0).applyMatrix4(pivot.matrix),group.position.y);
-      }
-      for (const o of sheets) if(o.landing || (o.parent===group && o.onDesk)){
-        const {width,depth}=o.geometry.parameters;
-        v.set(i*width/2,0,k*depth/2);
-        // 下降时让取景提前跟到落点，避免纸落桌后才突然拉远。
-        if(o.landing)v.applyAxisAngle(up,o.landing.turn).add(o.landing.p);
-        else v.applyMatrix4(o.matrix);
-        include(v,group.position.y,.09);
-      }
-    }
-    if(rest)for(const p of rest.ends)include(p,0,.25);
-    return {x:(r+l)/2,y:(t+lo)/2,w:Math.max(14.1,r-l+1.64),h:Math.max(13.9,t-lo+2.3)};
+    fold(0);moveLid(0);
   }
   const shellParts=[box,cap,...walls];
   return {
-    group, deck, card, flap, skin, cap, moveLid, seat, place, reset, shellParts, showLayer, bounds,
-    // 在盒子的截面内给出合页和盖子外沿，阴影跟着真实的开合角度移动。
+    group, stand, deck, card, flap, press, strip, skin, cap, moveLid, fold, seat, place, reset, shellParts,
+    // 合页和盖子外沿落在桌面上的两个点，影子跟着真实的开合角度走。
     cover(v) {
       const p=pivot.position, c=Math.cos(pivot.rotation.x), s=Math.sin(pivot.rotation.x);
-      return v.set(p.y,p.z,p.y+lid*c-d*s,p.z+lid*s+d*c);
+      return v.set(p.z,p.y-h/2,p.z+lid*s+d*c,p.y+lid*c-d*s-h/2);
+    },
+    // 从上往下看的轮廓点：盒身四角、盖子外沿、翻出去的压纸。取景按它来，开到哪算到哪。
+    outline() {
+      const p=pivot.position, c=Math.cos(pivot.rotation.x), s=Math.sin(pivot.rotation.x), a=strip.rotation.x;
+      return [[-d/2,-h/2],[-d/2,h/2],[d/2,-h/2],[d/2,h/2],[p.z+lid*s+d*c,p.y+lid*c-d*s-h/2],[p.z+d*c,p.y-d*s-h/2],
+        [strip.position.z-cover*Math.cos(a),strip.position.y+cover*Math.sin(a)-h/2]];
     },
     get topPage(){return sheets.find(o=>!o.onDesk);},
     drop(){

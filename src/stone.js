@@ -4,21 +4,18 @@ export const stoneShadow = `
     // 矩形底座沿光线的投影是一个六边形。直接算它的三对边，旋转时角上不再有阶梯。
     mat2 turn=mat2(t.xy,vec2(-t.y,t.x));
     vec2 dir=turn*away, hit=turn*(q-f.xy)-dir*slope*h;
-    // 开盖后仍站在桌上的内框高 1.40。
-    float tall=mix(uTall.x,1.40,smoothstep(.0,.45,uCover.z-uTall.x));
+    float tall=uTall.x;
     vec2 shift=dir*(slope*tall), r=f.zw-t.z, d=hit-shift*.5;
     vec2 edge=abs(d)-r-.5*abs(shift), ortho=vec2(-dir.y,dir.x);
     float boundary=max(length(max(edge,0.))+min(max(edge.x,edge.y),0.),abs(dot(d,ortho))-dot(r,abs(ortho)))-t.z;
     float blur=.16+.16*h+.23*tall;
     float shade=.92*(1.-smoothstep(-blur,.68*blur,boundary));
-    // 用合页和外沿的高度投影整个盒盖。离桌越高，影子越虚。
-    vec2 hinge=vec2(0.,uCover.y)+dir*slope*uCover.x;
-    vec2 span=vec2(0.,uCover.w)+dir*slope*uCover.z-hinge;
-    vec2 axis=vec2(-span.y,span.x)/max(length(span),.001);
-    d=hit-hinge-.5*span;
-    float lid=max(abs(d.y)-.5*abs(span.y),abs(dot(d,axis))-f.z*abs(axis.x));
-    float pen=.25+.28*(h+uCover.z);
-    shade=max(shade,.59*smoothstep(.12,1.8,abs(span.y))*(1.-smoothstep(-pen,pen,lid)));
+    // 盖子像书皮一样立着，从合页到外沿这条线段沿光线拖出一片平行四边形。
+    vec2 span=uCover.zw-uCover.xy, mid=hit-uCover.xy-.5*(span+shift);
+    vec2 a=vec2(-span.y,span.x)/max(length(span),.001);
+    float lid=max(abs(dot(mid,a))-.5*abs(dot(shift,a)),abs(dot(mid,ortho))-.5*abs(dot(span,ortho)));
+    float pen=.14+.16*h+.10*max(0.,dot(hit-uCover.xy,dir));
+    shade=max(shade,.86*(1.-smoothstep(-pen,pen,lid)));
     sun*=1.-shade;
   } else if(i==1) {
     // 椭圆底足的接触影比鼓腹窄。肩部的高投影比底影更软，随压杆台座一起移入移出。
@@ -63,20 +60,6 @@ export const stoneTop = `
    float fringe=exp(-max(0.,r)*13.)*.79+exp(-max(0.,r)*3.15)*.16;
    ao*=1.-fringe*sheet.w;
    sun*=1.-fringe*sheet.w;
- }
- if(uRodK>0.){
-   // 烟斗接近石面后才有投影。按银嘴收窄处的半径渐收，影子与倒影都跟随剩余长度。
-   vec3 a=uRod[0], v=uRod[1]-a;
-   float t=clamp(dot(q-a.xz,v.xz)/max(dot(v.xz,v.xz),.0001),0.,1.);
-   vec3 axis=a+t*v;
-   float radius=uRodR*mix(.52,1.,smoothstep(0.,2.3,(1.-t)*length(v)));
-   float gap=max(axis.y-radius,0.), dist=length(q-axis.xz);
-   vec2 tail=a.xz+away*slope*a.y, run=v.xz+away*slope*v.y;
-   float k=clamp(dot(q-tail,run)/max(dot(run,run),.0001),0.,1.);
-   float edge=length(q-tail-k*run)-radius, pen=.075+.24*gap;
-   ao*=1.-.83*uRodK*exp(-max(0.,dist-radius*.64)*5.7-gap*4.1);
-   sun*=1.-.81*uRodK*(1.-smoothstep(-pen,pen,edge));
-   near=min(near,dist+gap);
  }
  vec3 lit = vec3(1.,.897,.81)*(326./d2)*(L.y*inversesqrt(d2))*sun*pool;
  vec3 c = stoneColor*(lit+uAmb*ao*mix(.91,.41,defocus))*uDim;

@@ -54,7 +54,9 @@ export function makeRack(f, coat) {
   return {format:f,held,fine,packed,cigs,live,turn,drop};
 }
 
-// 一个槽位在点着以后才消耗。最后一支仍拿在手里时，放回去的是原来的托。
-export function exposed(cigs) {
-  return cigs.filter(c=>c.visible && !c.gone);
+// 一个槽位在点着以后才消耗。最后一支仍拿在手里时，放回去的是原来的位置。
+// 横盒两层直接叠着，上面那支还在，就够不着它底下的那支。
+export function exposed(cigs, stacked) {
+  const left = cigs.filter(c => c.visible && !c.gone);
+  return stacked ? left.filter(c => !left.some(o => o.col === c.col && o.row < c.row)) : left;
 }

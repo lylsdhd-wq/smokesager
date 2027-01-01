@@ -198,7 +198,6 @@ export const sfx = {
   cardLift: () => play("slideIn",.68,.08),
   cardTurn: () => play("slide",.56,.12),
   cardSet: () => play("put",.22,.19),
-  holderSet: () => play("put",.24,-.03),
   film: () => play("film",1,Math.random()*.32-.16),
   foil: () => play("foil"),
   lidLift: () => play("lidLift"),
