@@ -1,4 +1,5 @@
 // The burning cigarette and everything that comes off it: coal, ash, side smoke, exhaled smoke, sparks.
+import { softbox } from "./look.js";
 import * as THREE from "three";
 import { GRIT, SAND, grit, calm } from "./metal.js"; import { squeezable } from "./capsule.js";
 const NOISE = `float sh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); } float sn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(sh(i), sh(i+vec2(1,0)), f.x), mix(sh(i+vec2(0,1)), sh(i+vec2(1,1)), f.x), f.y); } float sf(vec2 p){ return sn(p)*.55 + sn(p*2.1+3.)*.3 + sn(p*4.3+7.)*.15; }`;
@@ -69,9 +70,25 @@ function brushedTip(s) {
     float facing=abs(dot(nonPerturbedNormal,normalize(vViewPosition)));
     float edge=1.-smoothstep(.14,.55,facing);
     material.roughness=clamp(roughnessFactor*.73+min(.054,geometryRoughness*.11)+edge*.20,.25,.63);
-    material.specularColor*=vec3(.86,.956,1.);
+    material.specularColor*=vec3(.95,.975,1.);
   }
-#endif`);
+#endif`).replace("#include <lights_fragment_maps>", `
+#ifdef USE_MAP
+  { // 定稿里银嘴中间一道宽宽的白、两边收黑，是柔光板照出来的。跟盒子的皮面用同一套板子。
+    // 字很细，缩小以后银度被摊薄，门槛放低字才亮。
+    float r0=material.roughness, silver=smoothstep(.06,.40,metalnessFactor); IncidentLight board; board.visible=true;
+    material.roughness=max(r0,.44);
+    board.direction=normalize(vec3(-.26,.34,.90)); board.color=vec3(1.,.975,.945)*uSoft*mix(.95,2.1,silver)*(1.+1.5*silver*(1.-metalnessFactor));
+    RE_Direct(board,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+    board.direction=normalize(vec3(.80,.16,.58)); board.color=vec3(.94,.97,1.)*uSoft*mix(.20,.55,silver);
+    RE_Direct(board,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+    board.direction=normalize(vec3(-.16,-.72,.67)); board.color=vec3(1.,.955,.91)*uSoft*mix(.22,1.9,silver);
+    RE_Direct(board,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);
+    material.roughness=r0;
+  }
+#endif
+#include <lights_fragment_maps>`).replace("#include <common>", "#include <common>\nuniform float uSoft;");
+  s.uniforms.uSoft=softbox;
 }
 
 export function foiled(m) { m.onBeforeCompile = (s) => { brushedTip(s); s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.uniforms.uPaper = onPaper; s.uniforms.uPearl = pearl; s.uniforms.uGrain = grain; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper, uPearl, uGrain;\n" + GRIT).replace("#include <aomap_fragment>", PAPER).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
