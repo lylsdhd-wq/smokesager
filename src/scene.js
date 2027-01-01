@@ -923,7 +923,7 @@ export async function mount(kit) {
     let l, r;
     if (mode === "lighter") { l = ["back", "返回", () => toLighter(false)]; r = ["lighter", (zip.press ? zip.open : cg.flameGo) ? "熄火" : "打火", spark]; }
     else if (mode === "smoke") { if (cg.lit && step !== "stub") { l = ["off", "灭烟", () => stub()]; r = ["ash", "弹灰", flick]; } }
-    else if (held?.paper) { l = ["back", "放回盒里", () => putBack("in")]; r = ["lay", "放在桌上", () => putBack("desk")]; }
+    else if (held?.paper) { if (lidGo > 0.5) l = ["back", "放回盒里", () => putBack("in")]; } // 搁到桌上不用键：点一下纸外面就放下
     else if (held) { l = ["back", "放回", () => putBack()]; r = ["lighter", "点烟", toSmoke]; }
     put(backB, l); put(goB, r); goB.classList.toggle("lit", mode === "lighter" && !!cg.flameGo); const home = mode === "pack" && !held; kit.top.classList.toggle("off", !home); kit.top.setAttribute("aria-hidden", String(!home)); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting; dress(setB, ...(th.coffret ? ["sound", "音量"] : ["look", "外观"])); // 扁盒固定是定稿的样子，不换外观，那个键只管音量
   }
@@ -1109,6 +1109,7 @@ export async function mount(kit) {
     goal.zoom = clamp(goal.zoom * Math.exp(-e.deltaY * 0.0012), 0.7, held ? 5 : 4); wake();
   }, { passive: false });
   function tapTarget(e) {
+    if (!acting && held?.paper) return hit(e, [held]) ? undefined : () => putBack("desk");
     if (acting || held) return;
     if (mode === "lighter") {
       const h = hit(e,zip.parts);

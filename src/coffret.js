@@ -248,12 +248,13 @@ export function buildCoffret(q) {
   crest.name = "coffret-crest"; note.name = "coffret-note"; strip.name = "coffret-strip";
   // 先放下的在底下。盒口里从下往上摞，盖子里从里往外靠
   const sheets = [strip, note, crest], LEVEL = [neck - 0.075, neck - 0.040, neck - 0.006], across = (o) => (o === strip ? d / 2 - inset - FRAME - 1.27 : o === note ? 0.12 : 0);
-  // 玩够了就搁在桌上靠近人的地方，画面里只露一个角。desk 由场景挂到桌面上
-  const desk = new THREE.Group(), FLAT = new THREE.Quaternion(), LAID = { crest: [6.3, 15.0, 2.06], note: [-6.0, 14.6, 1.02] }, CURL = { crest: [0.05, 0.07, 0.04], note: [0.05, 0.08, -0.04] };
+  // 玩够了就搁在桌上靠近人的地方，画面里只露一个角；两张叠在一起，错开一点，后放的在上面。desk 由场景挂到桌面上
+  const desk = new THREE.Group(), FLAT = new THREE.Quaternion(), LAID = [[-6.2, 15.0, 0.86], [-7.0, 15.9, 1.08]], CURL = { crest: [0.05, 0.07, 0.04], note: [0.05, 0.08, -0.04] };
   const shades = new Map([[crest, shade(long, deep)], [note, shade(10.95, 5.06)]]); desk.add(...shades.values());
-  const spot = (o, where) => { if (where !== "desk") return { parent: bed, p: V(0, LEVEL[o.level], across(o)), q: FLAT }; const [x, z, a] = LAID[o === crest ? "crest" : "note"]; return { parent: desk, p: V(x, 0.08, z), q: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), a) }; };
+  const spot = (o, where) => { if (where !== "desk") return { parent: bed, p: V(0, LEVEL[o.level], across(o)), q: FLAT }; const [x, z, a] = LAID[o.place]; return { parent: desk, p: V(x, o.high, z), q: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), a) }; };
   for (const o of sheets) supple(o);
-  const aim = (o, where) => { o.at = null; o.from = where; o.level = sheets.filter((q) => q !== o && q.at === where).length; };
+  const aim = (o, where) => { const there = sheets.filter((q) => q !== o && q.at === where); o.at = null; o.from = where; o.level = there.length;
+    if (where === "desk") { o.place = there.some((q) => q.place === 0) ? 1 : 0; o.high = Math.max(0.03, ...there.map((q) => q.high)) + 0.05; } };
   const seat = (o, where) => { aim(o, where); const { parent, p, q } = spot(o, where); parent.add(o); o.position.copy(p); o.quaternion.copy(q); o.scale.setScalar(1); o.at = where; o.visible = true; };
   const take = (o) => { const was = o.at; o.at = null; o.from = was; for (const q of sheets) if (q !== o && q.at === was && q.level > o.level) { q.level--; if (was === "in") q.position.y = LEVEL[q.level]; } };
   // 二十支：上下两层，每层十支挨着。银嘴朝上，印字朝外，往开口那边偏一点
@@ -275,11 +276,11 @@ export function buildCoffret(q) {
     reset(where) { for (const o of sheets) { o.at = null; o.still(); } // 从下到上是挡纸、说明书、银徽页。以前存的「靠在盖子上」也算搁在桌上
       if (where?.strip === "out") out.toss(); else seat(strip, "in");
       for (const [o, k] of [[note, "note"], [crest, "crest"]]) seat(o, !where?.[k] || where[k] === "in" ? "in" : "desk"); film.reset(); film.root.visible = false; },
-    // 每一帧：纸自己晃，桌上的影子跟着走。返回还动没动
+    // 每一帧：纸自己晃，影子跟着走，落在桌上或者叠在底下的那张纸上。返回还动没动
     breathe(dt) { let on = false;
       for (const o of sheets) { const loose = !o.at; o.near = loose && o.from === "in" && bed.worldToLocal(o.getWorldPosition(AT)).y < neck + (o === strip ? 0.12 : 0.35); if (o === crest) rim.color.copy(CORE[o.at === "in" || o.near ? 0 : 1]); if (o.visible && o.sway(dt, loose, o.at === "desk" ? CURL[o === crest ? "crest" : "note"] : null)) on = true;
         const s = shades.get(o); if (!s) continue; desk.worldToLocal(o.getWorldPosition(AT)); s.visible = o.at !== "in" && AT.y < 6 && AT.z > 4; if (!s.visible) continue;
-        s.position.set(AT.x, 0.012, AT.z); s.material.uniforms.uUp.value = Math.max(0, AT.y - 0.08); ON.set(1, 0, 0).applyQuaternion(desk.getWorldQuaternion(WAS).invert().multiply(o.getWorldQuaternion(TURN))); s.rotation.y = Math.atan2(-ON.z, ON.x); }
+        s.position.set(AT.x, Math.max(0.012, ...sheets.map((q) => (q !== o && q.at === "desk" && q.high < (o.high || 0) ? q.high + 0.035 : 0))), AT.z); s.material.uniforms.uUp.value = Math.max(0, AT.y - 0.08); ON.set(1, 0, 0).applyQuaternion(desk.getWorldQuaternion(WAS).invert().multiply(o.getWorldQuaternion(TURN))); s.rotation.y = Math.atan2(-ON.z, ON.x); }
       return on; },
     toss() { strip.at = "out"; strip.visible = false; strip.rotation.set(0, 0, 0); }, // 挡纸扔掉了
     get pages() { const where = (o) => (o.at === "desk" ? "desk" : "in"); return { strip: strip.at === "out" ? "out" : "in", note: where(note), crest: where(crest) }; },

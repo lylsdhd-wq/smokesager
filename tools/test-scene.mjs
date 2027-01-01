@@ -124,7 +124,7 @@ async function until(done) {
 function pointer(type, x = 201, y = 357) {
   const e = Object.assign(new Event(type), { isPrimary: true, button: 0, pointerType: "touch", pointerId: 1, clientX: x, clientY: y });
   Object.defineProperty(e, "timeStamp", { value: now });
-  renderer.domElement.dispatchEvent(e);
+  app.renderer.domElement.dispatchEvent(e);
 }
 const tap = () => { pointer("pointerdown"); pointer("pointerup"); };
 const click = button => button.dispatchEvent(new Event("click"));
@@ -409,10 +409,14 @@ assert(box.crest.position.y > box.note.position.y,"银徽页盖在说明书上�
 await step(); assert(app.held===box.crest);
 click(boxKit.backB); await idle();
 assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"},"放回盒里");
-await step(); click(boxKit.goB); await idle();
-assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"},"放在桌上");
+const poke = async (x,y) => { pointer("pointerdown",x,y); await frame(60); pointer("pointerup",x,y); await frame(400); await idle(); };
+await step(); assert(boxKit.goB.disabled,"玩纸的时候右下角没有键");
+await poke(201,357); assert(app.held===box.crest,"点在纸上不会放下");
+await poke(12,690);
+assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"},"点一下桌面就放下");
 await step(); assert(app.held===box.note);
-click(boxKit.goB); await idle();
+await poke(390,690);
+assert(box.note.position.y>box.crest.position.y,"后放的叠在上面");
 assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
 await step(); const slim = app.held;
 assert(slim && !slim.paper);

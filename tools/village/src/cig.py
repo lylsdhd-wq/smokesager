@@ -1,5 +1,5 @@
 # 细烟摊平的贴图。0 是点火那头，第 0 行是印字那面的正中（字跨在贴图上下两条边上）。   python3 cig.py
-# 4.85 厘米处一圈脏银环：前面是哑光黑烟纸，后面是又黑又滑的纸，末尾 2.3 厘米是干净的拉丝哑银嘴
+# 前 4.85 厘米是哑光黑烟纸。银环从那里开始，算在滤嘴里，银环加黑滤嘴纸也是 4.85 厘米。末尾 2.3 厘米是干净的拉丝哑银嘴
 from lib import *
 from hide import grain
 from title import word
@@ -23,8 +23,9 @@ def fibres(w,n,SC,end,seed=23):   # 纸浆里的纤维：细细弯弯的短丝�
             d.line(pts,fill=int(rg.uniform(70,255)),width=int(rg.choice([2,3,3,4])))
         v=np.asarray(im,np.float32)/255; out.append(nd.gaussian_filter(np.maximum(np.maximum(v[:w],v[w:2*w]),v[2*w:]),.8))
     return out
-def cig(name='/tmp/v120/tex/cig',SC=600,dia=.60,ring=4.85,tip=9.70,tx=None,cap=.128,gap=.52,t='CASTLE DIMITRESCU'):   # tx：字从哪开始，不写就在黑滤嘴正中间
+def cig(name='/tmp/v120/tex/cig',SC=600,dia=.60,body=4.85,tip=9.70,tx=None,cap=.0885,gap=.52,t='CASTLE DIMITRESCU'):   # tx：字从哪开始，不写就在黑滤嘴正中间。字的大小照 real/open.jpg：占滤嘴一半多一点
     K=(dia/.42)**.65   # 银环和小箍跟着粗细放大，跟 slim.js 的 K 是同一个数
+    ring=body+.131*K   # 银环的正中
     n=round(12*SC); w=round(np.pi*dia*SC); rg=np.random.default_rng(5); x=(np.arange(n)+.5)/SC; N=lambda *q:(lambda v:v/v.std())(nd.gaussian_filter(rg.normal(size=(w,n)).astype(np.float32),q,mode='wrap')); fine,big=N(1.4,48),N(26,52)
     c=np.zeros((w,n,3),np.float32); m=np.zeros((w,n),np.float32); r=np.full((w,n),.6,np.float32); z=np.zeros((w,n),np.float32)
     # 银环前面：照 real/open.jpg 里那种黑烟纸，是发灰的炭黑，一点不反光。看得见纸浆的纤维、造纸留下的细横纹，被烟丝顶出来的鼓包和几道压痕，背面一条搭口
