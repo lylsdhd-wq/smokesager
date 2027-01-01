@@ -50,7 +50,8 @@
 - 家徽：`crest-silver` 银（用在正面），`crest-bronze` 古铜，都是透明底；`crest-tile` 菱形浮雕牌，透明底（用在背面和黑纸片，调成亮银）
 - 书皮：`book` 黑皮压花，银包角。银角的形状从这里来；皮子照 `glove` 她的手套
 - 烟杆：`holder`，烟支的分段从这里量
-- 桌子：`table`、`table-2` 游戏里的圆木桌，`table-3` 烛台边的红木桌，只要桌面。照这几张重做
+- 桌子：`table-candle` 烛台底下的圆桌，桌面最清楚，重做桌面先看它；`table-room`、`table-room-2` 同一种桌子在暗处；`table`、`table-2`、`table-3` 早先的几张。只要桌面，不要金边
+- 房间：`room`、`room-bright` 夫人的房间，同一个角度一暗一亮
 - 烟灰缸：`goblet-*` 银十字红玻璃酒杯，元梁定了拿它做烟灰缸。`front`、`front-2` 正面，`side` 侧面，`back`、`back-2` 背面的圆章，`quarter` 斜上方，`top`、`top-2` 从上往里看
 - 打火机：`lighter` Ronson 镀银桌面打火机，元梁定了照它做
 - 场景：`hall` 城堡大厅的吊灯
