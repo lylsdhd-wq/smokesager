@@ -1,6 +1,6 @@
 // 八尺夫人的扁盒。尺寸照日版黑盒的实拍量，样子照 tools/village/final 的定稿。
 //   盒子自己的坐标是平躺着的：x 朝银嘴，y 从盒底往上，z 朝开口（单位厘米）。进场景时整盒竖起来，银嘴朝上，盖子像书一样往左翻。
-//   两张纸是散的，不连着盒子：在盒里（in）、在手里、靠在盖子里（lid），拿、放、转都走场景里拿烟那一套。
+//   三张纸是散的，不连着盒子：在盒里（in）、在手里、搁在桌上（desk），拿、放、转都走场景里拿烟那一套。
 import * as THREE from "three";
 import { color, fromCanvas, gather, discard } from "./tex.js";
 import { paperTexture } from "./ends.js";

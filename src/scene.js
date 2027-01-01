@@ -638,7 +638,7 @@ export async function mount(kit) {
   const pop = (open) => { lidGo = open ? 1 : 0; lidV = open ? 2.2 : -2.2; if (open) sfx.lidLift(); };
   async function flip(open) { if (open && !ready) { acting = true; paint(); await rest(); acting = false; } pop(open); if (open) { stage = Math.max(crate ? 3 : 2, stage); if (crate) showSlots(true); if (way.gaze) face(true); else { goal.pitch = clamp(goal.pitch, 0.42, 0.7); goal.yaw = Math.round(goal.yaw / (2 * Math.PI)) * 2 * Math.PI - 0.42; } vel.yaw = vel.pitch = 0; } else if (way.gaze) { face(false); vel.yaw = vel.pitch = 0; } paint(); keep(); wake(); }
   async function rip() { acting = true; showSlots(true); paint(); sfx.foil(); await run(640, (t) => { const e = outQ(t); flap.rotation.set(e * 1.25, 0, -e * 0.25); flap.position.set(e * 0.8, e * 0.9 + Math.sin(e * 2.2) * 1.5, e * 3.2); flap.material.opacity = 1 - Math.max(0, t - 0.45) / 0.55; }); flap.visible = false; stage = 3; acting = false; paint(); keep(); }
-  // c 插在哪、往外抽出多少：烟插在盒里，纸铺在盒口或者靠在盖子里，都按它自己的位置算
+  // c 插在哪、往外抽出多少：烟插在盒里，纸铺在盒口或者搁在桌上，都按它自己的位置算
   const lair = (c) => (c.paper ? crate.spot(c, c.at || c.from) : { parent: nest.parent, p: c.home, q: c.homeQ }), homeQ = (c) => { const { parent, q } = lair(c); return parent.getWorldQuaternion(new THREE.Quaternion()).multiply(q); };
   const rise = (c) => (c.paper ? ((c.at || c.from) === "desk" ? V(0, 3.4, -2.6) : V(0, 3.2, 0)) : way.rise), slot = (c, k) => { const { parent, p } = lair(c); parent.updateWorldMatrix(true, false); return parent.localToWorld(p.clone().addScaledVector(rise(c), k)); };
   // 扁盒里的东西都是一只手拿着走：一条弯路从头走到尾，起步轻、收得慢，半路不停。
