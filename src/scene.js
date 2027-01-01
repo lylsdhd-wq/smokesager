@@ -64,14 +64,14 @@ const LIGHTING_TIP = V(-1.2, 3.75, -.2), LIGHTING = pose(LIGHTING_TIP, V(-0.86, 
 const LOOKDOWN = 0.24; // 抽烟时镜头往下看多少
 const euler = (x, y, z, o = "ZXY") => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, o));
 // 一种烟怎么拿、怎么点、怎么抽。普通烟一套，扁盒的细长烟按它的长短另给一套数，走的是同一段动作。
-//   gaze：玩盒子时镜头只有三处：合着、纸还在里面（签名和纸都看得见）、看到烟。画面装多高多宽、盒子朝哪；拿起放下都不动
+//   gaze：玩盒子时镜头只有两处：合着、开着。画面装多高多宽、盒子朝哪；开了盖以后拿纸、放纸、拿烟，镜头都不动
 //   held、smoke：画面装多大；back：拿在手里时盒子往后退到哪；rise：从盒里往哪边抽出来
 const WAYS = {
   box: { ...standard, tray: TRAY.clone(), LIGHTING_TIP, LIGHTING, RESTING, DRAWING, HOLD: { p: V(0.1, 0.25, 6), q: euler(0.12, Math.PI / 2, -0.56) }, rise: V(0, 8.5, 0),
     held: { h: 11.4, w: 6.7, x: 0, y: 0.35 }, smoke: { h: 17.2, w: 9.4, x: 0, y: 2.5 }, back: V(-1.2, 0, -9) },
   coffret: (kit) => { const L = kit.CL, mid = GROUND + BOX.width / 2; return { ...kit, tray: V(-2.7, GROUND, -2.2), LIGHTING_TIP, LIGHTING: pose(LIGHTING_TIP, V(-0.66, 0.5, -0.56), 1.9, L), RESTING: pose(V(0.7, 5.4, -0.2), V(-0.28, 0.86, -0.42), 0.8, L), DRAWING: pose(V(1.3, 1.9, -3.4), V(-0.13, 0.3, -0.95), 0.5, L),
     HOLD: { p: V(0.14, mid + 0.35, 8.4), q: euler(0.12, Math.PI, -0.56) }, PAGE: { p: V(0.15, mid - 0.1, 7), q: euler(0, 0, Math.PI / 2 - 0.075).multiply(euler(Math.PI / 2 - 0.10, -0.13, 0, "YXZ")) }, rise: V(1.4, 3.2, 0),
-    gaze: { shut: [16, 10, -0.42], sheets: [16, 11.7, -0.12], cigs: [16, 10.4, 0.06] }, eye: { x: 0, y: mid + 0.4, pitch: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
+    gaze: { shut: [16, 10, -0.42], open: [16, 11.7, -0.12] }, eye: { x: 0, y: mid + 0.4, pitch: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
 };
 
 function smudge() { const c = document.createElement("canvas"); c.width = 384; c.height = 280; const g = c.getContext("2d"); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); g.translate(192, 140); // 捻过的地方蹭出来的一片黑，顺着来回的方向拖开
@@ -166,7 +166,7 @@ export async function mount(kit) {
   // 扁盒这一款：盒子、纸、细烟都换成它自己的，标准盒那套先收起来，图也还掉，手机才放得下。
   function fitCoffret(q) {
     if (q.skin) {
-      crate?.drop(); crate = buildCoffret(q); root.add(crate.root); crate.root.position.y = GROUND; pack.visible = false;
+      crate?.drop(); crate = buildCoffret(q); root.add(crate.root); crate.root.position.y = GROUND; world.add(crate.desk); crate.desk.position.y = GROUND; pack.visible = false;
       set.U.tSlab.value = q.stone; way = WAYS.coffret(slimKit()); TRAY.copy(way.tray); stow();
       crate.reset(mine().pages);
     }
@@ -356,11 +356,11 @@ export async function mount(kit) {
 
   /* 镜头和动作 */
   const view = { yaw: -0.42, pitch: 0.13, zoom: 1 }, goal = { ...view }, vel = { yaw: 0, pitch: 0 }, shot = { h: 0, w: 0, x: 0, y: 0 }, pad = { t: 0, b: 0 };
-  const gaze = (open) => way.gaze[!open ? "shut" : crate?.sheets.some((o) => o !== crate.strip && (o.at || o.from) === "in") ? "sheets" : "cigs"];
+  const gaze = (open) => way.gaze[open ? "open" : "shut"];
   const stance = (open) => (way.gaze ? [gaze(open)[2], way.eye.pitch] : [-0.42, open ? 0.42 : 0.13]), face = (open) => { const [y, p] = stance(open), round = 2 * Math.PI; goal.yaw = y + Math.round((view.yaw - y) / round) * round; goal.pitch = p; if (way.gaze) { glide = true; vel.yaw = vel.pitch = 0; } }; // 盒子停下来时朝哪、镜头往下看多少
   // 慢慢起步、慢慢停，中途换目标也不会顿一下。glide：这一下是我们带着转的，手一碰就交还给手
   let glide = false; const coast = {}, soft = (o, n, to, dt, w = 5.6) => { const d = o[n] - to, v = coast[n] || 0, c = v + w * d, e = Math.exp(-w * dt); o[n] = to + (d + c * dt) * e; coast[n] = (v - w * c * dt) * e; if (Math.abs(o[n] - to) + Math.abs(coast[n]) > 0.002) return true; o[n] = to; coast[n] = 0; return false; };
-  let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
+  let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, lidAim = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
   const cg = { lit: false, stubbing: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
   const turned = { yaw: 0, pitch: 0 };
   const quality = motionQuality();
@@ -415,9 +415,9 @@ export async function mount(kit) {
     }
     const k = 1 - Math.exp(-dt / (dragging ? 28 : 95)); if (dragging || tour) glide = false; for (const n in view) { if (glide && n !== "zoom") { if (soft(view, n, goal[n], dt / 1000)) on = true; continue; } const d = goal[n] - view[n]; if (n !== "zoom") coast[n] = 0; if (Math.abs(d) > 0.0004) { view[n] += d * k; on = true; } else view[n] = goal[n]; }
     { const w = ((Math.abs(view.yaw - turned.yaw) + Math.abs(view.pitch - turned.pitch)) * 16.7) / Math.max(dt, 4); Object.assign(turned, { yaw: view.yaw, pitch: view.pitch }); spun = w > spun ? spun + (w - spun) * 0.7 : spun + (w - spun) * (1 - Math.exp(-dt / 150)); shine.value = 1 / (1 + (spun / 0.022) ** 2); if (shine.value < 0.995) on = true; else shine.value = 1; } // 转多快：反光跟着散开、收拢
-    if (Math.abs(lidGo - lidAt) + Math.abs(lidV) > 0.006) { // 盒盖：约 0.2 秒掀开或合上，碰到的那一下才出声。扁盒的盖子又宽又长，慢一倍
-      on = true; for (let n = Math.ceil(physical / 9), h = physical / 1000 / n; n--; ) { const was = lidAt; lidV += (lidGo ? (crate ? (1 - lidAt) * 74 - lidV * 14 : (1 - lidAt) * 190 - lidV * 17) : crate ? -lidAt * 62 - lidV * 7 : -lidAt * 130 - lidV * 9) * h; lidAt += lidV * h; if (lidGo && was < 1 && lidAt >= 1 && lidV > 0.8) sfx.lidStop(lidV); if (lidAt < 0) { lidAt = 0; if (lidV < -0.8) sfx.lidShut(-lidV); lidV *= -0.16; } }
-    } else { lidAt = lidGo; lidV = 0; } lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * Math.min(1, lidAt * 6)); guts.visible = lidGuts.visible = lidAt > 0.002 || lidGo > 0.5; if (crate) { crate.moveLid(lidAt); crate.show(guts.visible); const goal_ = held?.paper ? 1 : 0, d = goal_ - crate.lift.value; if (Math.abs(d) > 0.004) { crate.lift.value += d * (1 - Math.exp(-dt / 160)); on = true; } else crate.lift.value = goal_; if (tray.userData.wine && tray.visible) { tray.userData.wine.step(dt / 1000); } }
+    if (Math.abs(lidGo - lidAt) + Math.abs(lidV) > 0.006) { // 盒盖：约 0.2 秒掀开或合上，碰到的那一下才出声。扁盒的盖子又宽又长，慢一倍，手带起来也是先慢后快
+      on = true; for (let n = Math.ceil(physical / 9), h = physical / 1000 / n; n--; ) { const was = lidAt; if (crate) lidAim += (lidGo - lidAim) * (1 - Math.exp(-h / 0.12)); lidV += (lidGo ? (crate ? (lidAim - lidAt) * 74 - lidV * 15 : (1 - lidAt) * 190 - lidV * 17) : crate ? (lidAim - lidAt) * 62 - lidV * 8 : -lidAt * 130 - lidV * 9) * h; lidAt += lidV * h; if (lidGo && was < 1 && lidAt >= 1 && lidV > 0.8) sfx.lidStop(lidV); if (lidAt < 0) { lidAt = 0; if (lidV < -0.8) sfx.lidShut(-lidV); lidV *= -0.16; } }
+    } else { lidAt = lidAim = lidGo; lidV = 0; } lid.rotation.x = -lidAt * 2.15; edge.color.setScalar(0.03 + 0.93 * Math.min(1, lidAt * 6)); guts.visible = lidGuts.visible = lidAt > 0.002 || lidGo > 0.5; if (crate) { crate.moveLid(lidAt); crate.show(guts.visible); const goal_ = held?.paper ? 1 : 0, d = goal_ - crate.lift.value; if (Math.abs(d) > 0.004) { crate.lift.value += d * (1 - Math.exp(-dt / 160)); on = true; } else crate.lift.value = goal_; if (tray.userData.wine && tray.visible) { tray.userData.wine.step(dt / 1000); } if (crate.breathe(Math.min(physical, 50) / 1000)) on = true; }
     { const b = held ? 1 : 0; if (Math.abs(b - back) > 0.002) { back += (b - back) * (1 - Math.exp(-dt / 240)); on = true; } else back = b; }
     const g = want(), q = shot.h ? 1 - Math.exp(-dt / 260) : 1;
     // 盒盖打开后重心偏向背面，环绕时横移要跟上转角，否则边缘会出画。
@@ -444,15 +444,17 @@ export async function mount(kit) {
     const hx = root.position.x + x * c + z * s, hz = root.position.z - x * s + z * c; // 合页在桌面上的位置；盖子沿 (u, v) 伸出去
     set.U.uLid.value.set(hx + u * L - v * k, hz + v * L + u * k, root.visible ? L : 0, k); set.U.uLidTurn.value.set(Math.cos(a), Math.sin(a), 0.04, up);
   }
-  const aside = () => { // 盖子往左翻出去，盒子自己往右让，两边留一样宽。镜头不动
-    const a = Math.min(1, lidAt), y = view.yaw, x = BOX.depth / 2, z = BOX.height / 2, r = a * 114 * DEG, far = 36;
-    const at = [[-x, -z], [x, -z], [x, z], [-x, z], [-x + BOX.depth * Math.cos(r), z + BOX.depth * Math.sin(r)]].map(([u, v]) => ((u * Math.cos(y) + v * Math.sin(y)) * far) / (far - (v * Math.cos(y) - u * Math.sin(y))));
-    return (-a * (Math.min(...at) + Math.max(...at))) / 2; };
+  const aside = () => { // 盖子往左翻出去，盒子往右让，照镜头里看到的大小算，两边留一样宽
+    const a = Math.min(1, lidAt), y = view.yaw, x = BOX.depth / 2, z = BOX.height / 2, r = a * 114 * DEG, cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), far = cam.position.z || 50; let go = 0;
+    const at = [[-x, -z], [x, -z], [x, z], [-x, z], ...[0, BOX.lid].map((t) => [-x + BOX.depth * Math.cos(r) - t * Math.sin(r), z - BOX.lid + BOX.depth * Math.sin(r) + t * Math.cos(r)])]
+      .flatMap(([u, v]) => [GROUND, GROUND + BOX.width].map((h) => [u * Math.cos(y) + v * Math.sin(y), far - ((v * Math.cos(y) - u * Math.sin(y)) * cp + h * sp)]));
+    for (let n = 0; n < 3; n++) { const seen = at.map(([u, d]) => (u + go) / d); go -= ((Math.min(...seen) + Math.max(...seen)) / 2) * far; }
+    return a * go; };
   const veil = (c) => { const on = crate.hides(c); if (!!c.veiled !== on) { c.veiled = on; c.traverse((o) => { o.layers.mask = on ? 0 : 1; }); } }; // 整支被纸盖住就不画，不然银嘴的亮点会从纸上漏出来
   function draw(mirror = true) {
     if (crate) cigs.forEach(veil);
     scene.environmentIntensity = 0.92 - dim * 0.52; if (zip) zip.lit(1 - dim * 0.30); holo.lit(1 - dim * 0.32); if (th.bright) (roll?.sideM || cigSide).envMapIntensity = live.rod.material.envMapIntensity = th.bright[1] * (1 - dim * 0.3); const far = th.set.lamp?.[2] || 1; sun.position.copy(KEY).multiplyScalar(far); set.U.uKey.value.set(sun.position.x, sun.position.y - GROUND, sun.position.z); sun.intensity = 232 * far * far * (1 - dim * 0.72) * (th.set.lamp?.[1] || 1); sun.color.setHex(th.set.lamp?.[0] || 0xfff3e4); set.U.uDim.value = 1 - dim * 0.62; set.back.material.uniforms.uDim.value = 1 - dim * 0.5; root.visible = away < 0.995; root.position.set(-15 * (crate ? 1.4 : 1) * away + way.back.x * back + (way.gaze && lidAt > 0 ? aside() : 0), up, -2 * away + way.back.z * back); root.rotation.y = view.yaw; if (mode === "lighter") zip.group.rotation.set(0, view.yaw, 0);
-    const F = set.U.uFoot.value, T = set.U.uTurn.value, foot = (i, on, x, z, hx, hz, yaw, r, h) => { F[i].set(x, z, on ? hx : 0, hz); T[i].set(Math.cos(yaw), Math.sin(yaw), r, h); }, zg = zip?.group; foot(0, root.visible, root.position.x, root.position.z, crate ? BOX.depth / 2 : W / 2, crate ? BOX.height / 2 : D / 2, view.yaw, crate ? 0.04 : 0.09, up); if (crate) lidShadow(); if (zg) foot(1, zg.visible, zg.position.x, zg.position.z, zip.foot?.[0] ?? size().w / 2, zip.foot?.[1] ?? size().d / 2, zg.rotation.y, zip.foot ? -1 : zip.size ? 0.09 : 0.24, Math.max(0, zg.position.y - size().h / 2 - GROUND)); { const { r, half = r, turn = 0, round = r } = tray.userData; foot(2, tray.visible, tray.position.x, tray.position.z, half, half, turn, round, Math.max(0, tray.position.y - GROUND)); } set.U.uTall.value.set(crate ? BOX.width : H, zip?.open ? size().split : size().h, tray.userData.tall || 1.1); if (th.set.moon) { set.U.uCut.value.set(0, 0, tray.userData.cut || 0); const [a, b] = set.U.uRod.value, g = live.group; if (g.visible) for (const [v, y] of [[a, CL / 2], [b, tail_()]]) { live.middle(y, v).applyQuaternion(g.quaternion).add(g.position); v.y -= GROUND; } set.U.uRodR.value = g.visible ? CR : 0; set.U.uRodK.value = 1 - THREE.MathUtils.smoothstep(b.y, 1.5, 4); } // 烟拿在手里悬着就不落影子，按进烟灰缸才有
+    const F = set.U.uFoot.value, T = set.U.uTurn.value, foot = (i, on, x, z, hx, hz, yaw, r, h) => { F[i].set(x, z, on ? hx : 0, hz); T[i].set(Math.cos(yaw), Math.sin(yaw), r, h); }, zg = zip?.group; foot(0, root.visible, root.position.x, root.position.z, crate ? BOX.depth / 2 : W / 2, crate ? BOX.height / 2 : D / 2, view.yaw, crate ? 0.04 : 0.09, up); if (crate) { lidShadow(); crate.desk.visible = away < 0.995; crate.desk.position.x = -24 * away; } if (zg) foot(1, zg.visible, zg.position.x, zg.position.z, zip.foot?.[0] ?? size().w / 2, zip.foot?.[1] ?? size().d / 2, zg.rotation.y, zip.foot ? -1 : zip.size ? 0.09 : 0.24, Math.max(0, zg.position.y - size().h / 2 - GROUND)); { const { r, half = r, turn = 0, round = r } = tray.userData; foot(2, tray.visible, tray.position.x, tray.position.z, half, half, turn, round, Math.max(0, tray.position.y - GROUND)); } set.U.uTall.value.set(crate ? BOX.width : H, zip?.open ? size().split : size().h, tray.userData.tall || 1.1); if (th.set.moon) { set.U.uCut.value.set(0, 0, tray.userData.cut || 0); const [a, b] = set.U.uRod.value, g = live.group; if (g.visible) for (const [v, y] of [[a, CL / 2], [b, tail_()]]) { live.middle(y, v).applyQuaternion(g.quaternion).add(g.position); v.y -= GROUND; } set.U.uRodR.value = g.visible ? CR : 0; set.U.uRodK.value = 1 - THREE.MathUtils.smoothstep(b.y, 1.5, 4); } // 烟拿在手里悬着就不落影子，按进烟灰缸才有
     if (th.set.moon) {
       const cap = set.U.uCap.value;
       cap.w = 0;
@@ -637,24 +639,35 @@ export async function mount(kit) {
   async function flip(open) { if (open && !ready) { acting = true; paint(); await rest(); acting = false; } pop(open); if (open) { stage = Math.max(crate ? 3 : 2, stage); if (crate) showSlots(true); if (way.gaze) face(true); else { goal.pitch = clamp(goal.pitch, 0.42, 0.7); goal.yaw = Math.round(goal.yaw / (2 * Math.PI)) * 2 * Math.PI - 0.42; } vel.yaw = vel.pitch = 0; } else if (way.gaze) { face(false); vel.yaw = vel.pitch = 0; } paint(); keep(); wake(); }
   async function rip() { acting = true; showSlots(true); paint(); sfx.foil(); await run(640, (t) => { const e = outQ(t); flap.rotation.set(e * 1.25, 0, -e * 0.25); flap.position.set(e * 0.8, e * 0.9 + Math.sin(e * 2.2) * 1.5, e * 3.2); flap.material.opacity = 1 - Math.max(0, t - 0.45) / 0.55; }); flap.visible = false; stage = 3; acting = false; paint(); keep(); }
   // c 插在哪、往外抽出多少：烟插在盒里，纸铺在盒口或者靠在盖子里，都按它自己的位置算
-  const lair = (c) => (c.paper ? crate.spot(c, c.at || c.from) : { parent: nest.parent, p: c.home }), homeQ = (c) => lair(c).parent.getWorldQuaternion(new THREE.Quaternion()).multiply(c.paper ? new THREE.Quaternion() : c.homeQ);
-  const rise = (c) => (c.paper ? V(0, (c.at || c.from) === "lid" ? -3.2 : 3.2, 0) : way.rise), slot = (c, k) => { const { parent, p } = lair(c); parent.updateWorldMatrix(true, false); return parent.localToWorld(p.clone().addScaledVector(rise(c), k)); };
+  const lair = (c) => (c.paper ? crate.spot(c, c.at || c.from) : { parent: nest.parent, p: c.home, q: c.homeQ }), homeQ = (c) => { const { parent, q } = lair(c); return parent.getWorldQuaternion(new THREE.Quaternion()).multiply(q); };
+  const rise = (c) => (c.paper ? ((c.at || c.from) === "desk" ? V(0, 3.4, -2.6) : V(0, 3.2, 0)) : way.rise), slot = (c, k) => { const { parent, p } = lair(c); parent.updateWorldMatrix(true, false); return parent.localToWorld(p.clone().addScaledVector(rise(c), k)); };
+  // 扁盒里的东西都是一只手拿着走：一条弯路从头走到尾，起步轻、收得慢，半路不停。
+  // ends 每一帧现算：盒子和桌子自己也会动。p 四个点是路，q 三个是一路上朝哪
+  const glides = (t) => { const k = 1 - (1 - t) ** 1.3; return k * k * k * (10 + k * (6 * k - 15)); }, qb_ = new THREE.Quaternion();
+  const carry = (c, ms, ends, note) => { let told = false; return run(ms, (t) => {
+    const e = glides(t), i = 1 - e, { p: [a, b, d, z], q: [from, via, to] } = ends();
+    c.position.set(0, 0, 0).addScaledVector(a, i * i * i).addScaledVector(b, 3 * i * i * e).addScaledVector(d, 3 * i * e * e).addScaledVector(z, e * e * e);
+    c.quaternion.slerpQuaternions(from, via, e).slerp(qb_.slerpQuaternions(via, to, e), e);
+    if (note && !told && e > 0.9) { told = true; note(); } }); };
+  const peel = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -0.5); // 纸从开口那一边先翘起来
   async function clear() { // 挡纸：点一下就从开口那边抽走，不拿在手里
     const o = crate.strip, p = o.position.clone(), free = !crate.covering; if (acting || held || o.at !== "in") return;
     acting = true; paint(); crate.take(o); sfx.slide();
-    await run(480, (t) => { o.position.set(p.x, p.y + (free ? 1.0 * outQ(Math.min(1, t * 2.4)) : 0), p.z + 30 * t ** 2.6); o.rotation.x = free ? -0.34 * t : 0; });
+    await run(860, (t) => { const up = free ? Math.sin(Math.min(1, t * 1.25) * Math.PI / 2) ** 2 : 0; o.position.set(p.x + 0.6 * up * t, p.y + 2.6 * up, p.z + 12 * t ** 3.2 + 30 * t ** 9); o.rotation.set(free ? 0.85 * up : 0, free ? 0.16 * t * t : 0, 0); }); // 先把靠烟这一边掀起来，再往外带
     crate.toss(); acting = false; keep(); paint();
   }
   async function pull(c) {
     if (acting || held || c.gone) return;
     const page = c.paper, to = page ? way.PAGE : way.HOLD, home = page ? c.position.clone() : c.home;
-    acting = true; paint(); resetBead(); if (page) crate.take(c); else c.geometry = th.capsule ? nest.fine : nest.out; if (th.capsule) { c.material = [heldSide, endA, endB]; bead.uC.value = c.popped ? 1 : 0; if (holo.fits) holo.wear(c); } sfx.slide(); const out = rise(c); await run(420, (t) => { c.position.copy(home).addScaledVector(out, ease(t)); }); hand.attach(c); const a = c.position.clone(), q = c.quaternion.clone(), m = a.clone().lerp(to.p, 0.5); m.y += 1.4; m.z += 1.5;
-    await run(480, (t) => { const e = ease(t), i = 1 - e; c.position.set(0, 0, 0).addScaledVector(a, i * i).addScaledVector(m, 2 * i * e).addScaledVector(to.p, e * e); c.quaternion.slerpQuaternions(q, to.q, e); }); held = c; cg.spin.x = page ? 0 : 0.0016; cg.spin.y = 0; goal.zoom = 1; mood(0.4); acting = false; paint(); keep();
+    acting = true; paint(); resetBead(); if (page) crate.take(c); else c.geometry = th.capsule ? nest.fine : nest.out; if (th.capsule) { c.material = [heldSide, endA, endB]; bead.uC.value = c.popped ? 1 : 0; if (holo.fits) holo.wear(c); } sfx.slide(); if (crate) { hand.attach(c); const desk = c.from === "desk"; await carry(c, page ? (desk ? 860 : 800) : 860, () => { const a = slot(c, 0), q = homeQ(c); return { p: [a, slot(c, 1.15), to.p.clone().add(page ? V(0.5, desk ? -2.2 : -0.9, 1.5) : V(0.3, -1.5, 1.3)), to.p], q: [q, !page ? q : desk ? q.clone().slerp(to.q, 0.5) : q.clone().multiply(peel), to.q] }; }); } else { const out = rise(c); await run(420, (t) => { c.position.copy(home).addScaledVector(out, ease(t)); }); hand.attach(c); const a = c.position.clone(), q = c.quaternion.clone(), m = a.clone().lerp(to.p, 0.5); m.y += 1.4; m.z += 1.5;
+    await run(480, (t) => { const e = ease(t), i = 1 - e; c.position.set(0, 0, 0).addScaledVector(a, i * i).addScaledVector(m, 2 * i * e).addScaledVector(to.p, e * e); c.quaternion.slerpQuaternions(q, to.q, e); }); } held = c; cg.spin.x = page ? 0 : 0.0016; cg.spin.y = 0; goal.zoom = 1; mood(0.4); acting = false; paint(); keep();
     const hint = beadId;
     if (th.capsule && !holo.fits && !c.popped) run(2600, (t) => { if (hint === beadId) bead.uH.value = held === c && !c.popped ? 0.55 * Math.max(0, -Math.cos(t * Math.PI * 4)) ** 2 * (1 - t * 0.3) : 0; }, null, 350); // 小手亮两下：这里能捏。Lucy 那支不提示，没捏就是一张印刷
   }
-  // where：纸可以放回盒里（in），也可以靠在翻开的盖子里（lid）
-  async function putBack(where = "in") { const c = held, was = crate && gaze(true); held = null; if (c.paper) { crate.aim(c, where); if (gaze(true) !== was) face(true); } const home = lair(c).p; holo.dim(); acting = true; goal.zoom = 1; mood(0); paint(); await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 1), e); c.quaternion.slerpQuaternions(q, homeQ(c), e); }); lair(c).parent.attach(c); if (c.paper) c.quaternion.identity(); else c.quaternion.copy(c.homeQ); sfx.slideIn(); const out = rise(c); await run(300, (t) => { c.position.copy(home).addScaledVector(out, 1 - ease(t)); }); if (c.paper) crate.seat(c, where); else { c.position.copy(c.home); c.geometry = nest.geo; c.material = nest.coat; } resetBead(); holo.off(); acting = false; paint(); keep(); }
+  // where：纸可以放回盒里（in），也可以搁在桌上（desk）
+  async function putBack(where = "in") { const c = held; held = null; if (c.paper) crate.aim(c, where); const home = lair(c).p; holo.dim(); acting = true; goal.zoom = 1; mood(0); paint();
+    if (crate) { const page = c.paper, a = c.position.clone(), q = c.quaternion.clone(), desk = page && where === "desk"; await carry(c, desk ? 940 : 860, () => { const z = homeQ(c); return { p: [a, a.clone().add(V(0, 0.5, 1.2)), slot(c, desk ? 1 : 1.15), slot(c, 0)], q: [q, desk ? q.clone().slerp(z, 0.5) : page ? z.clone().multiply(peel) : z, z] }; }, sfx.slideIn); lair(c).parent.attach(c); if (page) crate.seat(c, where); else { c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.geometry = nest.geo; c.material = nest.coat; } resetBead(); holo.off(); acting = false; paint(); keep(); return; }
+    await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 1), e); c.quaternion.slerpQuaternions(q, homeQ(c), e); }); lair(c).parent.attach(c); c.quaternion.copy(c.homeQ); sfx.slideIn(); const out = rise(c); await run(300, (t) => { c.position.copy(home).addScaledVector(out, 1 - ease(t)); }); c.position.copy(c.home); c.geometry = nest.geo; c.material = nest.coat; resetBead(); holo.off(); acting = false; paint(); keep(); }
   function fresh() {
     cancelInput(); still(); restoreSlots({}); Object.assign(cfg, codes());
     face(false); goal.zoom = 1;
@@ -910,7 +923,7 @@ export async function mount(kit) {
     let l, r;
     if (mode === "lighter") { l = ["back", "返回", () => toLighter(false)]; r = ["lighter", (zip.press ? zip.open : cg.flameGo) ? "熄火" : "打火", spark]; }
     else if (mode === "smoke") { if (cg.lit && step !== "stub") { l = ["off", "灭烟", () => stub()]; r = ["ash", "弹灰", flick]; } }
-    else if (held?.paper) { l = ["back", "放回盒里", () => putBack("in")]; r = ["lean", "靠在盖子上", () => putBack("lid")]; }
+    else if (held?.paper) { l = ["back", "放回盒里", () => putBack("in")]; r = ["lay", "放在桌上", () => putBack("desk")]; }
     else if (held) { l = ["back", "放回", () => putBack()]; r = ["lighter", "点烟", toSmoke]; }
     put(backB, l); put(goB, r); goB.classList.toggle("lit", mode === "lighter" && !!cg.flameGo); const home = mode === "pack" && !held; kit.top.classList.toggle("off", !home); kit.top.setAttribute("aria-hidden", String(!home)); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting; dress(setB, ...(th.coffret ? ["sound", "音量"] : ["look", "外观"])); // 扁盒固定是定稿的样子，不换外观，那个键只管音量
   }
@@ -1108,7 +1121,8 @@ export async function mount(kit) {
     }
     const available = guts.visible ? cigs.filter(c => c.visible && !c.gone) : [];
     if (crate) {
-      const open = lidGo > 0.5, h = hit(e, [crate.base, crate.top, ...(open ? [...crate.sheets, ...available] : [])]), o = h?.object;
+      const open = lidGo > 0.5, h = hit(e, [crate.base, crate.top, ...crate.sheets.filter((q) => q.at === "desk" || (open && q.visible)), ...(open ? available : [])]), o = h?.object;
+      if (o?.at === "desk") return () => pull(o);
       if (stage < 3 || !open) return h ? next : null;
       if (lidAt < 0.8) return;
       if (o === crate.strip) return clear;

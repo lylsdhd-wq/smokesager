@@ -410,10 +410,10 @@ await step(); assert(app.held===box.crest);
 click(boxKit.backB); await idle();
 assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"},"放回盒里");
 await step(); click(boxKit.goB); await idle();
-assert.deepEqual(pages(),{strip:"in",note:"in",crest:"lid"},"靠在盖子上");
+assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"},"放在桌上");
 await step(); assert(app.held===box.note);
 click(boxKit.goB); await idle();
-assert.deepEqual(pages(),{strip:"in",note:"lid",crest:"lid"});
+assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
 await step(); const slim = app.held;
 assert(slim && !slim.paper);
 click(boxKit.backB); await idle();
@@ -427,7 +427,7 @@ await until(() => app.away > 0);
 assert(now-before < 2000,"灭在酒里要干脆，用了 "+Math.round(now-before)+" 毫秒");
 await until(() => app.mode==="pack" && !app.acting);
 assert(app.crate===box && box.base.geometry===shell,"抽完回来不能重建盒子");
-assert.deepEqual(pages(),{strip:"in",note:"lid",crest:"lid"});
+assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
 assert(box.sheets.every(o => o.visible));
 // 挡纸：点一下就抽走，不拿在手里。没抽走之前不能从它底下拿烟
 for (const c of app.cigs) if (!box.under(c)) { c.gone = true; c.visible = false; }
