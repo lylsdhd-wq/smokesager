@@ -13,3 +13,4 @@
 - 字体：`font-alphabet` 字母表，生化危机电影标题那套字，盒上的英文用它
 - 签名：`signature` 她的手写签名 Alcina Dimitrescu，透明底
 - 黑玫瑰：`rose-petal` 真花三朵，花瓣发紫；`rose-carved` 雕出来的，花瓣边磨白。都是透明底
+- 项链：`necklace` 夫人的项链，古铜，跟家徽同一个样子，细节最全，透明底
