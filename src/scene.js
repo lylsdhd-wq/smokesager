@@ -62,6 +62,8 @@ const pose = (tip, t, roll = 0, L = CL) => { t.normalize(); const q = new THREE.
 // 同上，自转不用给：银环缺口里的家徽和那行字总是朝着看的人
 const facing = (tip, t, L) => { const a = pose(tip, t, 0, L), v = V(0, 0.24, 1).applyQuaternion(a.q.clone().invert()); return pose(tip, t, Math.atan2(-v.x, -v.z), L); };
 const GROUND = -H / 2, TRAY = V(-2.15, GROUND, -1.1); // 桌面高度、烟灰缸位置
+// 抽烟的人的嘴：元梁圈的，屏幕正中靠下，就是看的人自己的嘴。吐烟本来就是从这里出来的，银嘴也送到这里。DRAG：含着的时候烟往哪边翘，烟头朝右上、离开人
+const MOUTH = V(0.15, -1.26, 10.6), DRAG = V(0.408, 0.247, -0.879).normalize();
 const LIGHTING_TIP = V(-1.2, 3.75, -.2), LIGHTING = pose(LIGHTING_TIP, V(-0.86, 0.34, -0.36), 1.5), RESTING = pose(V(-1.75, 2.62, -1.0), V(-0.57, 0.75, -0.28), 1.2), DRAWING = pose(V(1.55, 1.0, -2.4), V(-0.13, 0.3, -0.95), 1.2);
 const LOOKDOWN = 0.24; // 抽烟时镜头往下看多少
 const euler = (x, y, z, o = "ZXY") => new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, o));
@@ -71,9 +73,9 @@ const euler = (x, y, z, o = "ZXY") => new THREE.Quaternion().setFromEuler(new TH
 const WAYS = {
   box: { ...standard, tray: TRAY.clone(), LIGHTING_TIP, LIGHTING, RESTING, DRAWING, HOLD: { p: V(0.1, 0.25, 6), q: euler(0.12, Math.PI / 2, -0.56) }, rise: V(0, 8.5, 0),
     held: { h: 11.4, w: 6.7, x: 0, y: 0.35 }, smoke: { h: 17.2, w: 9.4, x: 0, y: 2.5 }, back: V(-1.2, 0, -9) },
-  coffret: (kit) => { const L = kit.CL, mid = GROUND + BOX.width / 2; return { ...kit, tray: V(-2.7, GROUND, -2.2), LIGHTING_TIP, LIGHTING: pose(LIGHTING_TIP, V(-0.66, 0.5, -0.56), 1.9, L), sip: true, RESTING: facing(V(3.35, 6.76, -0.4), V(0.15, 0.89, -0.42), L), DRAWING: facing(V(4.9, 3.1, -0.6), V(0.585, 0.58, -0.565), L), // sip：夫人那样抽。平时烟立着、微微朝右，按住就整支斜过来，烟头朝右，银嘴送到嘴边（画面下沿当中），吸完再慢慢放回去
+  coffret: (kit) => { const L = kit.CL, mid = GROUND + BOX.width / 2; return { ...kit, tray: V(-2.7, GROUND, -2.2), LIGHTING_TIP, LIGHTING: pose(LIGHTING_TIP, V(-0.66, 0.5, -0.56), 1.9, L), sip: true, RESTING: facing(V(3.35, 6.76, -0.4), V(0.15, 0.89, -0.42), L), DRAWING: facing(MOUTH.clone().addScaledVector(DRAG, L), DRAG.clone(), L), // sip：夫人那样抽。平时烟立着、微微朝右，按住就整支斜过来，烟头朝右，银嘴送到嘴边（画面下沿当中），吸完再慢慢放回去
     HOLD: { p: V(0.14, mid + 0.35, 8.4), q: euler(0.12, Math.PI, -0.56) }, PAGE: { p: V(0.15, mid - 0.1, 7), q: euler(0, 0, Math.PI / 2 - 0.075).multiply(euler(Math.PI / 2 - 0.10, -0.13, 0, "YXZ")) }, rise: V(1.4, 3.2, 0),
-    gaze: { shut: [16, 10, -0.42], open: [16, 12.6, -0.30, -0.1] }, eye: { x: 0, y: mid + 0.4, pitch: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
+    gaze: { shut: [16, 10, -0.42], open: [16, 12.8, -0.30, -0.16] }, eye: { x: 0, y: mid + 0.4, pitch: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
 };
 
 function smudge() { const c = document.createElement("canvas"); c.width = 384; c.height = 280; const g = c.getContext("2d"); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); g.translate(192, 140); // 捻过的地方蹭出来的一片黑，顺着来回的方向拖开
@@ -529,7 +531,7 @@ export async function mount(kit) {
   const led = (g, a, b, e, f, bow) => { g.quaternion.slerpQuaternions(a.q, b.q, f); hA.copy(GRIP).applyQuaternion(a.q).add(a.p); hB.copy(GRIP).applyQuaternion(b.q).add(b.p); g.position.lerpVectors(hA, hB, e); if (bow) g.position.addScaledVector(bow, 4 * e * (1 - e)); g.position.sub(hA.copy(GRIP).applyQuaternion(g.quaternion)); };
   const sweep = (to, ms, bow) => { const g = live.group, from = { p: g.position.clone(), q: g.quaternion.clone() }; return run(ms, (t) => { led(g, from, to, calmly(t), late(t, 0.1), bow); afloat(g); cg.still = Math.min(1, 1.5 * Math.sin(t * Math.PI)); }, () => { cg.still = 0; }); }; // 手动得快的时候线烟断一下，不在半空拖出一根细丝
   // 抽一口的手势：按住就送过来，松手就放回去。p 是手走到几成，q 是烟身转到几成，都像有一点分量，不会一下弹过去
-  const SIP = V(-0.25, -0.5, 1.1), pull_ = (k, want, w, s) => { const h = Math.min(s, 0.05), n = Math.ceil(s / h || 1); for (let i = 0; i < n; i++) { cg["v" + k] += (w * w * (want - cg[k]) - 2 * w * cg["v" + k]) * (s / n); cg[k] += cg["v" + k] * (s / n); } };
+  const SIP = V(0.3, 0.95, 0.6), pull_ = (k, want, w, s) => { const h = Math.min(s, 0.05), n = Math.ceil(s / h || 1); for (let i = 0; i < n; i++) { cg["v" + k] += (w * w * (want - cg[k]) - 2 * w * cg["v" + k]) * (s / n); cg[k] += cg["v" + k] * (s / n); } };
   const atLips = () => !way.sip || cg.p > 0.88, inHand = () => Object.assign(cg, { p: 0, q: 0, vp: 0, vq: 0 });
   const endDraw = () => {
     if (cg.inS) quiet("inS");
@@ -577,7 +579,7 @@ export async function mount(kit) {
       if (cg.lit && !acting) { const p = live.group; if (way.sip) { const want = cg.hold && cg.breath < 1 ? 1 : 0; pull_("p", want, want ? 4.6 : 3.1, Math.min(s, 0.2)); pull_("q", cg.p, 6.5, Math.min(s, 0.2)); led(p, way.RESTING, way.DRAWING, cg.p, cg.q, SIP); } else p.position.lerpVectors(way.RESTING.p, way.DRAWING.p, cg.d); p.position.y += Math.sin(t * 0.9) * 0.05; p.position.x += Math.sin(t * 0.53) * 0.04; if (!way.sip) p.quaternion.slerpQuaternions(way.RESTING.q, way.DRAWING.q, cg.d);
         const k = 1 - Math.exp(-dt / (dragging ? 70 : 380)), x0 = cg.off.x; cg.off.lerp(cg.offGo, k); p.position.add(cg.off); cg.tilt += (clamp((cg.off.x - x0) / Math.max(s, 0.004) * -0.028, -0.5, 0.5) - cg.tilt) * (1 - Math.exp(-dt / 140)); p.quaternion.premultiply(qa.setFromAxisAngle(ZZ, cg.tilt)); afloat(p); }
       live.update(t); live.group.updateMatrixWorld(true); local(live.coal(tip)); ember.position.set(tip.x, tip.y + 0.2, tip.z + 0.6); ember.intensity = cg.lit || cg.stubbing ? S.heat * 3.4 : 0; if (tray.userData.dust) { const k = tray.userData.dust, g = cg.dust || 0; k.opacity += (g - k.opacity) * Math.min(1, s * 4); }
-      if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) * (1 - (cg.still || 0)) : cg.last); if (way.sip) for (const q of haze.path) { q.cut ||= cg.still > 0; if (q.cut) q.s *= Math.exp(-dt / 620); } } // 手带着烟走开，留在半空的那一缕没有烟头接着了，自己淡掉，不留一个收口的形状
+      if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) * (1 - (cg.still || 0)) * (1 - clamp(-cg.vp * 0.9, 0, 0.95)) : cg.last); if (way.sip) for (const q of haze.path) { q.cut ||= cg.still > 0 || cg.vp < -0.55; if (q.cut) q.s *= Math.exp(-dt / 620); } } // 手带着烟走开、或者松手抬起来，留在半空的那一缕没有烟头接着了，自己淡掉，不留一个收口的形状
     } else ember.intensity = 0;
     if (cg.wait) {
       on = true;
