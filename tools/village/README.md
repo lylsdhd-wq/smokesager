@@ -1,8 +1,8 @@
 # 八尺夫人（生化危机 8）
 
-120s 那盒。应用已接入 2027-01-01 定稿的横盒、细烟、两层纸托，以及银十字酒杯和 Ronson Crown。元梁定了什么、怎么装，看《交接手册》里「八尺夫人」那一段；尺寸和写法看根目录的《120s规格》。
+120s 那盒。应用已接入 2027-01-01 定稿的横盒、细烟，以及银十字酒杯和 Ronson Crown。元梁定了什么、怎么装，看《交接手册》里「八尺夫人」那一段；尺寸和写法看根目录的《120s规格》。
 
-**形状和贴图都做好了，直接拿去用，别重画。** 烟和纸托在 `ready/`，盒子在 `box/`。元梁原话：「把现成的喂到小 GPT 嘴里，要不然他老是给我乱做」。
+**形状和贴图都做好了，直接拿去用，别重画。** 烟在 `ready/`，盒子在 `box/`。元梁原话：「把现成的喂到小 GPT 嘴里，要不然他老是给我乱做」。
 
 **先看图再动手。** 元梁说过很多遍：不要把图总结成文字，再照着文字做。做哪一面，就把 `real/` 里的真盒照片和 `final/` 里的定稿图摆在一起，照着图改。桌面以 `table-candle.jpg`、`table-room.jpg` 和 `table-room-2.jpg` 为准。
 
@@ -12,9 +12,9 @@
 - 烟装在盒里：`open` 整盒打开，`open-near` 凑近看
 - 一根烟：`cig` 整根，`cig-ring` 银环两边，`cig-tip` 银嘴
 
-## ready 烟和纸托，现成的
+## ready 烟，现成的
 
-- `slim.js`：`slimSide` 烟身（烟纸、三道棱的银环、黑杆、收细又微微压扁的银嘴），`slimPlug` 银嘴里的棉芯，`slimTray` 黑纸托，`slimHomes` 二十支各躺在哪，`SLIM` 里是要用的数。轴向跟 `src/cig.js` 一样，沿 Y，-Y 是点火那头。用 three 0.170 跑过，贴图方向和字的正反都对
+- `slim.js`：`slimSide` 烟身（烟纸、三道棱的银环、黑杆、收细又微微压扁的银嘴），`slimPlug` 银嘴里的棉芯，`slimTray` 黑纸托（后来不用了，两层烟直接叠着），`slimHomes` 二十支各躺在哪，`SLIM` 里是要用的数。轴向跟 `src/cig.js` 一样，沿 Y，-Y 是点火那头。用 three 0.170 跑过，贴图方向和字的正反都对
 - `slim-c.webp` 颜色，`slim-f.webp` 粗糙度在绿、金属在蓝（跟应用的 `cig-f` 一样），`slim-h.webp` 高低。竖着放，顶上是银嘴，印字在正中那一列，451 × 4096，一厘米 341 像素
 
 ## box 定稿贴图
@@ -45,11 +45,11 @@
 
 ## 应用资源与检查
 
-- [日版开箱逐层依据和尺寸](../../120s规格.md)。`src/sleeve.js` 沿盒皮的圆角贴膜，拆封带压在正面银线上。只有已滑出盒沿的部分能自由卷曲。其他竖盒的膜仍由 `src/look.js` 处理。
-- `src/folio.js` 按开箱实拍把银徽页和日英说明页分成两张散页。点一下拿起，拖动旋转，松手停住，轻点翻面。点「放回」回盒，点「放下」才落桌。两张纸都能从桌上重新拿起。说明页的装盒尺寸取自 `src/shots.py`。
-- `stone.py` 从烛台实拍的桌芯取石花，屏蔽烛台、阴影和金边。`src/stone.js` 用同一块石面处理柔和倒影、磨损和接触阴影。远景取自城堡大厅原图 `hall.jpg`，与其他主题共用 `tools/sky.py` 的圆光圈虚化，输出 1280 × 956。金属环境光单独从原图计算。
-- 手动灭烟与自然燃尽共用触酒动作。烟斗先提过杯口再落桌。`src/holder.js` 按剩下的长度居中，用银环和银嘴根部的两道棱接触桌面，停在两张纸之间。拿起新烟又放回，桌上的烟斗仍在。点燃下一支、换盒、切换主题或重新载入后清除。
-- `src/rack.js` 直接调用 `ready/slim.js`。盒内、手中和点燃后共用定稿的烟身和棉芯。`src/cig.js` 在银嘴段限制小尺寸渲染时额外增加的粗糙度，保留拉丝反光。纸托在 `src/folio.js`，点着上层最后一支才自动换托。上层中心离底 1.09 cm，下层 0.59 cm。
+- [日版开箱逐层依据和尺寸](../../120s规格.md)。`src/sleeve.js` 照 `real/wrap.jpg` 贴膜：撕带跟银线垂直，绕盒一圈，离了盒的膜才起皱。其他竖盒的膜仍由 `src/look.js` 处理。
+- `src/folio.js` 管盒子、压纸和两张散页。银徽页和说明书都是散的，不连着盒子。点一下拿起，拖动旋转，松手停住，轻点翻面。点「放回」回盒，点「放下」才落桌，桌上的也能再拿。说明页的装盒尺寸取自 `src/shots.py`。
+- `stone.py` 照 `table-candle.jpg` 画旧大理石：R 底色深浅，G 石花，B 磨旧的程度，四边连得上。`src/stone.js` 管颜色、倒影和影子。远景取自城堡大厅原图 `hall.jpg`，与其他主题共用 `tools/sky.py` 的圆光圈虚化，输出 1280 × 956。金属环境光单独从原图计算。
+- 手动灭烟与自然燃尽共用触酒动作。碰到酒就灭，连杯子一起收走，这支丢掉，镜头不动。
+- `src/rack.js` 直接调用 `ready/slim.js`。盒内、手中和点燃后共用定稿的烟身和棉芯。`src/cig.js` 在银嘴段限制小尺寸渲染时额外增加的粗糙度，保留拉丝反光。两层直接叠放，上层中心离底 1.09 cm，下层 0.59 cm。
 - 酒杯优先对准 `goblet-*.jpg` 中能看到的部分。手套挡住的托底、垂珠和柄上花纹按元梁补的四面图延续。银托、杯身、酒液分件。酒量按旧液面以下的内壁体积减半，含弯月面约 16.31 ml。生成器算出的高度同时供酒面、落灰和湿熄使用。
 - `goblet.py` 根据参考机位和截面标定尺寸，调用 `goblet_mesh.py` 在 Blender 中建模。银饰按 `goblet_chasing.py` 的曲线走向起伏，`goblet_capture.py` 排除手套和遮挡面并采样银面。应用读取 `goblet.bin` 和 `goblet-silver.webp`。文件解包后保留全部量化顶点和纹理通道。
 - 打火机的结构和验证见 [ronson.md](ronson.md)。日常只改应用代码时，执行下面最后两条。重做资源用 Python 3、NumPy、SciPy、Pillow、OpenCV 和 Blender 4.3，在项目根目录运行。
@@ -59,6 +59,7 @@ python3 tools/village/package.py paper setting stone
 python3 tools/village/goblet.py --blend /tmp/village-goblet.blend
 blender -b /tmp/village-goblet.blend --python-exit-code 1 --python tools/village/check_goblet.py -- --strict
 blender -b /tmp/village-goblet.blend --python-exit-code 1 --python tools/village/check_goblet.py -- --strict --quantized
+node tools/village/shelf.mjs  # 货架上那一盒，改了正面要重拍
 npm --prefix tools run bundle
 npm --prefix tools test
 ```
@@ -73,6 +74,7 @@ npm --prefix tools test
 - `card-jp` 日文面朝上放在烟支上，`card-en` 英文面，`card-plastic` 拿在手中的样子。
 - `wrap` 没拆的黑色单盒，做塑封看这张：斜放在最上面那盒，能看到拆封带横穿银线，短端两侧的折角和中间的封痕。
 - `strip` 银色款开盒，开口一侧有一条压纸压住靠外的烟，上层的烟一支挨着一支。
+- `inside-1`、`inside-2`、`inside-3` 银色款一步步开盒：刚掀开，银徽页盖在最上面；银徽页拿起来靠着盖子，露出白背和底下的说明书；说明书拿出来，开口一侧的压纸还盖着外边几支。
 - `take` 蓝白款正在取烟，压纸压着外侧，里面两层烟都露得出来。后面立着的是整条外盒，别拿来量。
 
 ## 素材
