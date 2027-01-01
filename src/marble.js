@@ -10,7 +10,7 @@ export function marble(rock, U) {
   f = swap(f, "if (far > 27.) discard;", "if (far > 31.) discard;");
   f = swap(f, "for (int i = 0; i < 3; i++) { vec4 f = uFoot[i], t = uTurn[i];", "for (int i = 0; i < 4; i++) { vec4 f = i < 3 ? uFoot[i] : uLid, t = i < 3 ? uTurn[i] : uLidTurn;");
   f = swap(f, "(i == 0 ? uTall.x :", "(i == 0 || i == 3 ? uTall.x :");
-  f = swap(f, "vec3 s = texture2D(tS, q / 40. + .5).rgb; float grain = s.r, vein = s.g, rough = .35 + grain * .9 + vein * .8,", "vec2 at = mat2(.976, -.218, .218, .976) * q / 34. + vec2(.495, .56); vec3 s = texture2D(tSlab, at, smoothstep(4., 22., far) * 2.4 - .3).rgb; float grain = s.r - .5, vein = s.b, rough = .30 + vein * .8,");
+  f = swap(f, "vec3 s = texture2D(tS, q / 40. + .5).rgb; float grain = s.r, vein = s.g, rough = .35 + grain * .9 + vein * .8,", "vec2 at = mat2(.976, -.218, .218, .976) * q / 34. + vec2(.27, .58); vec3 s = texture2D(tSlab, at, smoothstep(4., 22., far) * 2.4 - .3).rgb; float grain = s.r - .5, vein = s.b, rough = .30 + vein * .8,");
   f = swap(f, "vec3 stone = mix(uDark, uPale, grain * .75) + vein * uVein + (s.b - .5) * .006;", "vec3 stone = mix(vec3(.575, .412, .305) * exp(grain * vec3(1.9, 2.1, 2.4)), vec3(.265, .174, .106) * exp(grain * 1.2), .74 * s.g);");
   f = swap(f, "pool = exp(-dot(q - vec2(-.6, -.4), q - vec2(-.6, -.4)) * .010); vec3 lit = vec3(1., .965, .90) * (205. / d2)", "pool = exp(-dot(q - vec2(-.6, 1.5), q - vec2(-.6, 1.5)) * .0038); vec3 lit = vec3(1., .90, .82) * (300. / d2)");
   f = swap(f, "c += R * (F * 1.25 + .10) * mix(1., .72, vein) * mix(.55, 1., ao);", "c = c * (1. - min(.5, F)) + R * (F * 1.1 + .16) * mix(1., .6, vein) * mix(.55, 1., ao);");

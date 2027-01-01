@@ -88,22 +88,29 @@ function sheet(w, d, front, back, edge, bow) {
     p.setY(i, p.getY(i) + lift(x, z));
     if (s) { const e = 0.02, N = V(-(lift(x + e, z) - lift(x - e, z)) / (2 * e), 1, -(lift(x, z + e) - lift(x, z - e)) / (2 * e)).normalize().multiplyScalar(s); n.setXYZ(i, N.x, N.y, N.z); }
   }
-  const o = new THREE.Mesh(g, [edge, edge, front, back, edge, edge]); o.paper = true; o.size = [w, d]; return o;
+  const o = new THREE.Mesh(g, [edge, edge, front, back, edge, edge]); o.paper = true; o.size = [w, d];
+  return o;
 }
+// 第三块柔光板从左前方来：纸立在盒里也照得到，不然一放回去就成死黑
 // 哑面的纸：细细的纤维，一点点起伏。没有这层，平平一块颜色像塑料板
 const FIBRE = "float fh(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); } float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }";
 const papery = (m, size, amount, more = (s) => s) => {
   m.onBeforeCompile = (s) => {
     s.uniforms.uPage = { value: new THREE.Vector3(size[0], size[1], amount) }; s.uniforms.uSoft = softbox; m.userData.more?.(s.uniforms);
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vPage;").replace("#include <begin_vertex>", "#include <begin_vertex>\n vPage = uv;");
-    s.fragmentShader = more(s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vPage; uniform vec3 uPage; uniform float uSoft; ${FIBRE}`)
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vPage, vSpot;").replace("#include <begin_vertex>", "#include <begin_vertex>\n vPage = uv; vSpot = position.xz;");
+    s.fragmentShader = more(s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vPage, vSpot; uniform vec3 uPage; uniform float uSoft; ${FIBRE}`)
+      .replace("#include <opaque_fragment>", `{ vec2 rim = uPage.xy * .5 - abs(vSpot); float cut = 1. - smoothstep(.010, .026, min(rim.x, rim.y)), face = clamp(dot(vec3(abs(normal.x), normal.yz), vec3(.62, .05, .78)), 0., 1.);
+ outgoingLight += vec3(.0168, .0166, .0174) * uSoft * (.25 + .75 * face * face) * (1. + pulp * uPage.z * near * 5.) * (1. + 1.3 * cut); }
+#include <opaque_fragment>`)
       .replace("#include <map_fragment>", `#include <map_fragment>
  vec2 cm = vPage * uPage.xy; float near = clamp(1.6 - fwidth(cm.x) * 46., 0., 1.), pulp = fn(cm * 34.) * .55 + fn(cm * 13. + 7.) * .45 - .5;
- diffuseColor.rgb *= 1. + pulp * uPage.z * near;`)
+ diffuseColor.rgb += vec3(.0200, .0202, .0216) * smoothstep(.10, .0, dot(diffuseColor.rgb, vec3(.3, .6, .1)) - .004); // 印上去的黑压在纸上，不会是死黑
+ diffuseColor.rgb *= 1. + pulp * uPage.z * near * 2.;`)
       .replace("#include <lights_fragment_begin>", `#include <lights_fragment_begin>
  { IncidentLight board; board.visible = true; float r0 = material.roughness; material.roughness = max(r0, .5); // 跟盒子皮面同一组柔光板
    board.direction = normalize(vec3(-.22, .72, .66)); board.color = vec3(1., .96, .90) * .62 * uSoft; RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-   board.direction = normalize(vec3(.75, .10, .62)); board.color = vec3(.92, .95, 1.) * .22 * uSoft; RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); material.roughness = r0; }`));
+   board.direction = normalize(vec3(.75, .10, .62)); board.color = vec3(.92, .95, 1.) * .22 * uSoft; RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); 
+   board.direction = normalize(vec3(-.48, .12, .87)); board.color = vec3(.97, .97, 1.) * .30 * uSoft; RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight); material.roughness = r0; }`));
   };
   m.customProgramCacheKey = () => "papery-" + m.userData.kind;
   return m;
@@ -116,7 +123,7 @@ function crested([map, mask], size, lift) {
  float mark = texture2D(uMark, vMapUv).b, ink = dot(texture2D(map, vMapUv).rgb, vec3(.3, .59, .11));
  vec3 E = normalize(vViewPosition), N = normalize(normal); float face = clamp(dot(N, E), 0., 1.), up = clamp(reflect(-E, N).y * .5 + .5, 0., 1.);
  float shine = mix(.035, 1., smoothstep(.10, .86, face)) * mix(.50, 1., uLift) * (.82 + .30 * up);
- vec3 silver = vec3(.97, .975, 1.) * (.16 + 1.10 * smoothstep(.03, .52, ink)) * shine * uSoft;
+ vec3 silver = vec3(.97, .975, 1.) * (.13 + .80 * smoothstep(.03, .52, ink)) * shine * uSoft;
  outgoingLight = mix(outgoingLight, silver, mark); }
 #include <opaque_fragment>`));
 }
@@ -169,38 +176,42 @@ export function buildCoffret(q, coat) {
   const plank = (a, b, c, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), card); o.position.set(x, y, z); inner.add(o); return o; }, tall = neck - wall, mid = (neck + wall) / 2;
   for (const s of [-1, 1]) { plank(w - 2 * inset, tall, FRAME, 0, mid, s * (d / 2 - inset - FRAME / 2)); plank(FRAME, tall, d - 2 * inset - 2 * FRAME, s * (w / 2 - inset - FRAME / 2), mid, 0); }
   const spine = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.05, 0.05), card); spine.position.set(0, low, -d / 2 + 0.03); bed.add(spine);
-  // 压纸：连着开口那边的内框，折过来盖住外边四支
-  const strip = new THREE.Group(), flat = new THREE.Mesh(new THREE.BoxGeometry(w - 2 * inset - 2 * FRAME - 0.03, 0.02, 2.5).translate(0, 0, -1.25), card); strip.add(flat); strip.position.set(0, neck - 0.075, d / 2 - inset - FRAME - 0.01); flat.name = "coffret-strip"; inner.add(strip);
   // 两张纸。银徽页把盒口整个盖严，说明书短一截，两头露出烟
   const long = w - 2 * inset - 2 * FRAME - 0.05, deep = d - 2 * inset - 2 * FRAME - 0.05;
   const rim = new THREE.MeshStandardMaterial({ color: 0x9a958b, roughness: 0.8 }), dusk = new THREE.MeshStandardMaterial({ color: 0x3c3d41, roughness: 0.6 });
   const crest = sheet(long, deep, crested(q.crest, [long, deep], lift), stock("white", [long, deep], 0.05, { color: 0xd9d6cf, roughness: 0.86 }), rim, 0.012);
   { const uv = crest.geometry.attributes.uv, n = crest.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) if (n.getY(i) > 0.5) uv.setXY(i, 0.5 + (uv.getX(i) - 0.5) * long / 12.05, 0.5 + (uv.getY(i) - 0.5) * deep / 5.75); } // 银徽照原来的大小，纸往外接着铺
   const note = sheet(10.95, 5.06, stock("note", [10.95, 5.06], 0.06, { map: q.cards[0], roughness: 0.5 }), stock("note", [10.95, 5.06], 0.06, { map: q.cards[1], roughness: 0.5 }), dusk, 0.010);
-  crest.name = "coffret-crest"; note.name = "coffret-note";
+  // 挡纸：压着靠开口那四支，是单独的一条，随时能拿走
+  const strip = sheet(long + 0.02, 2.5, stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), dusk, 0.006);
+  crest.name = "coffret-crest"; note.name = "coffret-note"; strip.name = "coffret-strip";
   // 先放下的在底下。盒口里从下往上摞，盖子里从里往外靠
-  const sheets = [note, crest], LEVEL = { in: [neck - 0.045, neck - 0.006], lid: [h - wall - 0.045, h - wall - 0.088] };
-  const spot = (o, where) => ({ parent: where === "lid" ? cover : bed, p: V(0, LEVEL[where][o.level], o === note ? 0.12 : 0) });
-  const aim = (o, where) => { o.at = null; o.from = where; o.level = sheets.some((q) => q !== o && q.at === where) ? 1 : 0; };
+  const NAMES = { strip, note, crest }, sheets = [strip, note, crest], LEVEL = { in: [neck - 0.075, neck - 0.040, neck - 0.006], lid: [h - wall - 0.045, h - wall - 0.088, h - wall - 0.131] };
+  const ACROSS = { in: (o) => (o === strip ? d / 2 - inset - FRAME - 1.27 : o === note ? 0.12 : 0), lid: (o) => (o === strip ? 1.62 : o === note ? 0.12 : 0) };
+  const spot = (o, where) => ({ parent: where === "lid" ? cover : bed, p: V(0, LEVEL[where][o.level], ACROSS[where](o)) });
+  const aim = (o, where) => { o.at = null; o.from = where; o.level = sheets.filter((q) => q !== o && q.at === where).length; };
   const seat = (o, where) => { aim(o, where); const { parent, p } = spot(o, where); parent.add(o); o.position.copy(p); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.at = where; o.visible = true; };
-  const take = (o) => { const was = o.at; o.at = null; o.from = was; for (const q of sheets) if (q !== o && q.at === was) { q.level = 0; q.position.y = LEVEL[was][0]; } };
+  const take = (o) => { const was = o.at; o.at = null; o.from = was; for (const q of sheets) if (q !== o && q.at === was && q.level > o.level) { q.level--; q.position.y = LEVEL[was][q.level]; } };
+  const placed = (where, name) => (where?.[name] === "lid" ? "lid" : "in");
   // 二十支：上下两层，每层十支挨着。银嘴朝上，印字朝外，往开口那边偏一点
   const tilt = 24 * PI / 180, laid = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, Math.sin(tilt), -Math.cos(tilt)), V(1, 0, 0), V(0, -Math.cos(tilt), -Math.sin(tilt))));
   const homes = slimHomes().map(({ layer, y, z }, i) => ({ p: V(0, TOP + y, z), row: layer, col: i % SLIM.PER_ROW }));
   const film = wrapping(BOX); bed.add(film.root);
-  let folded = 0, hinge = 0;
-  const fold = (t) => { folded = t; strip.rotation.x = t * (PI + 0.55); };
+  let hinge = 0;
   const moveLid = (t) => { hinge = t; pivot.rotation.x = -t * OPEN; };
   const show = (open) => { inner.visible = open; for (const o of sheets) if (o.at) o.visible = open; };
   const out = {
-    root, bed, base, top, strip, flat, sheets, crest, note, film, homes, laid, lift, coat, fold, moveLid, seat, spot, aim, take, show,
-    get folded() { return folded; }, get hinge() { return hinge; },
+    root, bed, base, top, sheets, strip, crest, note, film, homes, laid, lift, coat, moveLid, seat, spot, aim, take, show,
+    get hinge() { return hinge; },
     // 盒口上还压着哪张：先银徽页，再说明书
-    get covering() { return out.upper("in"); },
-    upper(where) { return sheets.filter((o) => o.at === where).sort((a, b) => b.level - a.level)[0] || null; },
-    reset(where) { for (const o of sheets) o.at = null; const at = { note: where?.note === "lid" ? "lid" : "in", crest: where?.crest === "lid" ? "lid" : "in" }; // 平时银徽页在上；都靠着盖子时它在里面
-      for (const o of at.crest === "lid" ? [crest, note] : [note, crest]) seat(o, at[o === crest ? "crest" : "note"]); fold(0); film.reset(); film.root.visible = false; },
-    get pages() { return { note: note.at === "lid" ? "lid" : "in", crest: crest.at === "lid" ? "lid" : "in" }; },
+    // 盖在最上面那张（挡纸不算，它不挡着看烟）；被挡纸压着的是靠开口那几支
+    get covering() { return sheets.filter((o) => o !== strip && o.at === "in").sort((a, b) => b.level - a.level)[0] || null; },
+    hides(c) { return crest.at === "in" || out.under(c); }, // 整支被纸盖住的烟：不用画
+    under(c) { return strip.at === "in" && c.home.z > d / 2 - inset - FRAME - 2.55; },
+    reset(where) { for (const o of sheets) o.at = null; // 平时从下到上是挡纸、说明书、银徽页；靠在盖子上的反过来，先拿走的在里面
+      for (const k of ["strip", "note", "crest"]) if (placed(where, k) === "in") seat(NAMES[k], "in");
+      for (const k of ["crest", "note", "strip"]) if (placed(where, k) === "lid") seat(NAMES[k], "lid"); film.reset(); film.root.visible = false; },
+    get pages() { return Object.fromEntries(Object.entries(NAMES).map(([k, o]) => [k, o.at === "lid" ? "lid" : "in"])); },
     drop() {
       root.removeFromParent(); const done = new Set();
       for (const o of sheets) o.removeFromParent();
