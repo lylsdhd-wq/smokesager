@@ -38,14 +38,15 @@ def backh(k='1',sig='c'):   # 照单盒背面横着排：左上条码和回收�
     stamp(F,bar(F,0,y0+.02,L,y0+.08),seed=9,wear=.12,drop=.1); white(F,np.clip((G(rowmask(F,B4,1.22,4.02,12.1,1.66,tr=.045),1.0)-.42)/.58*1.9,0,1),col=(.93,.95,.98),wear=.16,deep=.45); return F
 def flapt():
     F=sheetface(12.05,5.75,21,.036); silver_tile(F,12.05/2,5.75/2,1.9); k=(F.m>.02)[...,None]; F.c=np.where(k,np.clip(F.c*1.25+.02,0,1),F.c); F.m*=.30; F.r=np.where(k[...,0],.42,F.r); return F   # 真盒那张是印银，不是嵌金属，平看也要亮
-LIDTEXT=(('CASTLE DIMITRESCU',None,1.35,.170,.72,1.3),('Long Slims',None,4.55,.21,.16,.55),('LONG HOLDER FILTER',None,4.93,.118,.20,.7),('ORIGINAL',10.90,5.98,.135,.25,.5))   # 字、中线、基线、大写多高、字距、词距。整版比真盒往下挪半厘米多：应用里斜着看盖子，最上面一厘米被盖子自己的边挡着
+# 盖子里面每一行在哪、多大，从 real/open.jpg 上量的：先拿盒子的尺寸算出照片的拍摄角度，把盖子里面那张纸拉正再量。单位厘米
+LIDTEXT=(('CASTLE DIMITRESCU',None,.84,.24,5.93,1.),('Long Slims',None,4.53,.225,2.05,.5),('LONG HOLDER FILTER',None,4.975,.21,4.25,.6),('ORIGINAL',10.53,5.945,.225,1.80,.5))   # 字、中线、基线、大写多高、整行多宽、词距
+LIDARMS,LIDSIGN=(1.425,.43),(2.90,4.65)   # 小家徽：中心、多高；签名：中心、多长
 from cig import arms
 from f1 import autograph
 def lidsig():   # 盖子里面：平整的黑卡纸，照 real/lid.jpg 排。最上面一行字，下面小家徽，正中她的签名，再是两行规格，右下角一行小字
     w,h=L-.17,W-.17; I=Face(w,h,rough=.55); I.c[:]=.030; I=paper(I,9); m=np.zeros_like(I.m)
-    for t,x,y,cap,gap,sp in LIDTEXT: m=np.maximum(m,titlemask(I,t,x or w/2,y,cap,gap=gap,space=sp)[0])
-    
-    a,lit=arms(.40*S); Y,X=round(1.85*S-a.shape[0]/2),round(w/2*S-a.shape[1]/2); m[Y:Y+a.shape[0],X:X+a.shape[1]]=np.maximum(m[Y:Y+a.shape[0],X:X+a.shape[1]],a*(.80+.20*lit)); I.foil(m,(.90,.90,.91),.30,-.10); q=autograph(4.55); k=np.zeros_like(I.m); Y,X=round(3.10*S-q.shape[0]/2),round(w/2*S-q.shape[1]/2); k[Y:Y+q.shape[0],X:X+q.shape[1]]=q; I.foil(k,(.86,.86,.88),.27,-.12); return I
+    for t,x,y,cap,wide,sp in LIDTEXT: m=np.maximum(m,titlemask(I,t,x or w/2,y,cap,gap=spread(t,cap,wide,sp),space=sp)[0])
+    a,lit=arms(LIDARMS[1]*S); Y,X=round(LIDARMS[0]*S-a.shape[0]/2),round(w/2*S-a.shape[1]/2); m[Y:Y+a.shape[0],X:X+a.shape[1]]=np.maximum(m[Y:Y+a.shape[0],X:X+a.shape[1]],a*(.80+.20*lit)); I.foil(m,(.90,.90,.91),.30,-.10); q=autograph(LIDSIGN[1]); k=np.zeros_like(I.m); Y,X=round(LIDSIGN[0]*S-q.shape[0]/2),round(w/2*S-q.shape[1]/2); k[Y:Y+q.shape[0],X:X+q.shape[1]]=q; I.foil(k,(.86,.86,.88),.27,-.12); return I
 def plastic(w,h):   # 说明卡是塑料的：平、哑光里带一点滑，没有纸纹
     F=Face(w,h,rough=.33); F.c[:]=.042; F.r=F.r+.015*(lambda n:n/n.std())(G(np.random.default_rng(4).normal(size=F.m.shape).astype(np.float32),2)); return F
 WN=['20歳未満の者の喫煙は、法律で禁じられています。','たばこの煙は、周りの人の健康に悪影響を及ぼします。健康増進法で禁じられている場所では喫煙できません。','喫煙は、様々な疾病になる危険性を高め、あなたの健康寿命を短くするおそれがあります。ニコチンには依存性があります。']

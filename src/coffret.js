@@ -10,7 +10,7 @@ import { SLIM, slimSide, slimPlug, slimHomes } from "../tools/village/ready/slim
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 export const BOX = { width: 12.4, depth: 6.6, height: 1.6, lid: 0.82, wall: 0.085, inset: 0.105, neck: 1.40 }; // inset、neck：里面那圈内框离盒边多远、多高
-const OPEN = 114 * PI / 180, FRAME = 0.05, TOP = BOX.wall + 0.012 + SLIM.CR + SLIM.LAYER; // TOP：上面那层烟的中心
+const OPEN = 119.5 * PI / 180, FRAME = 0.05, TOP = BOX.wall + 0.012 + SLIM.CR + SLIM.LAYER; // TOP：上面那层烟的中心
 const SKIN = ["front", "back", "side-open", "side-hinge", "end-tip", "end-logo"];
 
 /* 贴图：每一面一张颜色，皮面再配一张起伏 */
@@ -248,13 +248,15 @@ function lining(sign) {
   m.customProgramCacheKey = () => "lining"; return m;
 }
 
+// 烟纸和滤嘴的分界线上挨着两圈点，一圈归烟纸，一圈归滤嘴。这个数落在两圈当中：小于它的是烟纸，跟着转；银环、家徽和字都在滤嘴上，一点都不能转
+const SPLIT = (SLIM.SEAM - 0.0005) / SLIM.CL;
 /* 烟支。银嘴、烫字、黑杆都要有一道柔光才立得起来；光收窄、两边压暗，六毫米粗也不显胖 */
 export function slender(m) {
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.twirl = { value: 0 }; // 烟纸那一截绕着转多少，点着的那支用。分界线上挨着两圈点，只转烟纸那一圈；滤嘴那圈也跟着转的话，银环和家徽会被扯成一团
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.twirl = { value: 0 }; // 烟纸那一截绕着转多少，点着的那支用
   m.onBeforeCompile = (s, r) => {
     was.call(m, s, r); s.uniforms.uSoft = softbox; s.uniforms.uTwirl = m.twirl; const grain = "if (sv > .02) {"; if (!s.fragmentShader.includes(grain)) throw Error("细烟：银砂的写法变了");
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTwirl;").replace("#include <uv_vertex>", `#include <uv_vertex>
- if (uv.y < ${((SLIM.SEAM - 0.0005) / SLIM.CL).toFixed(7)}) { vMapUv.x += uTwirl; vMetalnessMapUv.x += uTwirl; vRoughnessMapUv.x += uTwirl; vBumpMapUv.x += uTwirl; }`);
+ if (uv.y < ${SPLIT.toFixed(7)}) { vMapUv.x += uTwirl; vMetalnessMapUv.x += uTwirl; vRoughnessMapUv.x += uTwirl; vBumpMapUv.x += uTwirl; }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uSoft;")
       .replace(grain, `sv *= vMapUv.y < ${(1 - SLIM.TIP / SLIM.CL).toFixed(4)} ? .16 : .42; ${grain}`) // 银嘴是哑银，只留一点点砂；银字多留些
       .replace("#include <lights_fragment_maps>", `
@@ -291,13 +293,12 @@ export function buildCoffret(q) {
   crest.name = "coffret-crest"; note.name = "coffret-note"; strip.name = "coffret-strip";
   // 先放下的在底下。盒口里从下往上摞，盖子里从里往外靠
   const sheets = [strip, note, crest], LEVEL = [neck - 0.075, neck - 0.040, neck - 0.006], across = (o) => (o === strip ? d / 2 - inset - FRAME - STRIP / 2 - 0.02 : o === note ? 0.12 : 0);
-  // 玩够了就搁在桌上靠近人的地方，画面里只露一个角；两张叠在一起，错开一点，后放的在上面。desk 由场景挂到桌面上
-  const desk = new THREE.Group(), FLAT = new THREE.Quaternion(), LAID = [[-6.2, 15.0, 0.86], [-7.0, 15.9, 1.08]], CURL = { crest: [0.05, 0.07, 0.04], note: [0.05, 0.08, -0.04] };
+  // 玩够了就搁在桌上靠近人的地方，画面里只露一个角。次序固定：银徽页垫在底下，说明书盖在上面，转开一个角度，两张各露各的角。desk 由场景挂到桌面上
+  const desk = new THREE.Group(), FLAT = new THREE.Quaternion(), LAID = new Map([[crest, [-5.9, 14.5, 1.06, 0.08]], [note, [-6.1, 15.8, 0.80, 0.13]]]), CURL = { crest: [0.05, 0.07, 0.04], note: [0.05, 0.08, -0.04] };
   const shades = new Map([[crest, shade(long, deep)], [note, shade(10.95, 5.06)]]); desk.add(...shades.values());
-  const spot = (o, where) => { if (where !== "desk") return { parent: bed, p: V(0, LEVEL[o.level], across(o)), q: FLAT }; const [x, z, a] = LAID[o.place]; return { parent: desk, p: V(x, o.high, z), q: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), a) }; };
+  const spot = (o, where) => { if (where !== "desk") return { parent: bed, p: V(0, LEVEL[o.level], across(o)), q: FLAT }; const [x, z, a, high] = LAID.get(o); return { parent: desk, p: V(x, high, z), q: new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), a) }; };
   for (const o of sheets) supple(o);
-  const aim = (o, where) => { const there = sheets.filter((q) => q !== o && q.at === where); o.at = null; o.from = where; o.level = there.length;
-    if (where === "desk") { o.place = there.some((q) => q.place === 0) ? 1 : 0; o.high = Math.max(0.03, ...there.map((q) => q.high)) + 0.05; } };
+  const aim = (o, where) => { const there = sheets.filter((q) => q !== o && q.at === where); o.at = null; o.from = where; o.level = there.length; if (where === "desk") o.high = LAID.get(o)[3]; };
   const seat = (o, where) => { aim(o, where); const { parent, p, q } = spot(o, where); parent.add(o); o.position.copy(p); o.quaternion.copy(q); o.scale.setScalar(1); o.at = where; o.visible = true; };
   const take = (o) => { const was = o.at; o.at = null; o.from = was; for (const q of sheets) if (q !== o && q.at === was && q.level > o.level) { q.level--; if (was === "in") q.position.y = LEVEL[q.level]; } };
   // 二十支：上下两层，每层十支挨着。银嘴朝上，印字朝外，往开口那边偏一点
@@ -315,10 +316,13 @@ export function buildCoffret(q) {
     // 盖在最上面那张（挡纸不算，它不挡着看烟）；被挡纸压着的是靠开口那几支
     get covering() { return sheets.filter((o) => o !== strip && o.at === "in").sort((a, b) => b.level - a.level)[0] || null; },
     hides(c) { return crest.at === "in" || crest.near || ((strip.at === "in" || strip.near) && beneath(c)); }, // 整支被纸盖住的烟：不用画
+    // 桌上那叠先拿最上面的：说明书在就是说明书。这样总是说明书先回盒里、银徽页再盖上去，次序不会乱
+    get pile() { return [note, crest].find((o) => o.at === "desk") || null; },
     under(c) { return strip.at === "in" && beneath(c); },
     reset(where) { for (const o of sheets) { o.at = null; o.still(); } // 从下到上是挡纸、说明书、银徽页。以前存的「靠在盖子上」也算搁在桌上
       if (where?.strip === "out") out.toss(); else seat(strip, "in");
-      for (const [o, k] of [[note, "note"], [crest, "crest"]]) seat(o, !where?.[k] || where[k] === "in" ? "in" : "desk"); film.reset(); film.root.visible = false; },
+      const out_ = (k) => !!where?.[k] && where[k] !== "in", desk_ = [crest, note].filter((o) => out_("note") || (o === crest && out_("crest"))); for (const o of [note, crest]) if (!desk_.includes(o)) seat(o, "in"); for (const o of desk_) seat(o, "desk"); // 银徽页盖着说明书，说明书在外面，银徽页一定也在外面
+      film.reset(); film.root.visible = false; },
     // 每一帧：纸自己晃，影子跟着走，落在桌上或者叠在底下的那张纸上。返回还动没动
     breathe(dt) { let on = false;
       { const lean = strip.at !== "in" ? strip.lean : out.covering || sheets.some((o) => o !== strip && o.near) ? 0.008 : 0.075, d = lean - strip.lean; if (Math.abs(d) > 0.0004) { strip.lean += d * (1 - Math.exp(-dt / 0.11)); on = true; } } // 上面的纸拿走了，它就自己弹起来一点
@@ -340,10 +344,10 @@ export function buildCoffret(q) {
 
 // 烟纸皱的地方，每支转到不一样的角度，排在一起才不像复印的。只换贴图坐标，别的都共用。回来 [形状, 转了多少]
 export function creased(geo, body) {
-  const n = body.attributes.position.count, seam = SLIM.SEAM / SLIM.CL;
+  const n = body.attributes.position.count;
   return [0, 0.38, 0.76, 0.14, 0.52, 0.9, 0.28].map((t) => {
     const g = new THREE.BufferGeometry(), uv = geo.attributes.uv.clone(); for (const k of ["position", "normal", "color"]) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.groups = geo.groups;
-    for (let i = 0; i < n; i++) if (uv.getY(i) < seam - 1e-5) uv.setX(i, uv.getX(i) + t); g.setAttribute("uv", uv); return [g, t];
+    for (let i = 0; i < n; i++) if (uv.getY(i) < SPLIT) uv.setX(i, uv.getX(i) + t); g.setAttribute("uv", uv); return [g, t];
   });
 }
 

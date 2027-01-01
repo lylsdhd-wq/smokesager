@@ -229,7 +229,7 @@ const swipe = (o,dx,dy = 0,cancel = false) => {
   if (dx || dy) pointer("pointermove",x+dx,y+dy);
   pointer(cancel ? "pointercancel" : "pointerup",x+dx,y+dy);
 };
-const settle = async () => { for (let i=0;i<26;i++) await frame(); };
+const settle = async () => { for (let i=0;i<26;i++) await frame(); }, pass = async (ms) => { for (let t=0;t<ms;t+=interval) await frame(); };
 const open = async () => {
   if (!z.open) swipe(z.group,0);
   await until(() => z.canStrike);
@@ -401,6 +401,8 @@ const idle = () => until(() => !app.acting), step = async () => { app.next(); aw
 const box = app.crate, shell = box.base.geometry, { CR:thick } = app.way, { SEAM:seam, TIP:mouth } = SLIM;
 assert.equal(seam.toFixed(2),(mouth-seam).toFixed(2),"黑烟纸和黑滤嘴必须一样长");
 assert.equal(thick,.30,"细烟直径 6 毫米");
+{ const gap = +readFileSync(new URL("src/coffret.js",root),"utf8").match(/SLIM\.SEAM - ([\d.]+)\) \/ SLIM\.CL;/)[1], split = (seam-gap)/SLIM.CL, uv = app.way.body.attributes.uv, heights = [...new Set(Array.from({length:uv.count},(_,i) => uv.getY(i)))].sort((a,b) => a-b), paper = heights.filter(y => y<split), rest = heights.filter(y => y>=split);
+  assert(split-paper.at(-1)>2e-5 && rest[0]-split>2e-5,"分界线落在两圈点当中"); assert.equal(rest[0].toFixed(5),(seam/SLIM.CL).toFixed(5),"滤嘴从分界线那一圈起就不跟着烟纸转，不然银环会花成一团"); }
 await step(); await step(); await frame(1500); await settle();
 const pages = () => box.pages;
 assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"});
@@ -416,7 +418,8 @@ await poke(12,690);
 assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"},"点一下桌面就放下");
 await step(); assert(app.held===box.note);
 await poke(390,690);
-assert(box.note.position.y>box.crest.position.y,"后放的叠在上面");
+assert(box.note.position.y>box.crest.position.y,"说明书盖着银徽页");
+assert.equal(box.pile,box.note,"先拿到上面的说明书");
 assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
 await step(); const slim = app.held;
 assert(slim && !slim.paper);
@@ -425,14 +428,25 @@ assert(!slim.gone && slim.position.distanceTo(slim.home)<1e-6,"烟放回原位")
 await step(); click(boxKit.goB);
 await until(() => app.cg.lit && !app.acting);
 assert.deepEqual(saved.packs.village.goneSlots,[0]);
-await frame(1500);
+await frame(4000);
+// 抽一口：按住以后银嘴先送到嘴边才开始吸，松手慢慢放回去
+{ const { cg, live, way } = app, off = (to) => live.group.position.distanceTo(to.p);
+  app.cg.hold = true; app.wake(); await pass(350); assert(cg.p>.05 && cg.p<.8 && cg.breath===0,"手还在路上，没吸");
+  await pass(1400); assert(cg.p>.95 && cg.breath>.1,"到嘴边才吸"); assert(off(way.DRAWING)<.2,"抽的时候不蹭着桌子");
+  app.cg.hold = false; app.wake(); await pass(400); assert(cg.p>.3,"不会一下弹回去"); await pass(5000); assert(off(way.RESTING)<.15,"放回原来拿着的地方，不蹭着桌子");
+  const from = now; click(boxKit.goB); await until(() => !app.acting); assert(now-from>2500 && now-from<5000,"弹灰不赶："+Math.round(now-from)); await pass(60); assert(off(way.RESTING)<.2,"弹完回到原来拿着的地方，不跳一下"); }
 const before = now; click(boxKit.backB);
-await until(() => app.away > 0);
-assert(now-before < 2000,"灭在酒里要干脆，用了 "+Math.round(now-before)+" 毫秒");
 await until(() => app.mode==="pack" && !app.acting);
+assert(now-before > 3500 && now-before < 6000,"灭在酒里不赶也不拖，用了 "+Math.round(now-before)+" 毫秒");
 assert(app.crate===box && box.base.geometry===shell,"抽完回来不能重建盒子");
 assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
 assert(box.sheets.every(o => o.visible));
+// 重新打开也一样：说明书在上。说明书在外面，银徽页就不会还在盒里
+{ box.reset({strip:"in",note:"desk",crest:"desk"}); assert(box.note.position.y>box.crest.position.y); assert.equal(box.pile,box.note);
+  box.reset({strip:"in",note:"desk",crest:"in"}); assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
+  app.pull(box.pile); await idle(); assert(app.held===box.note); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"});
+  app.pull(box.pile); await idle(); assert(app.held===box.crest); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"}); assert(box.crest.position.y>box.note.position.y,"银徽页盖回最上面");
+  box.reset({strip:"in",note:"desk",crest:"desk"}); app.wake(); await frame(60); }
 // 挡纸：点一下就抽走，不拿在手里。没抽走之前不能从它底下拿烟
 for (const c of app.cigs) if (!box.under(c)) { c.gone = true; c.visible = false; }
 const pressed = app.cigs.filter(c => !c.gone); assert.equal(pressed.length,8,"挡纸压着两层各四支");

@@ -59,6 +59,8 @@ function cancellable(task, signal) {
 const ease = (x) => (x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2), outQ = (x) => 1 - (1 - x) ** 3, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), DOWN = V(0, -1, 0), UP = V(0, 1, 0);
 // 一根烟的姿势：t 是从过滤嘴指向烟头的方向，tip 是烟头在哪，roll 绕自己转多少
 const pose = (tip, t, roll = 0, L = CL) => { t.normalize(); const q = new THREE.Quaternion().setFromUnitVectors(DOWN, t).multiply(new THREE.Quaternion().setFromAxisAngle(UP, roll)); return { p: tip.clone().addScaledVector(t, -L / 2), q }; };
+// 同上，自转不用给：银环缺口里的家徽和那行字总是朝着看的人
+const facing = (tip, t, L) => { const a = pose(tip, t, 0, L), v = V(0, 0.24, 1).applyQuaternion(a.q.clone().invert()); return pose(tip, t, Math.atan2(-v.x, -v.z), L); };
 const GROUND = -H / 2, TRAY = V(-2.15, GROUND, -1.1); // 桌面高度、烟灰缸位置
 const LIGHTING_TIP = V(-1.2, 3.75, -.2), LIGHTING = pose(LIGHTING_TIP, V(-0.86, 0.34, -0.36), 1.5), RESTING = pose(V(-1.75, 2.62, -1.0), V(-0.57, 0.75, -0.28), 1.2), DRAWING = pose(V(1.55, 1.0, -2.4), V(-0.13, 0.3, -0.95), 1.2);
 const LOOKDOWN = 0.24; // 抽烟时镜头往下看多少
@@ -69,9 +71,9 @@ const euler = (x, y, z, o = "ZXY") => new THREE.Quaternion().setFromEuler(new TH
 const WAYS = {
   box: { ...standard, tray: TRAY.clone(), LIGHTING_TIP, LIGHTING, RESTING, DRAWING, HOLD: { p: V(0.1, 0.25, 6), q: euler(0.12, Math.PI / 2, -0.56) }, rise: V(0, 8.5, 0),
     held: { h: 11.4, w: 6.7, x: 0, y: 0.35 }, smoke: { h: 17.2, w: 9.4, x: 0, y: 2.5 }, back: V(-1.2, 0, -9) },
-  coffret: (kit) => { const L = kit.CL, mid = GROUND + BOX.width / 2; return { ...kit, tray: V(-2.7, GROUND, -2.2), LIGHTING_TIP, LIGHTING: pose(LIGHTING_TIP, V(-0.66, 0.5, -0.56), 1.9, L), RESTING: pose(V(0.7, 5.4, -0.2), V(-0.28, 0.86, -0.42), 0.8, L), DRAWING: pose(V(1.3, 1.9, -3.4), V(-0.13, 0.3, -0.95), 0.5, L),
+  coffret: (kit) => { const L = kit.CL, mid = GROUND + BOX.width / 2; return { ...kit, tray: V(-2.7, GROUND, -2.2), LIGHTING_TIP, LIGHTING: pose(LIGHTING_TIP, V(-0.66, 0.5, -0.56), 1.9, L), sip: true, RESTING: facing(V(3.35, 6.76, -0.4), V(0.15, 0.89, -0.42), L), DRAWING: facing(V(4.9, 3.1, -0.6), V(0.585, 0.58, -0.565), L), // sip：夫人那样抽。平时烟立着、微微朝右，按住就整支斜过来，烟头朝右，银嘴送到嘴边（画面下沿当中），吸完再慢慢放回去
     HOLD: { p: V(0.14, mid + 0.35, 8.4), q: euler(0.12, Math.PI, -0.56) }, PAGE: { p: V(0.15, mid - 0.1, 7), q: euler(0, 0, Math.PI / 2 - 0.075).multiply(euler(Math.PI / 2 - 0.10, -0.13, 0, "YXZ")) }, rise: V(1.4, 3.2, 0),
-    gaze: { shut: [16, 10, -0.42], open: [16, 11.7, -0.12] }, eye: { x: 0, y: mid + 0.4, pitch: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
+    gaze: { shut: [16, 10, -0.42], open: [16, 12.6, -0.30, -0.1] }, eye: { x: 0, y: mid + 0.4, pitch: 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V() }; },
 };
 
 function smudge() { const c = document.createElement("canvas"); c.width = 384; c.height = 280; const g = c.getContext("2d"); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); g.translate(192, 140); // 捻过的地方蹭出来的一片黑，顺着来回的方向拖开
@@ -361,7 +363,7 @@ export async function mount(kit) {
   // 慢慢起步、慢慢停，中途换目标也不会顿一下。glide：这一下是我们带着转的，手一碰就交还给手
   let glide = false, homing = false; const coast = {}, boxed = () => way.gaze && (mode === "pack" || homing), soft = (o, n, to, dt, w = 5.6) => { const d = o[n] - to, v = coast[n] || 0, c = v + w * d, e = Math.exp(-w * dt); o[n] = to + (d + c * dt) * e; coast[n] = (v - w * c * dt) * e; if (Math.abs(o[n] - to) + Math.abs(coast[n]) > 0.002) return true; o[n] = to; coast[n] = 0; return false; };
   let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, lidAim = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
-  const cg = { lit: false, stubbing: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
+  const cg = { lit: false, stubbing: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, p: 0, q: 0, vp: 0, vq: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
   const turned = { yaw: 0, pitch: 0 };
   const quality = motionQuality();
   const clock = frameLoop(tick, () => {
@@ -372,7 +374,7 @@ export async function mount(kit) {
   const run = (ms, fn, done, delay = 0) => new Promise((ok) => { runs.add({ t: -delay, ms: calm ? Math.min(ms, 120) : ms, fn, done: () => { done?.(); ok(); } }); wake(); }), wait = (ms) => run(ms, () => {});
   const want = () => { // 要把多大一块装进画面（厘米）、对准哪
     const c = Math.cos(view.pitch);
-    if (boxed()) { const [h, w] = gaze(lidGo > 0.5); return { h, w, x: way.eye.x, y: way.eye.y }; }
+    if (boxed()) { const [h, w, , x = way.eye.x] = gaze(lidGo > 0.5); return { h, w, x, y: way.eye.y }; }
     if (mode === "smoke") return !cg.shown && zip?.stand ? zip.stand.frame : cg.lit || cg.shown ? way.smoke : { h: 13.4, w: 8.6, x: 0.3, y: 2.0 };
     if (mode === "lighter" && zip.frame) { const f = zip.open ? zip.frame.open : zip.frame.shut; return { h: f.h, w: f.w, x: f.x, y: (GROUND + zip.size.h / 2) * c + f.y }; }
     if (mode === "lighter") return zip.open ? { h: 11.2, w: 9, x: -0.7, y: (GROUND + LH / 2) * c + 1.1 } : { h: 8.6, w: 6.4, x: 0, y: (GROUND + LH / 2) * c };
@@ -521,6 +523,14 @@ export async function mount(kit) {
   /* 烧着的烟：吸一口变亮、松手吐出来，烟灰自己长、太长会掉 */
   const R = () => Math.random() - 0.5, whiff = (v, n, size = 0.5, dens = 0.22) => { for (let i = 0; i < n; i++) haze.puff(v.x + R() * 0.2, v.y + R() * 0.1, v.z + R() * 0.2, R() * 0.8, 1.1 + Math.random() * 0.9, 0, size * (0.7 + Math.random() * 0.6), size * 3.2, 1.6 + Math.random() * 1.1, dens); };
   const hum = (k, kind, v, tone) => { if (!cg[k] || cg[k].dead) { cg[k]?.stop(); cg[k] = loop(kind); } cg[k].set(v, tone); }, quiet = (...ks) => { for (const k of ks) { cg[k]?.stop(); cg[k] = null; } };
+  /* 夫人的手。手捏在银环后面一点，烟怎么动都由这一点带着走：起得慢、收得慢，中间不赶；手先到，烟身随后才跟着转到位，像手腕轻轻一翻。
+     s：整段走到几成，bow：半路往哪边弯出去多少。普通烟不走这一套。 */
+  const calmly = (t) => t * t * t * (10 + t * (6 * t - 15)), late = (t, k) => calmly(clamp((t - k) / (1 - k), 0, 1)), GRIP = V(0, 1.4, 0), hA = V(), hB = V();
+  const led = (g, a, b, e, f, bow) => { g.quaternion.slerpQuaternions(a.q, b.q, f); hA.copy(GRIP).applyQuaternion(a.q).add(a.p); hB.copy(GRIP).applyQuaternion(b.q).add(b.p); g.position.lerpVectors(hA, hB, e); if (bow) g.position.addScaledVector(bow, 4 * e * (1 - e)); g.position.sub(hA.copy(GRIP).applyQuaternion(g.quaternion)); };
+  const sweep = (to, ms, bow) => { const g = live.group, from = { p: g.position.clone(), q: g.quaternion.clone() }; return run(ms, (t) => { led(g, from, to, calmly(t), late(t, 0.1), bow); afloat(g); cg.still = Math.min(1, 1.5 * Math.sin(t * Math.PI)); }, () => { cg.still = 0; }); }; // 手动得快的时候线烟断一下，不在半空拖出一根细丝
+  // 抽一口的手势：按住就送过来，松手就放回去。p 是手走到几成，q 是烟身转到几成，都像有一点分量，不会一下弹过去
+  const SIP = V(-0.25, -0.5, 1.1), pull_ = (k, want, w, s) => { const h = Math.min(s, 0.05), n = Math.ceil(s / h || 1); for (let i = 0; i < n; i++) { cg["v" + k] += (w * w * (want - cg[k]) - 2 * w * cg["v" + k]) * (s / n); cg[k] += cg["v" + k] * (s / n); } };
+  const atLips = () => !way.sip || cg.p > 0.88, inHand = () => Object.assign(cg, { p: 0, q: 0, vp: 0, vq: 0 });
   const endDraw = () => {
     if (cg.inS) quiet("inS");
     if (cg.out || cg.wait) return;
@@ -545,7 +555,7 @@ export async function mount(kit) {
     if (live.group.visible) {
       if (cg.lit && !cg.stubbing) {
         on = true;
-        const inhale = cg.hold && !cg.out && !cg.wait ? Math.min(s, Math.max(0, 1 - cg.breath) * 3.6) : 0;
+        const inhale = cg.hold && !cg.out && !cg.wait && atLips() ? Math.min(s, Math.max(0, 1 - cg.breath) * 3.6) : 0;
         remaining -= inhale;
         let burn = 0.0075 * s;
         if (inhale) {
@@ -560,14 +570,14 @@ export async function mount(kit) {
           S.heat += (0.2 + 0.05 * Math.sin(t * 1.7) - S.heat) * (1 - Math.exp(-remaining / 0.7));
           burn += 0.115 * Math.max(0, S.heat - 0.25) * remaining;
         }
-        S.burnt += burn; S.ash += burn * 0.96; if (S.ash > 2.5) { if (!tray.userData.wine) drop(false); else if (!acting) flick(); } // 酒杯不在烟头底下，灰长了就自己过去弹
+        S.burnt += burn; S.ash += burn * 0.96; if (S.ash > 2.5) { if (!tray.userData.wine) drop(false); else if (!acting && !cg.hold && !cg.out && !cg.wait && cg.p < 0.02) flick(); } // 酒杯不在烟头底下，灰长了就自己过去弹
         if (S.burnt >= way.MAX && !acting) stub(true);
       }
       cg.d *= Math.exp(-remaining / 0.52);
-      if (cg.lit && !acting) { const p = live.group; p.position.lerpVectors(way.RESTING.p, way.DRAWING.p, cg.d); p.position.y += Math.sin(t * 0.9) * 0.05; p.position.x += Math.sin(t * 0.53) * 0.04; p.quaternion.slerpQuaternions(way.RESTING.q, way.DRAWING.q, cg.d);
+      if (cg.lit && !acting) { const p = live.group; if (way.sip) { const want = cg.hold && cg.breath < 1 ? 1 : 0; pull_("p", want, want ? 4.6 : 3.1, Math.min(s, 0.2)); pull_("q", cg.p, 6.5, Math.min(s, 0.2)); led(p, way.RESTING, way.DRAWING, cg.p, cg.q, SIP); } else p.position.lerpVectors(way.RESTING.p, way.DRAWING.p, cg.d); p.position.y += Math.sin(t * 0.9) * 0.05; p.position.x += Math.sin(t * 0.53) * 0.04; if (!way.sip) p.quaternion.slerpQuaternions(way.RESTING.q, way.DRAWING.q, cg.d);
         const k = 1 - Math.exp(-dt / (dragging ? 70 : 380)), x0 = cg.off.x; cg.off.lerp(cg.offGo, k); p.position.add(cg.off); cg.tilt += (clamp((cg.off.x - x0) / Math.max(s, 0.004) * -0.028, -0.5, 0.5) - cg.tilt) * (1 - Math.exp(-dt / 140)); p.quaternion.premultiply(qa.setFromAxisAngle(ZZ, cg.tilt)); afloat(p); }
       live.update(t); live.group.updateMatrixWorld(true); local(live.coal(tip)); ember.position.set(tip.x, tip.y + 0.2, tip.z + 0.6); ember.intensity = cg.lit || cg.stubbing ? S.heat * 3.4 : 0; if (tray.userData.dust) { const k = tray.userData.dust, g = cg.dust || 0; k.opacity += (g - k.opacity) * Math.min(1, s * 4); }
-      if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) * (1 - (cg.still || 0)) : cg.last); }
+      if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) * (1 - (cg.still || 0)) : cg.last); if (way.sip) for (const q of haze.path) { q.cut ||= cg.still > 0; if (q.cut) q.s *= Math.exp(-dt / 620); } } // 手带着烟走开，留在半空的那一缕没有烟头接着了，自己淡掉，不留一个收口的形状
     } else ember.intensity = 0;
     if (cg.wait) {
       on = true;
@@ -810,9 +820,19 @@ export async function mount(kit) {
     slideZip(from, zip.press ? V(12,from.y,from.z) : zip.stand ? V(10,from.y+1.6,1) : V(10,-2,1), exitTime, 0, zip.press ? 0 : -.4)
       .then(() => { lighter.visible = false; });
     run(settle, (t) => { tray.position.lerpVectors(V(TRAY.x - 11, TRAY.y, TRAY.z), TRAY, outQ(t)); }, () => sfx.dishLand(dish()));
-    const a = g.position.clone(), q = g.quaternion.clone(); await run(settle, (t) => { const e = ease(t); g.position.lerpVectors(a, way.RESTING.p, e); g.quaternion.slerpQuaternions(q, way.RESTING.q, e); afloat(g); }); cg.lit = true; cg.breath = 0.55; acting = false; paint();
+    inHand(); if (way.sip) await sweep(way.RESTING, span(1250), V(0.3, 0.5, 0.8)); else { const a = g.position.clone(), q = g.quaternion.clone(); await run(settle, (t) => { const e = ease(t); g.position.lerpVectors(a, way.RESTING.p, e); g.quaternion.slerpQuaternions(q, way.RESTING.q, e); afloat(g); }); } cg.lit = true; cg.breath = 0.55; acting = false; paint();
   }
-  async function flick() { if (acting) return; acting = true; cg.hold = false; cg.offGo.set(0, 0, 0); cg.off.set(0, 0, 0); const g = live.group, p = g.position.clone(), q = g.quaternion.clone(), z = V(0, 0, 1), k = new THREE.Quaternion(), over = pose(V(TRAY.x + 0.15, TRAY.y + (tray.userData.wine ? tray.userData.rim + 0.95 : Math.max(2.15, tray.userData.floor + 1.6)), TRAY.z + 0.1), V(-0.62, -0.42, -0.42), 1.2, way.CL), reach = V(0, 1, 0).applyQuaternion(over.q).multiplyScalar(-(live.S.burnt - live.S.ash)); over.p.add(reach); await run(260, (t) => { const e = ease(t); g.position.lerpVectors(p, over.p, e); g.quaternion.slerpQuaternions(q, over.q, e); afloat(g); }); let fell = false; sfx.tap(); await run(330, (t) => { const j = Math.sin(t * Math.PI * 4) * (1 - t) * 0.075; g.quaternion.copy(over.q).premultiply(k.setFromAxisAngle(z, j)); afloat(g); if (t > 0.2 && !fell) { fell = true; drop(true); } }); const now_ = g.position.clone(); await run(300, (t) => { const e = ease(t); g.position.lerpVectors(now_, RESTING.p, e); g.quaternion.slerpQuaternions(over.q, RESTING.q, e); afloat(g); }); acting = false; paint(); }
+  async function flick() { if (acting) return; if (way.sip) return tapAsh(); acting = true; cg.hold = false; cg.offGo.set(0, 0, 0); cg.off.set(0, 0, 0); const g = live.group, p = g.position.clone(), q = g.quaternion.clone(), z = V(0, 0, 1), k = new THREE.Quaternion(), over = pose(V(TRAY.x + 0.15, TRAY.y + (tray.userData.wine ? tray.userData.rim + 0.95 : Math.max(2.15, tray.userData.floor + 1.6)), TRAY.z + 0.1), V(-0.62, -0.42, -0.42), 1.2, way.CL), reach = V(0, 1, 0).applyQuaternion(over.q).multiplyScalar(-(live.S.burnt - live.S.ash)); over.p.add(reach); await run(260, (t) => { const e = ease(t); g.position.lerpVectors(p, over.p, e); g.quaternion.slerpQuaternions(q, over.q, e); afloat(g); }); let fell = false; sfx.tap(); await run(330, (t) => { const j = Math.sin(t * Math.PI * 4) * (1 - t) * 0.075; g.quaternion.copy(over.q).premultiply(k.setFromAxisAngle(z, j)); afloat(g); if (t > 0.2 && !fell) { fell = true; drop(true); } }); const now_ = g.position.clone(); await run(300, (t) => { const e = ease(t); g.position.lerpVectors(now_, RESTING.p, e); g.quaternion.slerpQuaternions(over.q, RESTING.q, e); afloat(g); }); acting = false; paint(); }
+  // 夫人弹灰：手慢慢带到杯口上面，食指轻轻一点，烟身只颤一下，灰落进酒里，停一停再收回来
+  async function tapAsh() {
+    acting = true; cg.hold = false; cg.offGo.set(0, 0, 0); cg.off.set(0, 0, 0); const g = live.group, c = tray.position, top = c.y + tray.userData.rim, k = new THREE.Quaternion(), pivot = V();
+    const over = facing(V(c.x + 0.1, top + 1.15, c.z + 0.3), V(-0.57, -0.13, -0.81), way.CL); over.p.addScaledVector(V(0, 1, 0).applyQuaternion(over.q), -(live.S.burnt - live.S.ash));
+    await sweep(over, 1150, V(0.2, 0.9, 0.9)); await wait(90);
+    const axis = V(0, 0, 1), at = g.position.clone(); pivot.copy(GRIP).applyQuaternion(over.q).add(at); let fell = false; sfx.tap();
+    await run(760, (t) => { // 点下去快，弹回来软，颤两下就停
+      const j = t < 0.11 ? 0.085 * Math.sin((t / 0.11) * Math.PI * 0.5) : 0.085 * Math.exp(-(t - 0.11) * 7.5) * Math.cos((t - 0.11) * 21); k.setFromAxisAngle(axis, j); g.quaternion.copy(over.q).premultiply(k); g.position.copy(at).sub(pivot).applyQuaternion(k).add(pivot); afloat(g); if (t > 0.1 && !fell) { fell = true; drop(true); } });
+    await wait(160); await sweep(way.RESTING, 1250, V(-0.5, 0.7, 0.9)); inHand(); acting = false; paint();
+  }
   // 掐进烟灰缸：烟头压到缸底，塌下去、折弯，来回捻两三下，松手后倒在缸沿上，再冒一缕烟
   const soot = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: fromCanvas(smudge(), { up: false }), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 })); soot.renderOrder = 3; soot.visible = false; world.add(soot);
   const DEG = Math.PI / 180, along = V(), core = V(), lay = (el, az, roll, x, z, lift = 0) => { // 按仰角、方位、自转摆好，烟头落在 (x, z)
@@ -827,27 +847,27 @@ export async function mount(kit) {
     if (way.gaze) { homing = true; face(true); } // 杯子一让开镜头就跟着回到盒子跟前，一趟走完，不等盒子停了再动
     // 还没散的烟跟着杯子一起走，边走边淡，不能留在原地盖到盒子上
     const plume = way.gaze ? [haze.line, haze.cloud] : [], thick = way.gaze ? [...haze.p.map((q) => [q, "dens", q.dens]), ...haze.path.map((q) => [q, "s", q.s])] : [];
-    const g = live.group, go = [tray, g, soot, ...plume, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; for (const [q, k, v] of thick) q[k] = v * (1 - Math.min(1, t * 1.25)); crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); for (const o of plume) o.position.x = 0; mode = "pack"; homing = false; if (!way.gaze) goal.pitch = 0.42; acting = false; paint(); keep();
+    const g = live.group, go = [tray, g, soot, ...plume, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(way.sip ? 980 : 620, (t) => { const e = way.sip ? calmly(t) : ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; for (const [q, k, v] of thick) q[k] = v * (1 - Math.min(1, t * 1.25)); crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); for (const o of plume) o.position.x = 0; mode = "pack"; homing = false; if (!way.gaze) goal.pitch = 0.42; acting = false; paint(); keep();
   }
-  // 灭在酒里：抬到杯口上面，顺着杯壁一下按进酒里，哧一声就松手，烟靠在杯沿上。不捻，不来回晃。
+  // 灭在酒里：手把烟带到杯口上面，顺着杯壁慢慢沉进酒里，哧一声，松手，烟靠到杯沿上。不捻，不来回晃，也不急。
   async function dunk() {
     const g = live.group, S = live.S, { wine, rim } = tray.userData, c = tray.position, top = c.y + rim, level = c.y + wine.level, R = way.CR, heat = S.heat, tail = V(), at = V(), q0 = g.quaternion.clone(), ash = S.ash, any = () => Math.random() - 0.5;
     const turn = 0.42, side = V(Math.cos(turn), 0, Math.sin(turn)), lean = (slide, over) => { // 烟头在酒面下、离杯心多远，烟身靠着对面的杯沿哪里
       const b = c.clone().addScaledVector(side, -slide); b.y = level - 0.55; const e = c.clone().addScaledVector(side, over); e.y = top; const up = e.sub(b).normalize(); return { b, up, q: pose(V(), up.clone().negate(), 0.8, way.CL).q };
     };
     const go = lean(0.75, wine.mouth - R - 0.35), end = lean(1.25, wine.mouth - R - 0.06), pin = () => { live.gravity(); live.tipOf(tail).applyQuaternion(g.quaternion); g.position.copy(at).sub(tail); };
-    live.gravity(); const from = live.tipOf(V()).applyQuaternion(q0).add(g.position), over = go.b.clone().addScaledVector(go.up, (top + 0.9 - go.b.y) / go.up.y);
-    await run(360, (t) => { const e = ease(t), h = outQ(Math.min(1, t * 1.25)); g.quaternion.slerpQuaternions(q0, go.q, e); at.lerpVectors(from, over, e); at.y = from.y + (over.y - from.y) * h + 0.5 * Math.sin(t * Math.PI); pin(); cg.still = Math.min(1, t * 4); }); // 手一动烟就扯没了，不在半空留一道折线
+    live.gravity(); const from = live.tipOf(V()).applyQuaternion(q0).add(g.position), above = V(c.x + 0.15, top + 3.3, c.z + 0.2), rise_ = from.clone().add(V(-0.6, 1.5, 1.6));
     let hit = false;
-    await run(230, (t) => {
-      at.lerpVectors(over, go.b, t * t); pin();
+    await run(2350, (t) => { // 烟头走一条弯路：先提起来，弯到杯口正上方，再直直地沉进酒里。中间不停，烟身一路跟着立起来
+      const e = calmly(t) * 0.55 + (t * t * (3 - 2 * t)) * 0.45, i = 1 - e; { const k = Math.min(1, t * 1.08); g.quaternion.slerpQuaternions(q0, go.q, calmly(k) * 0.35 + k * k * (3 - 2 * k) * 0.65); }
+      at.set(0, 0, 0).addScaledVector(from, i * i * i).addScaledVector(rise_, 3 * i * i * e).addScaledVector(above, 3 * i * e * e).addScaledVector(go.b, e * e * e); pin(); if (!hit) cg.still = Math.min(1, t * 3); // 手一动烟就扯没了，不在半空留一道折线
       if (hit || at.y > level) return;
       hit = true; cg.lit = false; cg.last = cg.still = 0; S.heat = heat * 0.25; S.ash = Math.min(ash, 0.05); sfx.stub("wine"); holo.dim();
       wine.ripple(at.x - c.x, at.z - c.z, 0.5); for (let i = 0; i < 9; i++) haze.puff(c.x - 0.2 + any() * 1.5, top - 0.5 - i * 0.05, c.z + any() * 0.8, any() * 0.9, 1.7 + i * 0.42, 0, 1.3 + i * 0.07, 3.4, 1.3 + Math.random() * 0.5, 0.24 - i * 0.012); // 哧一下，一口白汽从杯口散上来
     });
     S.heat = 0; cg.stubbing = false;
-    await run(300, (t) => { const e = t < 0.7 ? (t / 0.7) ** 2 : 1 - 0.06 * Math.sin(((t - 0.7) / 0.3) * Math.PI); g.quaternion.slerpQuaternions(go.q, end.q, e); at.lerpVectors(go.b, end.b, e); pin(); });
-    await run(420, () => {}); await leave();
+    await run(760, (t) => { const e = calmly(t); g.quaternion.slerpQuaternions(go.q, end.q, e); at.lerpVectors(go.b, end.b, e); pin(); });
+    await run(440, () => {}); await leave();
   }
   async function stub(self) {
     acting = true;
@@ -1129,7 +1149,7 @@ export async function mount(kit) {
     const available = guts.visible ? cigs.filter(c => c.visible && !c.gone) : [];
     if (crate) {
       const open = lidGo > 0.5, h = hit(e, [crate.base, crate.top, ...crate.sheets.filter((q) => q.at === "desk" || (open && q.visible)), ...(open ? available : [])]), o = h?.object;
-      if (o?.at === "desk") return () => pull(o);
+      if (o?.at === "desk") return () => pull(crate.pile);
       if (stage < 3 || !open) return h ? next : null;
       if (lidAt < 0.8) return;
       if (o === crate.strip) return clear;

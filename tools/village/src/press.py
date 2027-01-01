@@ -7,6 +7,9 @@ def rowmask(F,ls,x,y,pt,lead,tr=.02,al='left'): s=pt*PT; return F.mask(lambda d:
 def titlemask(F,t,cx,y,cap,gap=.16,space=.55,al='center'):
     from title import word
     o,b,w=word(t,cap,gap,space); m=np.zeros_like(F.m); X,Y=round(cx*S-(w/2 if al=='center' else 0)),round(y*S-b); ys,xs=max(-Y,0),max(-X,0); q=o[ys:,xs:]; Y+=ys; X+=xs; h,wd=min(q.shape[0],m.shape[0]-Y),min(q.shape[1],m.shape[1]-X); m[Y:Y+h,X:X+wd]=q[:h,:wd]; return m,w/S
+def spread(t,cap,width,space=.55):   # 大写多高、整行多宽都定了，字距该是多少
+    from title import word
+    a,b=word(t,cap,0,space)[2],word(t,cap,1,space)[2]; return (width*S-a)/(b-a)
 def lic(n,vx,vy,L=14):   # 顺着笔触的方向把噪声拉长
     H,W=n.shape; yy,xx=np.mgrid[0:H,0:W].astype(np.float32); out=n.copy()
     for sg in (1,-1):
