@@ -162,11 +162,11 @@ export function slender(m) {
   m.customProgramCacheKey = () => key.call(m) + "-slender"; return m;
 }
 
-export function buildCoffret(q, coat) {
+export function buildCoffret(q) {
   const { width: w, depth: d, height: h, lid, wall, inset, neck } = BOX, low = h - lid, root = new THREE.Group(), bed = new THREE.Group(), pivot = new THREE.Group(), cover = new THREE.Group(), lift = { value: 0 };
   root.add(bed); // 平躺的坐标竖起来：x 朝上，y 朝人，z 朝右
   bed.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 1, 0), V(0, 0, 1), V(1, 0, 0))); bed.position.set(0, w / 2, -h / 2);
-  const size = [[w, d], [w, d], [w, h], [w, h], [d, h], [d, h]], skins = size.map((s, i) => leather(q.skin[i * 2], q.skin[i * 2 + 1], s, coat));
+  const size = [[w, d], [w, d], [w, h], [w, h], [d, h], [d, h]], skins = size.map((s, i) => leather(q.skin[i * 2], q.skin[i * 2 + 1], s));
   const card = new THREE.MeshStandardMaterial({ color: 0x121214, roughness: 0.62 }), edge = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.085, 0.09, 0.1), roughness: 0.42 }), mats = [...skins, lining(q.inside), card, edge];
   const base = new THREE.Mesh(loft(dish(low, FACE.back, FACE.card), false), mats), top = new THREE.Mesh(loft(dish(lid, FACE.front, FACE.lid), true), mats);
   base.name = "coffret-base"; top.name = "coffret-lid";
@@ -200,7 +200,7 @@ export function buildCoffret(q, coat) {
   const moveLid = (t) => { hinge = t; pivot.rotation.x = -t * OPEN; };
   const show = (open) => { inner.visible = open; for (const o of sheets) if (o.at) o.visible = open && o.at !== "out"; };
   const out = {
-    root, bed, base, top, sheets, strip, crest, note, film, homes, laid, lift, coat, moveLid, seat, spot, aim, take, show,
+    root, bed, base, top, sheets, strip, crest, note, film, homes, laid, lift, moveLid, seat, spot, aim, take, show,
     get hinge() { return hinge; },
     // 盒口上还压着哪张：先银徽页，再说明书
     // 盖在最上面那张（挡纸不算，它不挡着看烟）；被挡纸压着的是靠开口那几支

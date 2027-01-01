@@ -69,8 +69,8 @@ const WAYS = {
   box: { ...standard, tray: TRAY.clone(), LIGHTING_TIP, LIGHTING, RESTING, DRAWING, HOLD: { p: V(0.1, 0.25, 6), q: euler(0.12, Math.PI / 2, -0.56) }, rise: V(0, 8.5, 0),
     held: { h: 11.4, w: 6.7, x: 0, y: 0.35 }, smoke: { h: 17.2, w: 9.4, x: 0, y: 2.5 }, back: V(-1.2, 0, -9) },
   coffret: (kit) => { const L = kit.CL, mid = GROUND + BOX.width / 2; return { ...kit, tray: V(-2.7, GROUND, -2.2), LIGHTING_TIP, LIGHTING: pose(LIGHTING_TIP, V(-0.66, 0.5, -0.56), 1.9, L), RESTING: pose(V(0.7, 5.4, -0.2), V(-0.28, 0.86, -0.42), 0.8, L), DRAWING: pose(V(1.3, 1.9, -3.4), V(-0.13, 0.3, -0.95), 0.5, L),
-    HOLD: { p: V(0.14, mid + 0.35, 8.4), q: euler(0.12, Math.PI, -0.56) }, PAGE: { p: V(0, mid + 0.2, 5), q: euler(Math.PI / 2 - 0.16, -0.10, 0, "YXZ") }, rise: V(1.4, 3.2, 0),
-    held: { h: 16.2, w: 9.5, x: 0, y: mid + 0.5 }, page: { h: 11, w: 14.2, x: 0, y: mid + 0.2 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V(2.1, 0, -19) }; },
+    HOLD: { p: V(0.14, mid + 0.35, 8.4), q: euler(0.12, Math.PI, -0.56) }, PAGE: { p: V(0, mid + 0.55, 3), q: euler(0, 0, Math.PI / 2).multiply(euler(Math.PI / 2 - 0.10, -0.12, 0, "YXZ")) }, rise: V(1.4, 3.2, 0),
+    held: { h: 16.2, w: 9.5, x: 0, y: mid + 0.5 }, page: { h: 16.6, w: 8.4, x: 0, y: mid + 0.9 }, smoke: { h: 20, w: 11.4, x: 0, y: 3.3 }, back: V(2.1, 0, -19) }; },
 };
 
 function smudge() { const c = document.createElement("canvas"); c.width = 384; c.height = 280; const g = c.getContext("2d"); let s = 7; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647); g.translate(192, 140); // 捻过的地方蹭出来的一片黑，顺着来回的方向拖开
@@ -165,7 +165,7 @@ export async function mount(kit) {
   // 扁盒这一款：盒子、纸、细烟都换成它自己的，标准盒那套先收起来，图也还掉，手机才放得下。
   function fitCoffret(q) {
     if (q.skin) {
-      crate?.drop(); crate = buildCoffret(q, { uFilm: PU.uFilm, uAmt: PU.uAmt }); root.add(crate.root); crate.root.position.y = GROUND; pack.visible = false;
+      crate?.drop(); crate = buildCoffret(q); root.add(crate.root); crate.root.position.y = GROUND; pack.visible = false;
       set.U.tSlab.value = q.stone; way = WAYS.coffret(slimKit()); TRAY.copy(way.tray); stow();
       crate.reset(mine().pages);
     }
@@ -402,7 +402,7 @@ export async function mount(kit) {
       if (held && !acting) {
         const w = cg.spin;
         if (!dragging && Math.abs(w.x) + Math.abs(w.y) > 0.00002) {
-          spin(w.x * h, w.y * h); const f = (held.paper ? 0.989 : 0.9955) ** h; w.x *= f; w.y *= f; on = true;
+          spin(w.x * h, w.y * h); const f = (held.paper ? 0.984 : 0.9955) ** h; w.x *= f; w.y *= f; on = true;
         }
       } else if (!dragging && mode !== "smoke") {
         goal.yaw += vel.yaw * h; goal.pitch += vel.pitch * h;
@@ -909,7 +909,7 @@ export async function mount(kit) {
     else if (mode === "smoke") { if (cg.lit && step !== "stub") { l = ["off", "灭烟", () => stub()]; r = ["ash", "弹灰", flick]; } }
     else if (held?.paper) { l = ["back", "放回盒里", () => putBack("in")]; r = ["lean", "靠在盖子上", () => putBack("lid")]; }
     else if (held) { l = ["back", "放回", () => putBack()]; r = ["lighter", "点烟", toSmoke]; }
-    put(backB, l); put(goB, r); goB.classList.toggle("lit", mode === "lighter" && !!cg.flameGo); const home = mode === "pack" && !held; kit.top.classList.toggle("off", !home); kit.top.setAttribute("aria-hidden", String(!home)); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting;
+    put(backB, l); put(goB, r); goB.classList.toggle("lit", mode === "lighter" && !!cg.flameGo); const home = mode === "pack" && !held; kit.top.classList.toggle("off", !home); kit.top.setAttribute("aria-hidden", String(!home)); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting; dress(setB, ...(th.coffret ? ["sound", "音量"] : ["look", "外观"])); // 扁盒固定是定稿的样子，不换外观，那个键只管音量
   }
   lighterB.onclick = () => toLighter(true);
 
@@ -1064,7 +1064,7 @@ export async function mount(kit) {
       return;
     }
     if (mode === "smoke") { cg.offGo.set(clamp(d.o.x + x * cg.cm, -3.2, 4.2), clamp(d.o.y - y * cg.cm, -2.2, 6.5), 0); return; }
-    if (held) { const k = 0.0115 / Math.sqrt(view.zoom), kx = held.paper ? k * 0.62 : k; spin(dx * kx, dy * k); cg.spin.x = cg.spin.x * 0.6 + ((dx * kx) / g) * 0.4; cg.spin.y = cg.spin.y * 0.6 + ((dy * k) / g) * 0.4; return; } // 纸比烟宽得多，横着要拖得更远才翻过去；松手滑一点点就停，不像烟那样转个不停
+    if (held) { const k = 0.0115 / Math.sqrt(view.zoom), [kx, ky] = held.paper ? [k * 0.9, k * 0.7] : [k, k]; spin(dx * kx, dy * ky); cg.spin.x = cg.spin.x * 0.6 + ((dx * kx) / g) * 0.4; cg.spin.y = cg.spin.y * 0.6 + ((dy * ky) / g) * 0.4; return; } // 纸竖着拿，上下是长边，要拖得更远才翻过去；松手滑一点点就停，不像烟那样转个不停
     goal.yaw += dx * 0.0095; goal.pitch += dy * 0.0075; vel.yaw = vel.yaw * 0.6 + ((dx * 0.0095) / g) * 0.4; vel.pitch = vel.pitch * 0.6 + ((dy * 0.0075) / g) * 0.4;
   }
   canvas.addEventListener("pointermove", move);
@@ -1155,7 +1155,7 @@ export async function mount(kit) {
     // 音量拉到底就是静音，点喇叭也是
     const vol = slider("音量", 100, isOn() ? getVolume() : 0, (v) => { if (v) setVolume(v); if (isOn() !== v > 0) setSound(v > 0); mark(); }), mute = key("mini", "sound", "静音", () => { setSound(!isOn()); if (isOn() && !getVolume()) setVolume(60); vol.put(isOn() ? getVolume() : 0); mark(); }), mark = () => dress(mute, isOn() ? "sound" : "mute", isOn() ? "静音" : "开声音"); mark(); vol.onchange = () => { if (isOn()) th.lighter === "star" ? sfx.cling(6) : sfx.zipStop(6); };
     const pair = el("div", th.strip?.more ? "pair stack" : "pair"); pair.append(row("锡纸", dots([silver, gold], at("liner"), set("liner"))), row("封条", dots([...(th.strip ? [["theme", "主题", th.strip.dot]] : []), ...(th.strip?.more?.map((x) => x.slice(0, 3)) || [silver, gold, ["red", "红", "#c23a40"]])], at("tape"), set("tape")))); const volume = el("div", "row"); volume.append(mute, vol);
-    const parts = crate ? [film, amt, volume] : [film, amt, row("盒色", dots(th.COLORS, at("base"), set("base"))), row("烟嘴", dots([["theme", "主题", th.COLORS[0][0]], ["cork", "软木", "#d98f45"], ["white", "白", "#fdfcf8"], ["black", "黑", "#16161a"]], at("tip"), set("tip"))), pair, ...(th.whole ? [] : [row("警示", warn)]), volume];
+    const parts = th.coffret ? [volume] : [film, amt, row("盒色", dots(th.COLORS, at("base"), set("base"))), row("烟嘴", dots([["theme", "主题", th.COLORS[0][0]], ["cork", "软木", "#d98f45"], ["white", "白", "#fdfcf8"], ["black", "黑", "#16161a"]], at("tip"), set("tip"))), pair, ...(th.whole ? [] : [row("警示", warn)]), volume];
     let observer;
     openSheet((s, p) => {
       s.append(...parts);

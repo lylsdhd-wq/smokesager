@@ -82,15 +82,14 @@ void main(){
 // 定稿是大柔光板照出来的：皮纹每一粒朝向不同，柔光落在上面才一粒亮一粒暗。应用的环境光太匀，照不出来，
 // 所以给盒子单独配两块柔光板，只照皮面，桌上别的东西不受影响。
 export const softbox = { value: 1 };
-export function leather(map, relief, size, coat) {
+export function leather(map, relief, size) { // 八尺夫人的盒皮：暗哑光，没有覆膜，也不能换
   const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 0 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { uRelief: { value: relief }, uSoft: softbox, uGrit: grit, uCalm: calm,
-      uFilm: coat?.uFilm || { value: 0 }, uAmt: coat?.uAmt || { value: 0 } });
+    Object.assign(s.uniforms, { uRelief: { value: relief }, uSoft: softbox, uGrit: grit, uCalm: calm });
     s.fragmentShader = s.fragmentShader
       .replace("#include <map_pars_fragment>", `#include <map_pars_fragment>
         ${GRIT}
-        uniform sampler2D uRelief; uniform float uFilm, uAmt, uSoft;
+        uniform sampler2D uRelief; uniform float uSoft;
         vec2 cm(){ return vMapUv * vec2(${size[0].toFixed(3)}, ${size[1].toFixed(3)}); }
         vec3 pressed(vec3 N, vec2 slope){ // 按厘米算的坐标，往贴图的右边和下边各倾斜多少
           vec3 a = dFdx(-vViewPosition), b = dFdy(-vViewPosition); vec2 u = dFdx(cm()), v = dFdy(cm());
@@ -102,7 +101,7 @@ export function leather(map, relief, size, coat) {
         { float ink = dot(diffuseColor.rgb, vec3(.3, .59, .11)); // 银件凹处的深色留住，家徽才有雕出来的层次
           diffuseColor.rgb = mix(diffuseColor.rgb * .62, mix(vec3(ink), diffuseColor.rgb, .35) * mix(.22, 1.22, smoothstep(.05, .46, ink)), foil); }`)
       .replace("#include <roughnessmap_fragment>", `
-        float roughnessFactor = clamp(hide.b * (uFilm < .5 ? 1. : mix(.68, 1., foil)), .16, .9);`)
+        float roughnessFactor = clamp(hide.b, .16, .9);`)
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = foil;")
       .replace("#include <normal_fragment_maps>", `
         normal = pressed(normal, (hide.xy - .5) * 2.);
@@ -120,17 +119,7 @@ export function leather(map, relief, size, coat) {
           RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
           board.direction = normalize(vec3(-.12, -.95, .30)); board.color = vec3(1., .93, .88) * 1.8 * lit;
           RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-          material.roughness = r0; }`)
-      .replace("#include <aomap_fragment>", `#include <aomap_fragment>
-        if (uFilm > 1.5) {
-          vec3 r = reflect(-normalize(vViewPosition), normal);
-          float a = 9. * r.y + 4. * r.x;
-          vec3 hue = .5 + .5 * cos(a + vec3(0., 2.1, 4.2));
-          float dust = fract(sin(dot(floor(vMapUv * vec2(820.,438.)), vec2(24.4, 78.56))) * 1531.34);
-          float glint = uFilm > 3.5 ? smoothstep(.96,1.,dust) : 1.;
-          reflectedLight.indirectSpecular += mix(vec3(.84), hue, uFilm < 2.5 ? .28 : .92)
-            * uAmt * glint * (uFilm > 3.5 ? .31 : .024) * (1. - metalnessFactor);
-        }`);
+          material.roughness = r0; }`);
   };
   m.customProgramCacheKey = () => "leather-" + size;
   return m;

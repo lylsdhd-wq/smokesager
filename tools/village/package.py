@@ -1,22 +1,23 @@
-"""从已定稿的 box/ 生成移动端的贴图。运行 python3 tools/village/package.py。"""
-from pathlib import Path
-from PIL import Image
-import numpy as np
-from shutil import copyfile
+"""把 box/、ready/ 里定稿的大图缩成装进应用的贴图。python3 package.py 全部重做；后面加 walls、sheets、smokes 只做一样。
+
+桌子在 stone.py，大厅背景和大厅的灯在 rooms.py（hall、light）。env-m.webp 是打火机和酒杯自己的光，跟着它们保留，不在这里重做。
+"""
 import sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / 'assets' / 'village'
-OUT.mkdir(exist_ok=True)
 RESAMPLE = Image.Resampling.LANCZOS
 
 
 def save(name, im, quality):
-    im.save(OUT / (name+'.webp'), quality=quality, method=5)
+    im.save(OUT / f'{name}.webp', quality=quality, method=5)
 
 
-def panel(name, size, q):
-    save(name, Image.open(HERE/'box'/(name+'.webp')).convert('RGB').resize(size, RESAMPLE), q)
+def source(name, mode='RGB'):
+    return Image.open(HERE / 'box' / f'{name}.webp').convert(mode)
 
 
 def relief(name, scale=.64, q=46):
@@ -44,71 +45,35 @@ def relief(name, scale=.64, q=46):
     save(name+'-d', Image.fromarray(np.uint8(atlas*255+.5)).convert('RGB'), q)
 
 
-def paper():
-    for face in ('front','back','lid-inside','side-open','side-hinge','end-tip','end-logo','flap'):
-        w,h = Image.open(HERE/'box'/(face+'.webp')).size
-        panel(face, (round(w*.8), round(h*.8)), 89)
-        if face != 'flap': relief(face)
-    mask = Image.open(HERE/'box'/'flap-metal.webp').convert('L').resize((1060,506), RESAMPLE)
-    save('flap-p', Image.merge('RGB', (Image.new('L',mask.size,128),mask.point(lambda p:151-p*43/255),mask)), 68)
-    for lang in ('jp','en'):
-        panel('card-'+lang,(1971,911),92)
-    # 细烟已按应用方向排好，三张图原样复制，保留字面和银纹的分辨率。
-    for tag in ('c', 'f', 'h'):
-        name = f'slim-{tag}.webp'
-        copyfile(HERE/'ready'/name, OUT/name)
+WALLS = ('front', 'back', 'side-open', 'side-hinge', 'end-tip', 'end-logo')  # 盒子的六个外面，各配一张起伏
+SHEETS = {'flap': (1446, 690, 89), 'card-jp': (1971, 911, 92), 'card-en': (1971, 911, 92)}  # 单张的纸：宽、高、压缩质量
+MARKS = {'sign': ('lid-inside-metal', .3, 1, 89), 'flap-p': ('flap-metal', .5, 4.1, 89)}  # 哪里是银的：盖子里的签名、银徽页的家徽。倍数：家徽在定稿里只记了四分之一的金属，提到满
+SMOKES = {'slim-c': (482, 3072), 'slim-f': (482, 3072), 'slim-h': (320, 2048)}  # 细烟：颜色、质地、起伏。ready/ 里是大图，照手机上看得到的大小缩
 
 
-def backdrop(room):
-    # 与其他主题共用 sky.py 的取景单位、圆光圈和高光压缩。只虚化大厅远景，保留原片给银器反射。
-    import cv2
-    sys.path.insert(0, str(HERE.parent))
-    try:
-        import sky
-    finally:
-        sys.path.pop(0)
-    x, y, unit = sky.X, sky.Y, sky.U
-    src = (np.asarray(room,dtype=np.float32)/255)**2.2
-    # 桌子短，桌沿后面就看得见大厅的地砖和楼梯，吊灯正好从盒子上头露出来。两边照着镜子接，上面暗下去。
-    w,h = room.size
-    k = w/40
-    scene = cv2.remap(src, w*.5+x*k, np.clip(h*.945-y*k,0,h-1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
-    scene *= (1-.96*sky.ss(15.5,21.5,y))[...,None]
-    # 原片很暗，把暗处提起来，护墙板和楼梯才认得出；灯和烛火再亮一截，虚化以后是一颗颗光斑。
-    luma = scene @ sky.col(.30,.59,.11)
-    scene *= (1.75*(luma+.004)**-.20+3.4*sky.ss(.20,.85,luma))[...,None]
-    far = sky.ss(5,16,np.hypot(x*.7,y-6))[...,None]
-    soft = sky.lens(scene,unit*.26)*(1-far)+sky.lens(scene,unit*.44)*far
-    sky.save(str(OUT/'cave.webp'),soft*.92)
+def walls():
+    for name in WALLS:
+        im = source(name)
+        save(name, im.resize([round(d * .8) for d in im.size], RESAMPLE), 89)
+        relief(name)
 
 
-def setting():
-    room = Image.open(HERE/'hall.jpg').convert('RGB')
-    backdrop(room)
-    for key in ('env','env-m'):
-        light = np.asarray(Image.open(OUT.parent/(key+'.webp')).convert('RGB'),np.float32)/255
-        light = light**2.2
-        light /= 1-.985*light
-        # 银面要能同时映出浅色大理石、灯管和暖烛点，不把整个灯棚染黄。
-        light = (light@np.array([.3,.59,.11]))[...,None]*np.array([1.008,1,.99])
-        h,w = light.shape[:2]
-        v,u = np.mgrid[0:h,0:w]/np.array([h,w])[:,None,None]
-        a = np.asarray(room.resize((w//2,h//2),RESAMPLE),np.float32)/255
-        hdr = np.concatenate((a,a[:,::-1]),1)**2.2
-        k = np.clip((v-.49)*36,0,1)[...,None]
-        light = light*(1-.46*k)+k*np.array([.118,.087,.067])
-        light[:h//2] += hdr*1.24
-        if key == 'env-m':
-            for x,y in ((.11,.43),(.132,.44),(.18,.39),(.39,.35),(.68,.435),(.70,.42),(.91,.38)):
-                light += np.exp(-((u-x)/.004)**2-((v-y)/.016)**2)[...,None]*[6.2,3.66,1.68]
-        light = light.clip(0,40)
-        save(key,Image.fromarray(np.uint8(255*(light/(1+light*.985))**(1/2.2)+.5)),94)
+def sheets():
+    for name, (w, h, q) in SHEETS.items():
+        save(name, source(name).resize((w, h), RESAMPLE), q)
+    for name, (mask, k, gain, q) in MARKS.items():
+        im = source(mask, 'L')
+        save(name, im.resize([round(d * k) for d in im.size], RESAMPLE).point(lambda v: min(255, v * gain)).convert('RGB'), q)
+
+
+def smokes():
+    for name, size in SMOKES.items():
+        save(name, Image.open(HERE / 'ready' / f'{name}.webp').convert('RGB').resize(size, RESAMPLE), 92)
 
 
 if __name__ == '__main__':
-    if len(sys.argv)==1 or 'paper' in sys.argv: paper()
-    if len(sys.argv)==1 or 'setting' in sys.argv: setting()
-    if len(sys.argv)==1 or 'stone' in sys.argv:
-        from stone import stone
-        stone(OUT)
-    print('village', sum(p.stat().st_size for p in OUT.iterdir())//1024, 'KiB')
+    OUT.mkdir(exist_ok=True)
+    jobs = {f.__name__: f for f in (walls, sheets, smokes)}
+    for name in sys.argv[1:] or jobs:
+        jobs[name]()
+    print('village', sum(f.stat().st_size for f in OUT.iterdir()) // 1024, 'KiB')
