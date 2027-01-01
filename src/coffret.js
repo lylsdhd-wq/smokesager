@@ -141,14 +141,15 @@ function lining(sign) {
 export function slender(m) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey;
   m.onBeforeCompile = (s, r) => {
-    was.call(m, s, r); s.uniforms.uSoft = softbox;
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uSoft;").replace("#include <lights_fragment_maps>", `
- { float r0 = material.roughness, silver = smoothstep(.06, .40, metalnessFactor), foil = silver * (1. - metalnessFactor); IncidentLight board; board.visible = true;
-   material.roughness = clamp(r0, .30, .52);
-   board.direction = normalize(vec3(-.30, .30, .90)); board.color = vec3(1., .975, .945) * uSoft * (mix(.80, 1.9, silver) + 2.2 * foil); RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
-   board.direction = normalize(vec3(.84, .12, .52)); board.color = vec3(.94, .97, 1.) * uSoft * mix(.16, .50, silver); RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+    was.call(m, s, r); s.uniforms.uSoft = softbox; const grain = "if (sv > .02) {"; if (!s.fragmentShader.includes(grain)) throw Error("细烟：银砂的写法变了");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uSoft;")
+      .replace(grain, `sv *= vMapUv.y < ${(1 - SLIM.TIP / SLIM.CL).toFixed(4)} ? .16 : .42; ${grain}`) // 银嘴是哑银，只留一点点砂；银字多留些
+      .replace("#include <lights_fragment_maps>", `
+ { float r0 = material.roughness, silver = smoothstep(.06, .40, metalnessFactor), foil = silver * (1. - metalnessFactor); IncidentLight board; board.visible = true; material.roughness = mix(r0, max(.33, r0 - .12), silver); // 哑银：中间一道柔光，往两边沉下去
+   board.direction = normalize(vec3(-.34, .30, .88)); board.color = mix(vec3(.90, .92, .95), vec3(1., .985, .96), silver) * uSoft * (mix(.95, 1.60, silver) + 2.2 * foil); RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+   board.direction = normalize(vec3(.90, .10, .30)); board.color = vec3(.90, .95, 1.) * uSoft * mix(.42, .55, silver); RE_Direct(board, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
    material.roughness = r0; }
-#include <lights_fragment_maps>`).replace("#include <opaque_fragment>", `{ float turn = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.); outgoingLight *= mix(.34, 1., smoothstep(.0, .62, turn)); }
+#include <lights_fragment_maps>`).replace("#include <opaque_fragment>", `{ float turn = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.); float pale = smoothstep(.5, .9, metalnessFactor); outgoingLight *= mix(mix(.34, .06, pale), 1., smoothstep(0., mix(.62, 1., pale), turn)); }
 #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => key.call(m) + "-slender"; return m;
