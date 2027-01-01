@@ -120,6 +120,7 @@ button, input { font: inherit; color: inherit; }
 .wood { position: absolute; left: 0; right: 0; top: 0; background-repeat: repeat-y; }
 .wood::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(5, 1, 0, 0.62), transparent 34%, transparent 62%, rgba(5, 1, 0, 0.7)); }
 .slot { position: absolute; width: 50%; padding: 0; border: 0; background: none; cursor: pointer; transition: filter 0.35s var(--ease); }
+.slot.flat { width: 100%; }
 .slot img:not([src]) { visibility: hidden; }
 .slot .shade { position: absolute; inset: 0; width: 100%; height: 100%; }
 .slot .pack { --p: 100%; position: absolute; transition: transform 0.3s var(--ease); }

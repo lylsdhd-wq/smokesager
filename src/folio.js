@@ -125,7 +125,7 @@ function crested(m,w,d,thick) {
  vec2 q=vMapUv*uSize.xy, px=max(fwidth(q),vec2(1e-4));
  vec4 seen=vec4(-dot(vAcross,V),dot(vAcross,V),dot(vDown,V),-dot(vDown,V))*uSize.z/max(dot(N,V),.2);
  vec4 near=vec4(q.x/px.x,(uSize.x-q.x)/px.x,q.y/px.y,(uSize.y-q.y)/px.y);
- vec4 line=clamp(seen/px.xxyy,0.,.8)*(1.-step(1.,near));
+ vec4 line=clamp(seen/px.xxyy,0.,.8)*(1.-smoothstep(.7,1.9,near));
  outgoingLight+=vec3(.20,.19,.175)*max(max(line.x,line.y),max(line.z,line.w));
 }
 #include <opaque_fragment>`);
@@ -210,13 +210,13 @@ export function buildFolio(f, panels, coat) {
   const card=slip(10.95,5.06,.018,jp,en,ink);
   flap.name="village-leaf";card.name="village-card";
   const sheets=[flap,card], skin=wrapping(f);stand.add(skin.root);
-  // 在盒里：银徽页盖在最上面，底下是日文朝上的说明书。放到桌上：两张错开，摊在盒子跟前。
+  // 在盒里：银徽页盖在最上面，底下是日文朝上的说明书。放到桌上：银徽页靠右先放下，说明书压着它的左半边，银徽露在外面。
   function place(o,desk){
     if(o===flap) return desk
-      ? {p:V(.5,.014,7.9),turn:1.50,bend:.016}
+      ? {p:V(2.2,.014,7.9),turn:1.50,bend:.008}
       : {p:V(.03,1.458,-.075),turn:0,bend:.010};
     return desk
-      ? {p:V(1.5,.046,8.7),turn:1.66,bend:.014}
+      ? {p:V(-.1,.046,8.7),turn:1.66,bend:.014}
       : {p:V(0,1.434,.16),turn:0,bend:.006};
   }
   function seat(o,desk){

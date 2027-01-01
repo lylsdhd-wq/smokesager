@@ -719,16 +719,24 @@ export async function mount(kit) {
     return {p:parent.localToWorld(p),q:q.multiply(new THREE.Quaternion().setFromAxisAngle(UP,turn)),away,bend};
   }
   async function carryPage(o,take,desk){
-    const rest=spotOf(o,desk), inHand=V(0,0,9), facing=take ? pageQ(false) : o.quaternion.clone();
+    const rest=spotOf(o,desk), inHand=V(0,0,9), level=pageQ(false), facing=o.quaternion.clone();
+    // 银徽页压在说明书底下时，先贴着桌面往右抽出来，放回去也从右边塞进去。
+    const under=desk && o===folio.flap && folio.card.onDesk, out=rest.p.clone();
+    if(under) out.add(V(3.6,0,0).applyQuaternion(folio.group.getWorldQuaternion(new THREE.Quaternion())));
+    const along=(from,to)=>run(190,t=>{o.position.lerpVectors(from,to,ease(t));o.quaternion.copy(rest.q);o.bend(rest.bend);});
+    if(under && take) await along(rest.p,out);
     const leaf=o===folio.flap, at=take ? inHand : o.position.clone();
     // 先垂直离开盒口或桌面，再转到手里横着看；放回去是同一条路倒着走，纸边不会扫过盒壁。
-    const lift=rest.p.clone().addScaledVector(rest.away,desk?4.2:5.4);
+    const lift=out.clone().addScaledVector(rest.away,desk?5.2:5.4); if(!desk) lift.y+=1.7; // 竖着出盒，转平以前下沿别蹭到桌子
     await run(take?690:720,t=>{
       const k=t*t*(3-2*t), u=take?k:1-k, v=1-u, h=Math.sin(Math.PI*u);
-      o.position.set(0,0,0).addScaledVector(rest.p,v*v).addScaledVector(lift,2*u*v).addScaledVector(at,u*u);
-      o.quaternion.slerpQuaternions(rest.q,facing,THREE.MathUtils.smoothstep(u,.2,.92));
+      o.position.set(0,0,0).addScaledVector(out,v*v).addScaledVector(lift,2*u*v).addScaledVector(at,u*u);
+      // 放下以前先在手边转回正面，再放平，不管刚才翻到哪面、转成什么角度。
+      if(!take && u>.6) o.quaternion.slerpQuaternions(level,facing,THREE.MathUtils.smoothstep(u,.6,1));
+      else o.quaternion.slerpQuaternions(rest.q,level,THREE.MathUtils.smoothstep(u,take?.2:.12,take?.92:.6));
       o.bend(v*rest.bend+h*(leaf?.12:.08),h*(leaf?.07:-.05));
     });
+    if(under && !take) await along(out,rest.p);
   }
   // 压纸往开口那边翻出去，让出底下的四支。合盖以前翻回来。
   async function foldStrip(open){
@@ -1119,7 +1127,7 @@ export async function mount(kit) {
   const canTour = () => mode === "pack" && !held && !inspecting && !acting && !dead;
   function showcase() {
     still();
-    tour = { start: null, frames: planTour(view, lidGo, calm) };
+    tour = { start: null, frames: planTour(view, lidGo, calm, homeView(!!lidGo).yaw) };
     if (calm) confirmTour(); // 已经在默认角度也能看出双击生效了
     wake();
   }

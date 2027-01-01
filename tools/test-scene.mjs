@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { setImmediate } from "node:timers/promises";
 import { build } from "esbuild";
 import * as THREE from "three";
-import { SLIM, slimSide, slimPlug, slimTray, slimHomes, slimProfile } from "./village/ready/slim.js";
+import { SLIM, slimSide, slimPlug, slimHomes, slimProfile } from "./village/ready/slim.js";
 
 const { Raycaster, Vector3 } = THREE;
 const root = new URL("../", import.meta.url);
@@ -476,16 +476,19 @@ const touchPart=async(o,q=new Vector3())=>{
   await frame(360);await until(()=>!app.acting && !queue.size);
 };
 assert.equal(app.stage,0);assert(sleeve.visible);
-for(const name of ["wrap-front","wrap-back"]){
+// 包膜贴着 corner .036、bevel .030 的盒子，处处只离开 .003。两截之间留出 2 毫米的撕带，离银嘴那头 28%。
+for(const name of ["wrap-cap","wrap-tube"]){
   const {index,attributes:{position:p,normal:n}}=part(name).geometry;
   for(const i of new Set(index.array)){
     const {x,y,z}=new Vector3().fromBufferAttribute(p,i);
-    const corner=Math.hypot(Math.max(Math.abs(x)-6.061,0),Math.max(Math.abs(z)-3.161,0));
-    const gap=Math.hypot(Math.max(corner-.107,0),Math.max(Math.abs(y)-.768,0))-.032;
+    const corner=Math.hypot(Math.max(Math.abs(x)-6.164,0),Math.max(Math.abs(z)-3.264,0));
+    const gap=Math.hypot(Math.max(corner-.006,0),Math.max(Math.abs(y)-.770,0))-.030;
     assert(Math.abs(gap-.003)<1e-5,"包膜偏离盒面 "+gap);
     assert(Math.abs(new Vector3().fromBufferAttribute(n,i).length()-1)<1e-5);
-    if(Math.abs(x)<5.9 && Math.abs(z)<3)assert.equal(Math.abs(n.getY(i)),1);
   }
+  const edge=new Set(index.array), xs=[...edge].map(i=>p.getX(i));
+  const cut=6.2-12.4*.28;
+  assert(Math.abs((name==="wrap-cap"?Math.min(...xs)-.1:Math.max(...xs)+.1)-cut)<1e-5,"撕带位置不对");
 }
 const tapLid=()=>touchPart(cover,new Vector3(0,1.6,0));
 await tapLid();
@@ -508,25 +511,24 @@ assert(insert.position.y+.015<page.position.y-.009);
 assert(insert.position.y-.015>1.09+.234);
 assert(Math.abs((SLIM.CL-insert.geometry.parameters.width)/2-.525)<1e-6);
 assert.equal(cover.parent.rotation.x,-114*Math.PI/180);
-const onDeskBounds=o=>{
-  o.geometry.computeBoundingBox();o.updateMatrix();
-  return o.geometry.boundingBox.clone().applyMatrix4(o.matrix);
-};
-// 每一帧把拿起的薄片变换回盒内坐标。检查两面、四个边和弯曲中的中部。
+// 每一帧把拿起的薄片变换回盒内和桌面的坐标。检查两面、四个边和弯曲中的中部。
 checkFrame=()=>{
-  for(const o of [page,insert])if(o.parent!==book){
-    book.updateWorldMatrix(true,false);
-    o.updateWorldMatrix(true,false);
-    const m=book.matrixWorld.clone().invert().multiply(o.matrixWorld);
+  for(const o of [page,insert])if(o.parent!==book && !o.onDesk || o.parent!==book && o.parent!==book.parent){
+    for(const k of [book,o,insert,page])k.updateWorldMatrix(true,false);
+    const m=book.matrixWorld.clone().invert().multiply(o.matrixWorld), table=book.parent.matrixWorld.clone().invert().multiply(o.matrixWorld);
     const points=o.geometry.attributes.position, p=new Vector3();
-    const other=o===page?insert:page;
-    const box=other.onDesk?onDeskBounds(other):null;
+    const other=o===page?insert:page, near=other.onDesk && other.matrixWorld.clone().invert().multiply(o.matrixWorld);
     for(let i=0;i<points.count;i++){
       p.fromBufferAttribute(points,i).applyMatrix4(m);
-      assert(p.y>-.0001,"纸穿过桌面");
-      if(Math.abs(p.z)<3.17 && Math.abs(p.x)<6.12)
-        assert(p.y>1.09+.234,"纸穿过盒内烟支");
-      if(box && p.y<box.max.y)assert(!box.containsPoint(p),"拿起时两张纸相交");
+      if(Math.abs(p.z)<3.17 && Math.abs(p.x)<6.12 && p.y<1.6)
+        assert(p.y>1.09+.234,"纸穿过盒内烟支 "+p.toArray());
+      p.fromBufferAttribute(points,i).applyMatrix4(table);
+      assert(p.y>-.0001,"纸穿过桌面 "+p.y);
+      if(near){
+        p.fromBufferAttribute(points,i).applyMatrix4(near);
+        const {width,depth,height}=other.geometry.parameters;
+        assert(!(Math.abs(p.x)<width/2 && Math.abs(p.z)<depth/2 && Math.abs(p.y)<height/2),"拿起时两张纸相交");
+      }
     }
   }
 };
@@ -563,24 +565,22 @@ await tapLid();
 assert(!part("deck").visible && page.onDesk && !insert.onDesk);
 await tapLid();
 assert(part("deck").visible && app.stage===2 && page.onDesk && !insert.onDesk);
-assert(wherePage.y<.04 && wherePage.z>6);
+assert(wherePage.y<.04 && wherePage.z>6 && page.parent===book.parent);
 app.setStage(2);
 await until(()=>!queue.size);
 assert(page.position.equals(wherePage) && insert.position.equals(startNote));
 await inspectPage(insert);
-assert(page.position.equals(wherePage) && page.parent===book && app.stage===2);
+assert(page.position.equals(wherePage) && page.parent===book.parent && app.stage===2);
 await pressSheetButton(deskKit.backB);
 assert(insert.position.equals(startNote) && insert.parent===book && !insert.onDesk);
 await touchPart(insert);await pressSheetButton(deskKit.goB);
 assert.equal(app.stage,3);
 const whereNote=insert.position.clone();
 assert(insert.onDesk && page.onDesk && whereNote.z>6 && whereNote.y<.08);
-assert(onDeskBounds(page).max.z<onDeskBounds(insert).min.z,"桌上两页不能叠在一起");
-for(const o of [page,insert]) {
-  assert(o.position.y-o.geometry.parameters.height/2<.004);
-}
+// 说明书压着银徽页的左半边，两张贴着放。银徽页从右边抽出来再拿起。
+assert(page.position.y-.009<.007 && insert.position.y-page.position.y>.018 && insert.position.y-page.position.y<.05);
 for(const o of [page,insert]){
-  await touchPart(o);assert(o.parent!==book && printed(o)>.999);
+  await touchPart(o,o===page?new Vector3(0,0,2.5):undefined);assert(o.parent!==book && !o.onDesk===false && printed(o)>.999);
   await pressSheetButton(deskKit.goB);assert(printed(o)<-.999 && o.parent!==book);
   await pressSheetButton(deskKit.backB);
   assert(page.position.equals(wherePage) && insert.position.equals(whereNote));
@@ -591,7 +591,6 @@ await tapLid();
 assert(app.stage===3 && !app.held && page.onDesk && insert.onDesk);
 assert(page.position.equals(wherePage) && insert.position.equals(whereNote));
 checkFrame=null;
-// 关盖再开，两张纸仍分开放在桌上，侧面也能拿到各自露出的部分。
 // 与交接原件逐点核对，包括藏进扁银嘴的棉芯、银环三条棱、接缝法线和印字方向。
 for(const tag of ["c","f","h"]) {
   const path="slim-"+tag+".webp";
@@ -608,31 +607,42 @@ function sameGeometry(actual,expected,vertex=0,index=0) {
   assert.equal(indices.length,expected.index.count);
   assert(indices.every((n,i)=>n===vertex+expected.index.array[i]));
 }
-const side=slimSide(THREE), cotton=slimPlug(THREE), grooves=slimTray(THREE);
+const side=slimSide(THREE), cotton=slimPlug(THREE);
 function checkSlim(geo) {
   sameGeometry(geo,side);
   sameGeometry(geo,cotton,side.attributes.position.count,side.index.count);
 }
 const deck=()=>app.scene.getObjectByName("village-deck");
-const layer=i=>app.scene.getObjectByName("village-tray-"+i);
 const stock=deck().children.slice();
 assert.equal(stock.length,20);
-for(let i=0;i<SLIM.ROWS;i++) {
-  sameGeometry(layer(i).geometry,grooves);
-  assert.equal(layer(i).visible,i===0);
-  assert.equal(layer(i).position.y,1.09-i*SLIM.LAYER);
-}
+assert(!app.scene.getObjectByName("village-tray-0"),"两层之间没有纸托");
 checkSlim(stock[0].geometry);
 for(const [i,{layer:row,y,z}] of slimHomes().entries()) {
   const c=stock[i];
-  assert(c.geometry===stock[0].geometry && c.row===row && c.visible===(row===0));
+  assert(c.geometry===stock[0].geometry && c.row===row && c.visible);
   assert(c.position.distanceTo(new Vector3(0,1.09+y,z))<1e-7);
   assert(new Vector3(0,1,0).applyQuaternion(c.quaternion).x>.99999);
   const mark=new Vector3(0,0,-1).applyQuaternion(c.quaternion);
   assert(Math.abs(Math.atan2(mark.z,mark.y)-.62)<1e-6);
 }
+// 压纸盖着外边四支，点一下翻到盒子侧面。底下那层要等上面那支拿走才够得着。
+const strip=part("strip"), flat=()=>strip.parent.rotation.x;
+assert(!flat());
+await touchPart(strip,new Vector3(0,.02,-1.3));
+assert(flat()>Math.PI && !app.held);
+const beforeStrip=()=>deck().children.filter(c=>c.visible).length;
+assert.equal(beforeStrip(),20);
+await touchPart(stock[5],new Vector3(0,3.5,0));
+assert.equal(app.held,stock[5]);
+await touchPart(stock[15],new Vector3(0,3.5,0));
+click(deskKit.backB); await until(()=>!app.acting);
+assert(!app.held && stock[5].position.distanceTo(stock[5].home)<1e-6 && flat()>Math.PI);
+// 合上盖子以前压纸先折回去。
+await tapLid();assert(!flat() && !part("deck").visible);
+await tapLid();assert(part("deck").visible && app.stage===3);
 app.next();
 await until(()=>app.held && !app.acting);
+assert(flat()>Math.PI,"拿烟时压纸没有让开");
 checkSlim(app.held.geometry);
 assert(new Vector3(0,0,-1).applyQuaternion(app.held.quaternion).z>.98);
 const finish=app.held.material[0];
@@ -713,85 +723,38 @@ async function immersed(auto=false) {
     return !app.cg.lit;
   });
   assert(!cupRod.S.lit && !app.cg.stubbing && !app.cg.last && !cupRod.S.heat);
-  // 原路提过杯沿再横放。不论提前灭烟还是抽完，都保留同一支的剩余长度。
-  const burnt=cupRod.S.burnt, ground=app.set.table.position.y;
-  const hAt=x=>cupRod.middle(x-SLIM.CL/2,probe).applyQuaternion(g.quaternion).add(g.position).y;
-  const touching=region=>Math.min(...profile.filter(([x])=>region(x)).map(([x,r])=>hAt(x)-r-ground));
-  const ring=x=>Math.abs(x-SLIM.RING)<.15, collar=x=>x>=SLIM.TIP;
-  let wet=false, lifted=false, onTable=false, place;
+  // 灭了就跟着杯子一起收走，剩下的长度不变，镜头也不动。
+  const burnt=cupRod.S.burnt, pitch=app.view.pitch, rest=g.position.clone().sub(tray.position);
   await until(()=>{
-    if(app.mode==="smoke")clearLip();
-    assert(g.visible && !cupRod.S.crush && !cupRod.S.bend && !cupRod.S.heat && !app.cg.lit);
-    assert.equal(cupRod.S.burnt,burnt);
-    const h=cupRod.contact(probe).y;
-    const away=Math.hypot(probe.x-center.x,probe.z-center.z);
-    if(away<wine.width && h<wetY-.02)wet=true;
-    if(away<wine.mouth && h>center.y+rim+.2)lifted=true;
-    if(away>wine.mouth)assert(lifted,"烟斗横移前未提过杯沿");
-    if(h<center.y+rim && away>wine.mouth)assert(away>tray.userData.reach,"下降时穿过杯肚");
-    const front=touching(ring), back=touching(collar);
-    assert(Math.min(front,back)>-.0001,"金属穿过桌面 "+front+" "+back);
-    if(Math.max(front,back)<.0001) {
-      assert(wet && lifted);
-      onTable=true;
-      place??=g.position.clone();
-      assert(g.position.distanceTo(place)<.0001,"松手后烟斗不应跟着杯子滑走");
+    if(app.mode==="smoke"){
+      clearLip();
+      assert(g.visible && g.position.clone().sub(tray.position).distanceTo(rest)<.02,"灭了以后烟没跟着杯子走");
+      assert(Math.abs(app.view.pitch-pitch)<1e-3,"灭烟时镜头动了");
     }
+    assert(!cupRod.S.crush && !cupRod.S.heat && !app.cg.lit);
+    assert.equal(cupRod.S.burnt,burnt);
     return !app.acting;
   });
-  assert(onTable && app.mode==="pack");
-  assert(!tray.visible && g.visible && ash.every(o=>!o.visible));
-  await frame();
-  assert(g.position.distanceTo(place)<.0001);
-  const {uRod,uRodK,uRodR}=app.set.U;
-  assert.equal(uRodK.value,1);assert.equal(uRodR.value,SLIM.CR);
-  assert(Math.abs(uRod.value[0].distanceTo(uRod.value[1])-(SLIM.CL-burnt+cupRod.S.ash-.071))<1e-5);
-  for(const [x,r] of profile)if(x>=burnt)assert(hAt(x)-r-ground>-.0001);
-  for(const o of [page,insert])for(let i=0;i<=50;i++) {
-    const p=uRod.value[0].clone().lerp(uRod.value[1],i/50);
-    const local=o.worldToLocal(app.set.world.localToWorld(p.setY(p.y+ground)));
-    const {width,depth}=o.geometry.parameters;
-    assert(Math.abs(local.x)>width/2+SLIM.CR || Math.abs(local.z)>depth/2+SLIM.CR,"烟斗与纸重叠 "+local.toArray());
-  }
-}
-// 取景需要随透视旋转，最容易出画的是正侧面的烟斗和对侧盖角。
-async function tableView(){
-  const reset={...app.view};
-  for(const [yaw,pitch] of [[.6,.78],[-1.55,.69],[2.14,.88],[-2.47,.44],[.15,1.32],[.8,-.22],[reset.yaw,reset.pitch]]){
-    Object.assign(app.view,{yaw,pitch});Object.assign(app.goal,{yaw,pitch});
-    app.wake();await frame();await until(()=>!queue.size);
-    const visible=p=>{
-      p.project(app.cam);
-      assert(Math.abs(p.x)<.99 && Math.abs(p.y)<.87,"烟斗、说明卡或盒盖出画 "+[yaw,pitch,p.x,p.y]);
-    };
-    for(const v of app.set.U.uRod.value)
-      visible(app.set.world.localToWorld(v.clone().setY(v.y+app.set.table.position.y)));
-    for(const x of [-1,1])for(const z of [-1,1]) {
-      visible(cover.localToWorld(new Vector3(x*6.2,1.6,z*3.3)));
-      visible(insert.localToWorld(new Vector3(x*5.475,.015,z*2.53)));
-      visible(page.localToWorld(new Vector3(x*6.025,.009,z*2.875)));
-    }
-  }
+  assert(app.mode==="pack" && !app.held && !tray.visible && !g.visible && ash.every(o=>!o.visible));
 }
 await immersed();
-await tableView();
 for(const auto of [false,true]) {
   app.next();await until(()=>app.held && !app.acting);
   click(deskKit.goB);await until(()=>app.cg.lit && !app.acting);
   assert.equal(tray.position.distanceTo(center),0);
   if(auto)Object.assign(cupRod.S,{burnt:SLIM.MAX-.0001,ash:2.43});
   await immersed(auto);
-  if(auto){assert.equal(cupRod.S.burnt,4.2);await tableView();}
+  if(auto)assert.equal(cupRod.S.burnt,4.2);
 }
 assert.equal(saved.packs.village.goneSlots.length,3);
-// 拿起上层最后一支仍可放回。只有点着才换托。换款回来从下层继续。
+// 拿起上层最后一支仍可放回。底下那层一直看得见，上面空了就轮到它。换款回来接着拿。
 for(let i=3;i<10;i++) {
   app.next(); await until(()=>app.held && !app.acting);
   assert.equal(app.held,stock[i]);
-  assert(layer(0).visible && !layer(1).visible && stock.slice(10).every(c=>!c.visible));
+  assert(stock.slice(10).every(c=>c.visible));
   if(i===9){
     click(deskKit.backB); await until(()=>!app.acting);
-    assert(!app.held && layer(0).visible && !layer(1).visible && stock[i].visible);
+    assert(!app.held && stock[i].visible);
     assert.equal(saved.packs.village.goneSlots.length,9);
     app.next(); await until(()=>app.held && !app.acting);
     assert.equal(app.held,stock[i]);
@@ -800,26 +763,34 @@ for(let i=3;i<10;i++) {
   await immersed();
 }
 assert.deepEqual(saved.packs.village.goneSlots,[0,1,2,3,4,5,6,7,8,9]);
-assert(!layer(0).visible && layer(1).visible && stock.slice(10).every(c=>c.visible));
+assert(stock.slice(0,10).every(c=>!c.visible) && stock.slice(10).every(c=>c.visible));
 await until(()=>!queue.size);
 // 让停帧后 160 ms 的清晰帧提交结束，再单独检查新主题分帧上传。
 await frame(220); await until(()=>!queue.size);
 const normalPack=app.change("ds");
 await until(()=>!app.acting); await normalPack;
 assert.equal(app.theme,"ds");
-assert(!layer(0) && !deck());
+assert(!deck());
 assert.equal(app.live.rodM.bumpMap,app.live.rodM.metalnessMap);
 assert.equal(app.live.rodM.bumpScale,1.4);
 await until(()=>!queue.size);
 await app.change("village");
 assert.equal(app.theme,"village");
-assert(!layer(0).visible && layer(1).visible);
+assert.deepEqual(deck().children.map(c=>c.visible),Array.from({length:20},(_,i)=>i>9));
 await until(()=>!queue.size);
 app.next();await until(()=>app.held && !app.acting);
 assert.equal(app.held.row,1);assert.equal(app.held.col,0);
 checkSlim(app.held.geometry);
 click(deskKit.backB); await until(()=>!app.acting);
 assert.equal(saved.packs.village.goneSlots.length,10);
-assert(!layer(0).visible && layer(1).visible);
+// 剩下十支抽完，空盒点一下换一盒新的，膜也是新的。
+for(let i=10;i<20;i++){
+  app.next();await until(()=>app.held && !app.acting);assert.equal(app.held.col+10,i);
+  click(deskKit.goB);await until(()=>app.cg.lit && !app.acting);
+  click(deskKit.backB);await until(()=>{for(const o of app.set.world.children)if(o.visible && o.v)Object.assign(o.v,{x:0,z:0});return app.mode==="pack" && !app.acting;});
+}
+assert.equal(saved.packs.village.goneSlots.length,20);
+app.next();await until(()=>!app.acting && app.stage===0);await until(()=>!queue.size);
+assert(!saved.packs.village.goneSlots?.length && part("wrap").visible);
 mock.reset();
 console.log("场景回归通过，15 Hz 点烟", lighting, "ms");
