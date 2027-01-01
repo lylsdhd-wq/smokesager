@@ -61,9 +61,20 @@ if SHOT=='open':
     if FL==1: flap(0)
     elif FL==2: flap(E('TH',115)); plate('card_jp',10.95,5.06,(0,-.16,HN+.03),0,.10,0,e)
     else: plate('card_jp',10.95,5.06,(E('CX',3.9),E('CY',-7.5),.04),E('CR',-6),.22)
-    bx=group('bx',MESH()); cg=group('cg',MESH(lambda o:o.name.startswith('cig'))); table(); world((.55,.36,.22),.08)
+    bx=group('bx',MESH()); cg=group('cg',MESH(lambda o:o.name.startswith('cig'))); (floor(tuple([E('FL',.030)]*2+[E('FL',.030)*.96]),.5) if E('PLAIN',1) else table()); world((.55,.36,.22),.08)
     tb=group('tb',MESH(lambda o:o.name not in bx.objects)); area((-15,-5,17),(-1,0,0),8,10,5200,(1,.83,.66),only=tb); area((-20,-14,22),(0,0,1),12,14,1900,(1,.80,.58),only=bx); area((5,20,18),(1,2,0),12,5,1100,(1,.62,.32),gl=False)   # 左边烛光：桌子亮一点，盒子柔一点
-    area((20,2,36),(3,0,1),22,22,4200,(1,.93,.86),only=bx); area((0,-60,46),(0,0,3),60,34,E('CARD',13000),(1,.94,.87),only=bx); area((26,-10,20),(2,0,1),8,20,3600,(.90,.94,1),only=bx); area((14,-2,40),(4,0,1),30,14,3600,(1,.95,.88),only=cg); area((E('GX',60),E('GY',20),40),(4,0,1),34,14,E('GK',4600),(1,.95,.88),only=cg)
+    bn=group('bn',MESH(lambda o:not o.name.startswith('cig'))); k_=.38
+    for g_,f_ in ((bn,1),(cg,k_)): area((20,2,36),(3,0,1),22,22,4200*f_,(1,.93,.86),only=g_); area((0,-60,46),(0,0,3),60,34,E('CARD',13000)*f_,(1,.94,.87),only=g_)
+    area((0,-60,46),(0,0,3),60,34,9000,(1,.94,.87),gl=False,only=cg); area((-20,-20,40),(0,0,1),30,30,5000,(1,.92,.84),gl=False,only=cg)
+    area((26,-10,20),(2,0,1),8,20,3600,(.90,.94,1),only=bx); area((14,-2,40),(4,0,1),30,14,1500,(1,.95,.88),only=cg); area((E('GX',60),E('GY',20),40),(4,0,1),34,14,500,(1,.95,.88),only=cg)
 if SHOT=='photo':   # 跟元梁那张打开的照片同一个机位，抠白底
     e,_=box(E('LIDA',121)); r.film_transparent=True; world((.86,.93,1),E('WK',.50)); photocam()
     area((-2,4,30),(0,0,1),24,7,E('K1',6500),(.96,.98,1)); area((-26,-12,14),(0,0,1),5,20,E('K2',3600),(.95,.98,1)); area((24,-14,16),(0,0,1),4,16,E('K3',2600),(.95,.98,1)); area((0,-30,22),(0,0,2),22,3,E('K4',2600),(.96,.98,1))
+
+if SHOT in ('one',):   # 一根烟：跟夫人那根一个角度，暗底
+    th=math.radians(31.7); u=Vector((math.cos(th),0,-math.sin(th))); q=cigarette(); q.matrix_world=Matrix.Translation(-u*E('OFF',0))@Matrix.Rotation(th,4,'Y')@Matrix.Rotation(math.radians(E('ROLL',74)+90),4,'X')
+    bpy.context.view_layer.update()
+    cam=camera((0,-170,0),(0,0,0),E('SPAN',8.6),E('AP',.05),focus=170); world((.5,.55,.6),.10); up=Vector((math.sin(th),0,math.cos(th)))
+    def strip(off,dist,w,h,p,col): at=up*off+Vector((0,-dist,0)); l=area(at,(0,0,0),w,h,p,col); z=(Vector((0,0,0))-at).normalized(); X=u; Y=(-z).cross(X).normalized(); l.rotation_euler=Matrix((X,Y,-z)).transposed().to_euler(); return l
+    strip(40,30,90,14,E('K1',26000),(1,.96,.90)); strip(-40,26,90,12,E('K2',6000),(.84,.90,1)); strip(4,80,60,20,E('K3',7500),(1,.97,.94)); strip(46,-6,90,16,5200,(1,.93,.84))
+    m,b,t=pbr('bg',(.030,.030,.031),.95,0,0); bpy.ops.mesh.primitive_plane_add(size=300,location=(0,40,0),rotation=(math.radians(90),0,0)); bpy.context.object.data.materials.append(m)

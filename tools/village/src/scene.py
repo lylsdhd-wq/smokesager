@@ -73,16 +73,22 @@ def sheet(pts,x0,x1,mat,wob=.03,name='sheet',seed=1):   # 一张纸：沿 X 拉�
         for j in range(n-1): a=i*n+j; F.append((a,a+n,a+n+1,a+1))
     me=bpy.data.meshes.new(name); me.from_pydata(V,[],F); [setattr(p,'use_smooth',True) for p in me.polygons]; o=bpy.data.objects.new(name,me); sc.collection.objects.link(o); me.materials.append(mat); so=o.modifiers.new('s','SOLIDIFY'); so.thickness=.012; ss=o.modifiers.new('u','SUBSURF'); ss.levels=ss.render_levels=1; return o
 _cm=None
-def cigarette(dia=.66,ln=12.0):   # 沿 X 躺着，点火那头朝 -X
+def cigarette(dia=.42,ln=12.0):   # 沿 X 躺着，点火那头朝 -X
     global _cm
-    if _cm is None: _cm=tex('cig',TX+'cig',bump=.003,spec=.35)
-    R=dia/2; ns=96; prof=[(0,R-.06),(0,R-.012),(.012,R),(ln-.012,R),(ln,R-.012),(ln,R-.035),(ln-.05,R-.035)]; V,F,UV,MI=[],[],[],[]
+    if _cm is None: _cm=tex('cig',TX+'cig',bump=.0045,spec=.45)
+    dia=dia; R=dia/2; ns=128; t0=9.70; te=.47; fl=.72   # 银尾巴：头上一道鼓起的箍，然后一路收细到尖，越到尖越扁
+    bead=[(t0-.004,R),(t0+.012,R+.010),(t0+.035,R+.017),(t0+.065,R+.018),(t0+.095,R+.013),(t0+.118,R+.004),(t0+.135,R+.001)]
+    tail=[(t0+.135+(ln-.03-t0-.135)*i/30,R*(1-(1-te)*(i/30)**1.06)) for i in range(1,31)]; e_=R*te
+    rg_=4.6; k_=lambda c,w_,h_,n_=8:[(c+w_*math.cos(math.pi*(1-i/n_)),R+.004+h_*math.sin(math.pi*i/n_)) for i in range(n_+1)]
+    ring=[(rg_-.131,R)]+k_(rg_-.094,.036,.020)+k_(rg_,.056,.014)+k_(rg_+.094,.036,.020)+[(rg_+.131,R)]   # 小银环
+    prof=[(0,R-.05),(0,R-.012),(.012,R),(rg_-.15,R)]+ring+[(rg_+.15,R),(t0-.02,R)]+bead+tail+[(ln-.010,e_-.004),(ln,e_-.016),(ln,e_-.045),(ln-.05,e_-.045)]; V,F,UV,MI=[],[],[],[]
     for i in range(ns+1):
         a=2*math.pi*i/ns
-        for x,rr in prof: V.append((x-ln/2,rr*math.cos(a),rr*math.sin(a)))
+        for x,rr in prof:
+            t=min(1,max(0,(x-t0-.2)/(ln-t0-.5))); t=t*t*(3-2*t); V.append((x-ln/2,rr*(1-t*(1-fl))*math.cos(a),rr*math.sin(a)))
     k=len(prof)
     for i in range(ns):
-        for j in range(k-1): q=i*k+j; F.append((q,q+1,q+k+1,q+k)); UV.append([(prof[j][0]/ln,i/ns),(prof[j+1][0]/ln,i/ns),(prof[j+1][0]/ln,(i+1)/ns),(prof[j][0]/ln,(i+1)/ns)]); MI.append(0)
+        for j in range(k-1): q=i*k+j; F.append((q,q+1,q+k+1,q+k)); UV.append([(prof[j][0]/ln,1-i/ns),(prof[j+1][0]/ln,1-i/ns),(prof[j+1][0]/ln,1-(i+1)/ns),(prof[j][0]/ln,1-(i+1)/ns)]); MI.append(0)
     n0=len(V); V+=[(-ln/2+.02,0,0),(ln/2-.05,0,0)]
     for i in range(ns): F.append((n0,i*k,(i+1)*k)); UV.append([(0,0)]*3); MI.append(1); F.append((n0+1,(i+1)*k+k-1,i*k+k-1)); UV.append([(1,0)]*3); MI.append(2)
     me=bpy.data.meshes.new('cig'); me.from_pydata(V,[],F); uv=me.uv_layers.new()
@@ -102,18 +108,24 @@ def frame(mat):   # 盒身里那圈内框
 def paperm(name,col,rough=.62):
     m,b,t=pbr(name,col,rough,0,.35); n=t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value=60; n.inputs['Detail'].default_value=3; co=t.nodes.new('ShaderNodeTexCoord'); t.links.new(co.outputs['Object'],n.inputs['Vector']); bp=t.nodes.new('ShaderNodeBump'); bp.inputs['Distance'].default_value=.006; bp.inputs['Strength'].default_value=.35; t.links.new(n.outputs[0],bp.inputs['Height']); t.links.new(bp.outputs[0],b.inputs['Normal']); return m
 NECK=paperm('neck',tuple(float(v) for v in os.environ.get('NECK','.0075,.0075,.0085').split(',')))
+def groove(ny,pit,r,zc):   # 托着细烟的黑纸托：一根一道槽，烟陷进去一半，槽跟槽之间是圆的脊
+    x=(L-2*INS-2*NT)/2; P=[]; k=18; top=zc+.035; f=.035
+    for i in range(ny):
+        y0=(i-(ny-1)/2)*pit; P.append((y0-pit/2,top)); P.append((y0-r-f,top)); P.append((y0-r-.010,top-.010)); P+= [(y0-r*math.cos(math.pi*t/k),zc-r*math.sin(math.pi*t/k)) for t in range(k+1)]; P.append((y0+r+.010,top-.010)); P.append((y0+r+f,top))
+    P.append((ny*pit/2,top)); V=[(sx*x,y,z) for y,z in P for sx in (-1,1)]; F=[(2*a,2*a+1,2*a+3,2*a+2) for a in range(len(P)-1)]
+    me=bpy.data.meshes.new('groove'); me.from_pydata(V,[],F); [setattr(p,'use_smooth',True) for p in me.polygons]; o=bpy.data.objects.new('groove',me); sc.collection.objects.link(o); me.materials.append(NECK); b=o.modifiers.new('w','WEIGHTED_NORMAL'); return o
 def box(lid=0,cigs=True):   # lid：盖子翻开多少度
     e=bpy.data.objects.new('box',None); sc.collection.objects.link(e); g=.010; H1=T-LID; base=tray(0,H1-g,True,'base'); cap=tray(H1+g,T,False,'cap'); fr=frame(NECK); base.parent=e; fr.parent=e; h=bpy.data.objects.new('hinge',None); sc.collection.objects.link(h); h.parent=e; h.location=(0,W/2,H1); cap.parent=h; cap.location=(0,-W/2,-H1)
     if lid: h.location=(0,W/2+.01,H1+.05)
     h.rotation_euler=(-math.radians(lid),0,0); parts=[base,cap,fr]
     if lid:
         bpy.ops.mesh.primitive_cube_add(size=1,location=(0,W/2-.01,H1+.02)); k=bpy.context.object; k.scale=(L-.05,.03,.10); k.data.materials.append(NECK); k.parent=e
-        R=.31; pit=(W-2*INS-2*NT-.01)/10
+        R=.21; ny=int(E('NY',10)); pit=(W-2*INS-2*NT-.01)/ny; zc=HN-.10-R
+        if E('GROOVE',1): g_=groove(ny,pit,R+.024,zc); g_.parent=e; parts.append(g_)
         if cigs:
             import random; rg=random.Random(4)
-            for lay in range(2):
-                for i in range(10):
-                    q=cigarette(2*R); q.rotation_euler=(rg.uniform(-.35,.35)+math.radians(90),0,rg.uniform(-.0012,.0012)); q.location=(rg.uniform(-.02,.02),(i-4.5)*pit,HN-.07-R-lay*.60-rg.uniform(0,.018)); q.parent=e; parts.append(q)
+            for i in range(ny):
+                q=cigarette(2*R); q.rotation_euler=(rg.uniform(-.07,.07)+.62+math.radians(90),0,rg.uniform(-.0006,.0006)); q.location=(rg.uniform(-.012,.012),(i-(ny-1)/2)*pit,zc+rg.uniform(-.004,.004)); q.parent=e; parts.append(q)
     return e,parts
 def group(name,objs):   # 只照这些东西的灯用
     c=bpy.data.collections.new(name); [c.objects.link(o) for o in objs]; return c
