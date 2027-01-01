@@ -567,7 +567,7 @@ export async function mount(kit) {
       if (cg.lit && !acting) { const p = live.group; p.position.lerpVectors(way.RESTING.p, way.DRAWING.p, cg.d); p.position.y += Math.sin(t * 0.9) * 0.05; p.position.x += Math.sin(t * 0.53) * 0.04; p.quaternion.slerpQuaternions(way.RESTING.q, way.DRAWING.q, cg.d);
         const k = 1 - Math.exp(-dt / (dragging ? 70 : 380)), x0 = cg.off.x; cg.off.lerp(cg.offGo, k); p.position.add(cg.off); cg.tilt += (clamp((cg.off.x - x0) / Math.max(s, 0.004) * -0.028, -0.5, 0.5) - cg.tilt) * (1 - Math.exp(-dt / 140)); p.quaternion.premultiply(qa.setFromAxisAngle(ZZ, cg.tilt)); afloat(p); }
       live.update(t); live.group.updateMatrixWorld(true); local(live.coal(tip)); ember.position.set(tip.x, tip.y + 0.2, tip.z + 0.6); ember.intensity = cg.lit || cg.stubbing ? S.heat * 3.4 : 0; if (tray.userData.dust) { const k = tray.userData.dust, g = cg.dust || 0; k.opacity += (g - k.opacity) * Math.min(1, s * 4); }
-      if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) : cg.last); }
+      if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) * (1 - (cg.still || 0)) : cg.last); }
     } else ember.intensity = 0;
     if (cg.wait) {
       on = true;
@@ -825,27 +825,29 @@ export async function mount(kit) {
   async function leave(settle) {
     if (dead) return; mood(0); sfx.packGlide();
     if (way.gaze) { homing = true; face(true); } // 杯子一让开镜头就跟着回到盒子跟前，一趟走完，不等盒子停了再动
-    const g = live.group, go = [tray, g, soot, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; homing = false; if (!way.gaze) goal.pitch = 0.42; acting = false; paint(); keep();
+    // 还没散的烟跟着杯子一起走，边走边淡，不能留在原地盖到盒子上
+    const plume = way.gaze ? [haze.line, haze.cloud] : [], thick = way.gaze ? [...haze.p.map((q) => [q, "dens", q.dens]), ...haze.path.map((q) => [q, "s", q.s])] : [];
+    const g = live.group, go = [tray, g, soot, ...plume, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; for (const [q, k, v] of thick) q[k] = v * (1 - Math.min(1, t * 1.25)); crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); for (const o of plume) o.position.x = 0; mode = "pack"; homing = false; if (!way.gaze) goal.pitch = 0.42; acting = false; paint(); keep();
   }
   // 灭在酒里：抬到杯口上面，顺着杯壁一下按进酒里，哧一声就松手，烟靠在杯沿上。不捻，不来回晃。
   async function dunk() {
-    const g = live.group, S = live.S, { wine, rim } = tray.userData, c = tray.position, top = c.y + rim, level = c.y + wine.level, R = way.CR, heat = S.heat, tail = V(), at = V(), q0 = g.quaternion.clone(), ash = S.ash;
+    const g = live.group, S = live.S, { wine, rim } = tray.userData, c = tray.position, top = c.y + rim, level = c.y + wine.level, R = way.CR, heat = S.heat, tail = V(), at = V(), q0 = g.quaternion.clone(), ash = S.ash, any = () => Math.random() - 0.5;
     const turn = 0.42, side = V(Math.cos(turn), 0, Math.sin(turn)), lean = (slide, over) => { // 烟头在酒面下、离杯心多远，烟身靠着对面的杯沿哪里
       const b = c.clone().addScaledVector(side, -slide); b.y = level - 0.55; const e = c.clone().addScaledVector(side, over); e.y = top; const up = e.sub(b).normalize(); return { b, up, q: pose(V(), up.clone().negate(), 0.8, way.CL).q };
     };
     const go = lean(0.75, wine.mouth - R - 0.35), end = lean(1.25, wine.mouth - R - 0.06), pin = () => { live.gravity(); live.tipOf(tail).applyQuaternion(g.quaternion); g.position.copy(at).sub(tail); };
     live.gravity(); const from = live.tipOf(V()).applyQuaternion(q0).add(g.position), over = go.b.clone().addScaledVector(go.up, (top + 0.9 - go.b.y) / go.up.y);
-    await run(360, (t) => { const e = ease(t), h = outQ(Math.min(1, t * 1.25)); g.quaternion.slerpQuaternions(q0, go.q, e); at.lerpVectors(from, over, e); at.y = from.y + (over.y - from.y) * h + 0.5 * Math.sin(t * Math.PI); pin(); });
+    await run(360, (t) => { const e = ease(t), h = outQ(Math.min(1, t * 1.25)); g.quaternion.slerpQuaternions(q0, go.q, e); at.lerpVectors(from, over, e); at.y = from.y + (over.y - from.y) * h + 0.5 * Math.sin(t * Math.PI); pin(); cg.still = Math.min(1, t * 4); }); // 手一动烟就扯没了，不在半空留一道折线
     let hit = false;
     await run(230, (t) => {
       at.lerpVectors(over, go.b, t * t); pin();
       if (hit || at.y > level) return;
-      hit = true; cg.lit = false; cg.last = 0.9; S.heat = heat * 0.25; S.ash = Math.min(ash, 0.05); sfx.stub("wine"); holo.dim();
-      wine.ripple(at.x - c.x, at.z - c.z, 0.5); tmp.copy(c).addScaledVector(side, 0.25); tmp.y = top + 0.15; whiff(tmp, 5, 0.34, 0.30); // 一小口白汽从杯口冒出来
+      hit = true; cg.lit = false; cg.last = cg.still = 0; S.heat = heat * 0.25; S.ash = Math.min(ash, 0.05); sfx.stub("wine"); holo.dim();
+      wine.ripple(at.x - c.x, at.z - c.z, 0.5); for (let i = 0; i < 9; i++) haze.puff(c.x - 0.2 + any() * 1.5, top - 0.5 - i * 0.05, c.z + any() * 0.8, any() * 0.9, 1.7 + i * 0.42, 0, 1.3 + i * 0.07, 3.4, 1.3 + Math.random() * 0.5, 0.24 - i * 0.012); // 哧一下，一口白汽从杯口散上来
     });
     S.heat = 0; cg.stubbing = false;
-    await run(300, (t) => { const e = t < 0.7 ? (t / 0.7) ** 2 : 1 - 0.06 * Math.sin(((t - 0.7) / 0.3) * Math.PI); g.quaternion.slerpQuaternions(go.q, end.q, e); at.lerpVectors(go.b, end.b, e); pin(); cg.last = 0.9 * (1 - t); });
-    cg.last = 0; await run(420, () => {}); await leave();
+    await run(300, (t) => { const e = t < 0.7 ? (t / 0.7) ** 2 : 1 - 0.06 * Math.sin(((t - 0.7) / 0.3) * Math.PI); g.quaternion.slerpQuaternions(go.q, end.q, e); at.lerpVectors(go.b, end.b, e); pin(); });
+    await run(420, () => {}); await leave();
   }
   async function stub(self) {
     acting = true;
