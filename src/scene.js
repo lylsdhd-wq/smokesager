@@ -368,7 +368,7 @@ export async function mount(kit) {
   const stance = (open) => (way.gaze ? [gaze(open)[2], way.eye.pitch] : [-0.42, open ? 0.42 : 0.13]), face = (open) => { const [y, p] = stance(open), round = 2 * Math.PI; goal.yaw = y + Math.round((view.yaw - y) / round) * round; goal.pitch = p; if (way.gaze) { glide = true; vel.yaw = vel.pitch = 0; } }; // 盒子停下来时朝哪、镜头往下看多少
   // 慢慢起步、慢慢停，中途换目标也不会顿一下。glide：这一下是我们带着转的，手一碰就交还给手
   let glide = false, homing = false; const coast = {}, boxed = () => way.gaze && (mode === "pack" || homing), soft = (o, n, to, dt, w = 5.6) => { const d = o[n] - to, v = coast[n] || 0, c = v + w * d, e = Math.exp(-w * dt); o[n] = to + (d + c * dt) * e; coast[n] = (v - w * c * dt) * e; if (Math.abs(o[n] - to) + Math.abs(coast[n]) > 0.002) return true; o[n] = to; coast[n] = 0; return false; };
-  let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, lidAim = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
+  let tour = null, reel = null, mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, lidAim = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
   const cg = { lit: false, stubbing: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, p: 0, q: 0, vp: 0, vq: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
   const turned = { yaw: 0, pitch: 0 };
   const quality = motionQuality();
@@ -620,7 +620,7 @@ export async function mount(kit) {
   function drop(flick) { const S = live.S, n = S.ash; if (n < 0.06) return; cg.fell = !flick; cg.dust = Math.min(1, (cg.dust || 0) + 0.28 + n * 0.2); local(live.end(tmp)); for (const [i, b] of bits.entries()) { b.visible = true; b.down = false; b.bed = null; b.rotation.set(R() * 6, R() * 6, R() * 6); b.scale.setScalar((b.big ? clamp(0.08 + n * 0.08, 0.08, 0.24) : 0.034 + Math.min(n, 1) * 0.02) * (0.65 + Math.random() * 0.6)); local(live.coal(b.position)).lerp(tmp, i / bits.length); const { wine, rim } = tray.userData, near = wine ? 0.5 : 1; b.wet = 0; const fall = Math.sqrt((2 * Math.max(wine ? 0.3 : 1, b.position.y - GROUND - (wine ? rim : 0))) / 26); b.v.set((TRAY.x + (Math.random() - 0.5) * 1.6 * near - b.position.x) / fall, flick && !wine ? 1.2 : 0, (TRAY.z + (Math.random() - 0.5) * 1.4 * near - b.position.z) / fall); } S.ash = 0.04; }
 
   /* 拆包 */
-  const keep = () => { packs[th.id] = { cfg: Object.fromEntries([...Object.keys(th.LOOK), "code", "lot", "best"].map((k) => [k, cfg[k]])), ...progress(cigs, stage), ...(crate && { pages: crate.pages }) }; kit.save({ theme: th.id, packs }); };
+  const keep = () => { if (reel) return; packs[th.id] = { cfg: Object.fromEntries([...Object.keys(th.LOOK), "code", "lot", "best"].map((k) => [k, cfg[k]])), ...progress(cigs, stage), ...(crate && { pages: crate.pages }) }; kit.save({ theme: th.id, packs }); };
   // 这些网格会跨主题复用。每次读档都先放回原槽，撤下手持材质和上一支的爆珠效果。
   function restoreSlots(saved) {
     held = null; resetBead(); holo.off(); live.S.popped = false;
@@ -662,7 +662,7 @@ export async function mount(kit) {
   // 扁盒里的东西都是一只手拿着走：一条弯路从头走到尾，起步轻、收得慢，半路不停。
   // ends 每一帧现算：盒子和桌子自己也会动。p 四个点是路，q 三个是一路上朝哪
   const glides = (t) => { const k = 1 - (1 - t) ** 1.3; return k * k * k * (10 + k * (6 * k - 15)); }, qb_ = new THREE.Quaternion();
-  const carry = (c, ms, ends, note) => { let told = false; return run(ms, (t) => {
+  const carry = (c, ms, ends, note) => { let told = false; return run(reel ? ms * 1.15 : ms, (t) => {
     const e = glides(t), i = 1 - e, { p: [a, b, d, z], q: [from, via, to] } = ends();
     c.position.set(0, 0, 0).addScaledVector(a, i * i * i).addScaledVector(b, 3 * i * i * e).addScaledVector(d, 3 * i * e * e).addScaledVector(z, e * e * e);
     c.quaternion.slerpQuaternions(from, via, e).slerp(qb_.slerpQuaternions(via, to, e), e);
@@ -675,9 +675,9 @@ export async function mount(kit) {
     await run(900, (t) => { const up = free ? soft_(0, 0.62, t) : 0; o.lean = lean + 0.62 * soft_(0, 0.34, t) - 0.30 * soft_(0.5, 0.9, t); o.bend = Math.PI / 2 - 0.55 * soft_(0.34, 0.8, t); o.position.set(p.x + 0.5 * up * t, p.y + 3.1 * up, p.z + 14 * t ** 4.4 + 28 * t ** 9); o.rotation.set(0.42 * soft_(0.36, 0.9, t), 0.16 * t * t, 0); }); // 手指挑起靠烟的那一边，把插在盒壁里的一半提出来，再往外带走
     crate.toss(); acting = false; keep(); paint();
   }
-  async function pull(c) {
+  async function pull(c, turn = 0) { // turn：拿到手里的时候先偏着多少
     if (acting || held || c.gone) return;
-    const page = c.paper, to = page ? way.PAGE : way.HOLD, home = page ? c.position.clone() : c.home;
+    const page = c.paper, pose = page ? way.PAGE : way.HOLD, to = turn ? { p: pose.p, q: new THREE.Quaternion().setFromAxisAngle(UP, turn).multiply(pose.q) } : pose, home = page ? c.position.clone() : c.home;
     acting = true; paint(); resetBead(); if (page) crate.take(c); else c.geometry = c.skin || (th.capsule ? nest.fine : nest.out); if (c.skin) live.rodM.twirl.value = c.twirl; if (th.capsule) { c.material = [heldSide, endA, endB]; bead.uC.value = c.popped ? 1 : 0; if (holo.fits) holo.wear(c); } sfx.slide(); if (crate) { hand.attach(c); const desk = c.from === "desk"; await carry(c, page ? (desk ? 860 : 800) : 860, () => { const a = slot(c, 0), q = homeQ(c); return { p: [a, slot(c, 1.15), to.p.clone().add(page ? V(0.5, desk ? -2.2 : -0.9, 1.5) : V(0.3, -1.5, 1.3)), to.p], q: [q, !page ? q : desk ? q.clone().slerp(to.q, 0.5) : q.clone().multiply(peel), to.q] }; }); } else { const out = rise(c); await run(420, (t) => { c.position.copy(home).addScaledVector(out, ease(t)); }); hand.attach(c); const a = c.position.clone(), q = c.quaternion.clone(), m = a.clone().lerp(to.p, 0.5); m.y += 1.4; m.z += 1.5;
     await run(480, (t) => { const e = ease(t), i = 1 - e; c.position.set(0, 0, 0).addScaledVector(a, i * i).addScaledVector(m, 2 * i * e).addScaledVector(to.p, e * e); c.quaternion.slerpQuaternions(q, to.q, e); }); } held = c; cg.spin.x = page ? 0 : 0.0016; cg.spin.y = 0; goal.zoom = 1; mood(0.4); acting = false; paint(); keep();
     const hint = beadId;
@@ -687,6 +687,12 @@ export async function mount(kit) {
   async function putBack(where = "in") { const c = held; held = null; if (c.paper) crate.aim(c, where); const home = lair(c).p; holo.dim(); acting = true; goal.zoom = 1; mood(0); paint();
     if (crate) { const page = c.paper, a = c.position.clone(), q = c.quaternion.clone(), desk = page && where === "desk"; await carry(c, desk ? 940 : 860, () => { const z = homeQ(c); return { p: [a, a.clone().add(V(0, 0.5, 1.2)), slot(c, desk ? 1 : 1.15), slot(c, 0)], q: [q, desk ? q.clone().slerp(z, 0.5) : page ? z.clone().multiply(peel) : z, z] }; }, sfx.slideIn); lair(c).parent.attach(c); if (page) crate.seat(c, where); else { c.position.copy(c.home); c.quaternion.copy(c.homeQ); c.geometry = c.skin || nest.geo; c.material = nest.coat; } resetBead(); holo.off(); acting = false; paint(); keep(); return; }
     await run(200, () => {}); const a = c.position.clone(), q = c.quaternion.clone(); await run(460, (t) => { const e = ease(t); c.position.lerpVectors(a, slot(c, 1), e); c.quaternion.slerpQuaternions(q, homeQ(c), e); }); lair(c).parent.attach(c); c.quaternion.copy(c.homeQ); sfx.slideIn(); const out = rise(c); await run(300, (t) => { c.position.copy(home).addScaledVector(out, 1 - ease(t)); }); c.position.copy(c.home); c.geometry = c.skin || nest.geo; c.material = nest.coat; resetBead(); holo.off(); acting = false; paint(); keep(); }
+  async function shift(c, where) { // 一只手直接从桌上收回盒里，或者从盒里放到桌上，不在眼前停
+    acting = true; paint(); crate.take(c); hand.attach(c); crate.aim(c, where); sfx.slide();
+    const a = c.position.clone(), q = c.quaternion.clone(), up_ = a.clone().add(V(0, 3.4, 1.8));
+    await carry(c, 980, () => { const z = homeQ(c); return { p: [a, up_, slot(c, 1.25), slot(c, 0)], q: [q, q.clone().slerp(z, 0.5), z] }; }, sfx.slideIn);
+    lair(c).parent.attach(c); crate.seat(c, where); acting = false; paint(); keep();
+  }
   function fresh() {
     cancelInput(); still(); restoreSlots({}); Object.assign(cfg, codes());
     face(false); goal.zoom = 1;
@@ -701,7 +707,7 @@ export async function mount(kit) {
   function crack() { const o = mode === "smoke" ? live.S : held; if (!th.capsule || acting || !o || o.popped) return; o.popped = true; if (mode === "smoke" && litSlot) litSlot.popped = true; keep(); bead.uH.value = 0; sfx.bead?.(); navigator.vibrate?.(14); const n = ++nip; run(560, (t) => { if (n === nip) bead.uS.value = holo.fits ? 0.62 * (1 - ease(t)) : t < 0.14 ? 0.62 + 0.38 * (t / 0.14) : Math.exp(-(t - 0.14) * 7) * Math.cos((t - 0.14) * 26); }, () => { if (n === nip) bead.uS.value = 0; }); run(holo.fits ? 2200 : 1500, (t) => { if (n === nip) bead.uC.value = 1 - (1 - t) ** 2.2; }, null, 70); wake(); }
 
   /* 打火机 */
-  const mood = (v) => { dimGo = v; };
+  const mood = (v) => { dimGo = reel?.dark ? 0.4 : v; };
   const douse = () => { cg.flameGo = 0; quiet("flameS"); };
   function cap(open) {
     if (!open) {
@@ -977,15 +983,18 @@ export async function mount(kit) {
     else if (mode === "smoke") { if (cg.lit && step !== "stub") { l = ["off", "灭烟", () => stub()]; r = ["ash", "弹灰", flick]; } }
     else if (held?.paper) { if (lidGo > 0.5) l = ["back", "放回盒里", () => putBack("in")]; } // 搁到桌上不用键：点一下纸外面就放下
     else if (held) { l = ["back", "放回", () => putBack()]; r = ["lighter", "点烟", toSmoke]; }
-    put(backB, l); put(goB, r); goB.classList.toggle("lit", mode === "lighter" && !!cg.flameGo); const home = mode === "pack" && !held; kit.top.classList.toggle("off", !home); kit.top.setAttribute("aria-hidden", String(!home)); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting; dress(setB, ...(th.coffret ? ["sound", "音量"] : ["look", "外观"])); // 扁盒固定是定稿的样子，不换外观，那个键只管音量
+    if (reel) l = r = null; // 自动演示的时候画面上什么键都不留，碰一下就都回来
+    put(backB, l); put(goB, r); goB.classList.toggle("lit", mode === "lighter" && !!cg.flameGo); const home = mode === "pack" && !held && !reel; kit.top.classList.toggle("off", !home); kit.top.setAttribute("aria-hidden", String(!home)); for (const b of [kit.packB, lighterB, setB]) b.disabled = !home || acting; dress(setB, ...(th.coffret ? ["sound", "音量"] : ["look", "外观"])); // 扁盒固定是定稿的样子，不换外观，那个键只管音量
   }
   lighterB.onclick = () => toLighter(true);
 
-  let tour = null, pending = null;
+  let pending = null;
   const canTour = () => mode === "pack" && !held && !acting && !dead;
+  const turnBox = () => new Promise((ok) => { tour = { start: null, ok, frames: way.gaze ? steadyTour(view, stance(lidGo > 0.5)[0], way.eye.pitch, calm) : planTour(view, lidGo, calm) }; wake(); });
   function showcase() {
     still();
-    tour = { start: null, frames: way.gaze ? steadyTour(view, stance(lidGo > 0.5)[0], way.eye.pitch, calm) : planTour(view, lidGo, calm) };
+    if (crate && !calm && stage) return void play();
+    turnBox();
     if (calm) confirmTour(); // 已经在默认角度也能看出双击生效了
     wake();
   }
@@ -994,12 +1003,42 @@ export async function mount(kit) {
     tour.start ??= now; // 首次编译着色器可能很慢，从实际能画的第一帧计时
     const done = sampleTour(tour.frames, now - tour.start, goal);
     Object.assign(view, goal);
-    if (done) tour = null;
+    if (done) { const { ok } = tour; tour = null; ok(); }
   }
   function stopTour() {
+    if (reel) { reel = null; mood(held ? 0.4 : 0); paint(); if (!acting) keep(); } // 停在哪就从哪接着玩，手里拿着的也归你
     if (!tour) return;
-    tour = null;
-    Object.assign(goal, view, { zoom: 1 });
+    const { ok } = tour; tour = null;
+    Object.assign(goal, view, { zoom: 1 }); ok();
+  }
+
+  /* 扁盒的自动演示，照人拆着玩的顺序来：合着就先转一圈再开盖，银徽页、说明书挨个拿到眼前，看完搁在桌上，
+     底下的烟露出来，抽一支转一圈看银环两面，然后一样一样收回去，盒子和两张纸都跟演示以前一样。
+     镜头从头到尾不动。还塑封着就只转一圈，膜留给你自己撕。碰一下就停。 */
+  async function play() {
+    const me = reel = { dark: false }, was = { stage, open: lidGo > 0.5, ...crate.pages }, { crest, note } = crate;
+    const go = () => reel === me && !dead, flow = (t) => t * t * t * (10 + t * (6 * t - 15)), axis = V(0, 1, 0);
+    // 手里的东西慢慢转过去：by 转多少，own 是绕它自己的长边转
+    const turn = (ms, by, own) => { const c = held, q = c.quaternion.clone(), r = new THREE.Quaternion(); return run(ms, (t) => { if (!go() || held !== c) return; r.setFromAxisAngle(axis, by * flow(t)); if (own) c.quaternion.copy(q).multiply(r); else c.quaternion.copy(r).multiply(q); }); };
+    const look = async (c) => { // 拿来的时候就偏着，转过来的路上银徽接住光。说明书再翻过去看另一面
+      await pull(c, c === crest ? -0.46 : -0.24); if (!go()) return;
+      if (c === crest) return turn(2600, 0.86);
+      await turn(1500, 0.38); if (!go()) return; await turn(1500, Math.PI - 0.34); if (go()) await turn(1500, 0.36);
+    };
+    const steps = [];
+    if (was.open) steps.push(() => face(true)); else steps.push(turnBox, () => flip(true), () => wait(1300));
+    steps.push(() => { me.dark = true; mood(0.4); });
+    if (crate.pile === note) steps.push(() => look(note), () => putBack("in")); // 两张都在桌上：先看盖在上面的说明书
+    steps.push(() => look(crest), () => putBack("desk"));
+    if (was.note === "in") steps.push(() => look(note), () => putBack("desk")); else if (was.crest === "desk") steps.push(() => shift(note, "desk"));
+    steps.push(() => wait(500), async () => { const c = cigs.find((x) => !x.gone && !crate.under(x)); if (!c) return; await pull(c); if (!go()) return; cg.spin.x = 0; await turn(3800, Math.PI * 2, true); if (go()) await putBack(); });
+    steps.push(() => { me.dark = false; mood(0); });
+    if (was.note === "in") steps.push(() => shift(note, "in"));
+    if (was.crest === "in") steps.push(() => shift(crest, "in"));
+    if (!was.open) steps.push(() => wait(200), () => flip(false), () => wait(1000));
+    paint();
+    for (const step of steps) { await step(); if (!go()) { if (!dead) keep(); return; } }
+    stage = was.stage; reel = null; paint(); keep();
   }
 
   // 首击只让触点泛一层柔光，交给合成器。等第二下时不必唤醒整个 3D 场景。
@@ -1063,6 +1102,7 @@ export async function mount(kit) {
     if (e.target !== canvas) cancelInput();
   }, true);
   canvas.addEventListener("pointerdown", (e) => {
+    const interrupted = !!(tour || reel); if (reel) stopTour(); // 正走着的那一步先走完，再交给手
     if (!e.isPrimary || e.button !== 0 || acting || dead || document.hidden || document.body?.classList.contains("loading")) return;
     if (down) return cancelInput(); // 鼠标和触屏各自都有 primary
     const twice = isSecondTap(pending, e);
@@ -1072,7 +1112,6 @@ export async function mount(kit) {
       if (first) return;
     }
     if (acting) return;
-    const interrupted = !!tour;
     clearTap(); stopTour(); still();
     if (!held && mode !== "smoke") { goal.yaw = view.yaw; goal.pitch = view.pitch; }
     try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -1279,5 +1318,5 @@ export async function mount(kit) {
       guts.visible = was[3]; lidGuts.visible = was[4]; draw();
     }
   }
-  return { change, look, pull, clear, flip, get crate() { return crate; }, get way() { return way; }, get tray() { return tray; }, cigs, get theme() { return th.id; }, get cfg() { return cfg; }, view, goal, cg, get live() { return live; }, renderer, scene, set, cam, haze, runs, rest, draw, wake, setStage, next, fresh, get zip() { return zip; }, get mode() { return mode; }, get stage() { return stage; }, get acting() { return acting; }, get away() { return away; }, get ready() { return ready; }, get held() { return held; }, bead, crack };
+  return { change, look, pull, clear, flip, get crate() { return crate; }, get way() { return way; }, get tray() { return tray; }, cigs, get theme() { return th.id; }, get cfg() { return cfg; }, view, goal, cg, get live() { return live; }, renderer, scene, set, cam, haze, runs, rest, draw, wake, setStage, next, fresh, get zip() { return zip; }, get mode() { return mode; }, get stage() { return stage; }, get playing() { return !!(reel || tour); }, get acting() { return acting; }, get away() { return away; }, get ready() { return ready; }, get held() { return held; }, bead, crack };
 }

@@ -93,17 +93,18 @@ def cards(D):   # 说明卡：真卡两面拉正以后，一个位置一个位�
                 for i,t in enumerate(J): cells(d,t,1.31,.54+i*.302,s,cw)
                 y=.54+len(J)*.302; cells(d,'＊',1.16,y,s,cw); cells(d,'喫煙者により個人差が生じる場合があります。',1.42,y,s,cw)
                 for i,t in enumerate(WN): cells(d,t,.50,4.55+i*.353,.190,.1885,.10)
-            F.ink(np.clip(G(F.mask(body),.9)*1.55,0,1),WT,.42); px,py,lx,ly,line=5.33,3.02,10.35,3.62,4.19; wc=3.75
+            F.ink(np.clip(G(F.mask(body),.9)*1.55,0,1),WT,.42); px,py,lx,ly,line=5.33,3.02,10.15,3.42,4.19; wc=3.75
         else:
             E1=[('Drawn after the long holder that never leaves her hand, this piece joins black paper',1),('to a slender stem of matte black, marked with a silver ring and crest. The smoke has',1),('a long way to travel, and it arrives cool.',0),('Our exclusive silver mouthpiece, polished in the halls of Castle Dimitrescu, finishes',1),('the piece as she would have it. Best enjoyed slowly, by candlelight, beside a glass',1),('of red.',0)]
             def en(d):
                 sline(d,'LONG SLIMS. AN INSTANCE OF HER TASTE',5.72,.50,.285,'center')
                 for i,(t,j) in enumerate(E1):
                     y=1.13+i*.357+(.07 if i>2 else 0); justify(d,t,.60,11.12,y,.285) if j else sline(d,t,.60,y,.285)
-            F.ink(F.mask(en),WT,.42); px,py,lx,ly,line=5.70,3.45,10.25,4.20,4.79; wc=3.65
+            F.ink(F.mask(en),WT,.42); px,py,lx,ly,line=5.70,3.45,10.42,4.00,4.79; wc=3.65
             b_=bar(F,.19,5.00,w-.27,5.38); t_=F.mask(lambda d: sline(d,'SMOKING KILLS',5.63,5.285,.305,'center',.012)); F.ink(np.clip(b_-t_,0,1),WT,.45)
         F.ink(F.mask(lambda d:text(d,'LONG HOLDER FILTER',px,py,.172,'serif','center',.06)),WT,.42); cigart(F,px+.05,py+.50,wc)
-        F.ink(titlemask(F,'DIMITRESCU',lx,ly,.155)[0],WT,.42); F.ink(F.mask(lambda d:sline(d,'RESIDENT EVIL VILLAGE',lx,ly+.25,.115,'center',.008)),WT,.42)
+        a=np.pad(autograph(2.0),12); a=np.clip(G(a,1.8)*2.1,0,1); m=np.zeros_like(F.m); Y,X=round(ly*S-a.shape[0]/2),round(lx*S-a.shape[1]/2); m[Y:Y+a.shape[0],X:X+a.shape[1]]=a; F.ink(m,WT,.42)   # 真卡两面右下角都是那个手写标志，我们的标志是她的签名。印得小，笔画描粗一点，细的地方才不断
+        if lang=='en': F.ink(F.mask(lambda d:sline(d,'RESIDENT EVIL VILLAGE',10.42,4.50,.115,'center',.008)),WT,.42)   # 真卡英文面标志底下有一行很小的网址，日文面没有
         F.ink(bar(F,0,line-.013,w,line+.013),WT,.42); F.save(D+'card_'+lang)
 if __name__=='__main__':
     D='/tmp/v120/tex/1/'; w=sys.argv[1]

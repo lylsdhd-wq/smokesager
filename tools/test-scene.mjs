@@ -450,6 +450,19 @@ assert(box.sheets.every(o => o.visible));
   box.reset({strip:"in",note:"desk",crest:"in"}); assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
   app.pull(box.pile); await idle(); assert(app.held===box.note); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"});
   app.pull(box.pile); await idle(); assert(app.held===box.crest); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"}); assert(box.crest.position.y>box.note.position.y,"银徽页盖回最上面");
+// 自动演示：开着盖双击，银徽页、说明书、一支烟挨个拿起来，最后两张纸、存档都跟演示以前一样；合着盖双击就先转一圈再自己开盖，演完合上
+{ const twice = async () => { const [x,y] = [12,90]; pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(100); pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(); }, seen = [], note = () => { const c = app.held; if (c && seen.at(-1)!==(c.name||"烟")) seen.push(c.name||"烟"); }, play = async () => { seen.length = 0; for (let t=now; app.playing; ) { assert(now-t<40000,"演示没有停"); await frame(); note(); } await idle(); };
+  const was = pages(), kept = JSON.stringify(saved), { crest, note:leaf } = box;
+  await twice(); assert(app.playing); assert(boxKit.backB.disabled && boxKit.goB.disabled && boxKit.lighterB.disabled,"演示的时候画面上没有键"); await play();
+  assert.deepEqual(seen,[crest.name,leaf.name,"烟"]); assert(!app.held); assert.deepEqual(pages(),was); assert.equal(JSON.stringify(saved),kept,"演示不改存档"); assert(!boxKit.lighterB.disabled,"演完键就回来");
+  app.flip(false); await frame(1500); await settle(); const shut = JSON.stringify(saved), yaw = app.view.yaw;
+  await twice(); await until(() => Math.abs(app.view.yaw-yaw)>3); assert(box.hinge<.01,"先合着盖转"); await play(); await settle();
+  assert.deepEqual(seen,[crest.name,leaf.name,"烟"]); assert(box.hinge<.01,"演完自己合上"); assert.deepEqual(pages(),was); assert.equal(JSON.stringify(saved),shut);
+  app.flip(true); await frame(1500); await settle();
+  await twice(); await until(() => app.held===crest); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing,"碰一下就停"); await frame(1200); assert(app.held===crest,"停下来以后手里拿着的还在手里"); assert(!boxKit.backB.disabled); click(boxKit.backB); await idle(); assert.deepEqual(pages(),was);
+  await twice(); await until(() => app.acting); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing); await idle(); assert(app.held===crest,"正在拿的那一下先走完"); click(boxKit.backB); await idle();
+  box.reset({strip:"in",note:"desk",crest:"desk"}); await twice(); await play(); assert.deepEqual(seen,[leaf.name,crest.name,"烟"],"桌上那叠先看盖在上面的说明书"); assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"}); assert(leaf.position.y>crest.position.y);
+  box.reset(was); }
   box.reset({strip:"in",note:"desk",crest:"desk"}); app.wake(); await frame(60); }
 // 挡纸：点一下就抽走，不拿在手里。没抽走之前不能从它底下拿烟
 for (const c of app.cigs) if (!box.under(c)) { c.gone = true; c.visible = false; }

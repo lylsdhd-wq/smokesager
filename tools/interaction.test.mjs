@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { Vector3 } from "three";
 import { dragStep, isSecondTap, startPress } from "../src/gesture.js";
 import { progress, readSlots } from "../src/pack.js";
-import { planTour, sampleTour } from "../src/showcase.js";
+import { planTour, sampleTour, steadyTour } from "../src/showcase.js";
 
 const point = (x, y, t = 0, type = "touch") => ({ clientX: x, clientY: y, timeStamp: t, pointerType: type });
 test("轻点抖动按起点距离判断，不累计行程或注入惯性", () => {
@@ -95,5 +95,18 @@ test("减少动态时沿最短方向回正，600 ms 结束", () => {
     assert.ok(Math.abs(at(frames, 600).yaw - yaw) <= Math.PI);
     assert.equal(sampleTour(frames, 599, {}), false);
     assert.equal(sampleTour(frames, 600, {}), true);
+  }
+});
+
+test("扁盒只往一个方向转，经过背面时放慢，停回原来朝的那面", () => {
+  for (const yaw of [-0.42, 0, 1.3, 2.9, 3.4, -1.9, -3.1, 7.2, -9]) {
+    const rest = -0.42, frames = steadyTour({ yaw, pitch: 0.2, zoom: 1 }, rest, 0.2, false), total = frames.at(-1)[0], dir = yaw > rest ? -1 : 1, out = {};
+    let was = yaw, slow = Infinity, at = 0;
+    for (let t = 10; t <= total; t += 10) {
+      sampleTour(frames, t, out); const step = (out.yaw - was) * dir; assert.ok(step > -1e-9, "不回头");
+      if (t > 1500 && t < total - 1500 && step < slow) { slow = step; at = out.yaw; } was = out.yaw;
+    }
+    sampleTour(frames, total, out); const turns = (x) => Math.abs(x / (2 * Math.PI) - Math.round(x / (2 * Math.PI)));
+    assert.ok(turns(out.yaw - rest) < 1e-9); assert.ok(Math.abs(out.yaw - yaw) >= 2 * Math.PI - 1e-9); assert.ok(turns(at - Math.PI) < 0.06, "最慢的时候正对背面");
   }
 });
