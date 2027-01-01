@@ -6,7 +6,7 @@ await p.evaluate(() => { document.querySelector("#ui").style.opacity = 0; }); aw
 await p.evaluate(() => { for (const v of [sager.view, sager.goal]) Object.assign(v, { yaw: 0, pitch: .02, zoom: 1 }); });
 await adv(p, 1200);
 const box = await p.evaluate(() => {
-  let o; sager.scene.traverse(k => { if (k.name === "village-base") o = k; });
+  let o; sager.scene.traverse(k => { if (k.name === "coffret-base") o = k; });
   const r = document.querySelector("canvas.on").getBoundingClientRect(), at = (x, z) => { const v = o.position.clone().set(x, 1.6, z).applyMatrix4(o.matrixWorld).project(sager.cam); return [r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]; };
   const q = [at(6.2, -3.3), at(-6.2, 3.3), at(6.2, 3.3), at(-6.2, -3.3)], X = q.map(a => a[0]), Y = q.map(a => a[1]);
   return { x: Math.min(...X), y: Math.min(...Y), width: Math.max(...X) - Math.min(...X), height: Math.max(...Y) - Math.min(...Y) };
