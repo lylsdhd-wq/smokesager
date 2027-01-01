@@ -635,6 +635,12 @@ export async function mount(kit) {
   // c 插在哪、往外抽出多少：烟插在盒里，纸铺在盒口或者靠在盖子里，都按它自己的位置算
   const lair = (c) => (c.paper ? crate.spot(c, c.at || c.from) : { parent: nest.parent, p: c.home }), homeQ = (c) => lair(c).parent.getWorldQuaternion(new THREE.Quaternion()).multiply(c.paper ? new THREE.Quaternion() : c.homeQ);
   const rise = (c) => (c.paper ? V(0, (c.at || c.from) === "lid" ? -3.2 : 3.2, 0) : way.rise), slot = (c, k) => { const { parent, p } = lair(c); parent.updateWorldMatrix(true, false); return parent.localToWorld(p.clone().addScaledVector(rise(c), k)); };
+  async function clear() { // 挡纸：点一下就从开口那边抽走，不拿在手里
+    const o = crate.strip, p = o.position.clone(), free = !crate.covering; if (acting || held || o.at !== "in") return;
+    acting = true; paint(); crate.take(o); sfx.slide();
+    await run(480, (t) => { o.position.set(p.x, p.y + (free ? 1.0 * outQ(Math.min(1, t * 2.4)) : 0), p.z + 30 * t ** 2.6); o.rotation.x = free ? -0.34 * t : 0; });
+    crate.toss(); acting = false; keep(); paint();
+  }
   async function pull(c) {
     if (acting || held || c.gone) return;
     const page = c.paper, to = page ? way.PAGE : way.HOLD, home = page ? c.position.clone() : c.home;
@@ -883,7 +889,7 @@ export async function mount(kit) {
   const { backB, goB } = kit; let sparking = null;
   const draw_ = (v) => { if (v && (acting || !cg.lit)) return; cg.hold = v; if (!v) endDraw(); wake(); };
   function next() { // 盖子还在掀的时候点了不算
-    if (acting || (lidGo > 0.5 && lidAt < 0.8)) return; if (stage === 0) return unwrap(); if (stage === 1 || lidGo < 0.5) return flip(true); if (stage === 2) return rip(); if (crate?.covering) return pull(crate.covering); const left = cigs.filter((x) => !x.gone), c = crate ? left.find((x) => !crate.under(x)) || (left.length ? crate.strip : null) : left[0]; c ? pull(c) : fresh();
+    if (acting || (lidGo > 0.5 && lidAt < 0.8)) return; if (stage === 0) return unwrap(); if (stage === 1 || lidGo < 0.5) return flip(true); if (stage === 2) return rip(); if (crate?.covering) return pull(crate.covering); const left = cigs.filter((x) => !x.gone), c = crate ? left.find((x) => !crate.under(x)) : left[0]; c ? pull(c) : left.length ? clear() : fresh();
   }
   async function spark(manual = false) {
     if (zip.press) return cap(!zip.open);
@@ -1102,6 +1108,7 @@ export async function mount(kit) {
       const open = lidGo > 0.5, h = hit(e, [crate.base, crate.top, ...(open ? [...crate.sheets, ...available] : [])]), o = h?.object;
       if (stage < 3 || !open) return h ? next : null;
       if (lidAt < 0.8) return;
+      if (o === crate.strip) return clear;
       if (o?.paper) return () => pull(o);
       if (available.includes(o)) return () => pull(o);
       const near = crate.covering ? null : available.filter((c) => !crate.under(c)).map((c) => [c, Math.hypot(...off(e, c, way.CL * 0.25))]).sort((a, b) => a[1] - b[1])[0];
@@ -1202,5 +1209,5 @@ export async function mount(kit) {
       guts.visible = was[3]; lidGuts.visible = was[4]; draw();
     }
   }
-  return { change, look, pull, get crate() { return crate; }, get way() { return way; }, get tray() { return tray; }, cigs, get theme() { return th.id; }, get cfg() { return cfg; }, view, goal, cg, get live() { return live; }, renderer, scene, set, cam, haze, runs, rest, draw, wake, setStage, next, fresh, get zip() { return zip; }, get mode() { return mode; }, get stage() { return stage; }, get acting() { return acting; }, get away() { return away; }, get ready() { return ready; }, get held() { return held; }, bead, crack };
+  return { change, look, pull, clear, get crate() { return crate; }, get way() { return way; }, get tray() { return tray; }, cigs, get theme() { return th.id; }, get cfg() { return cfg; }, view, goal, cg, get live() { return live; }, renderer, scene, set, cam, haze, runs, rest, draw, wake, setStage, next, fresh, get zip() { return zip; }, get mode() { return mode; }, get stage() { return stage; }, get acting() { return acting; }, get away() { return away; }, get ready() { return ready; }, get held() { return held; }, bead, crack };
 }

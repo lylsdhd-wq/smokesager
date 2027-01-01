@@ -4,6 +4,6 @@ export const label = "八尺夫人", whole = true, sources = [], paper = "#17171
 export const LOOK = { film: "matte", amt: 0.42, base: black, tip: "theme", ring: "silver", tape: "theme" };
 export const FIXED = { brand: "CASTLE DIMITRESCU", kana: "ドミトレスク", maker: "THE HOUSE OF DIMITRESCU", tar: 6, nic: 0.6, count: 20, jan: "4906021" };
 export const COLORS = [[black, "黑"]];
-export const set = { slab: true, lamp: [0xfff5e9, 0.76, 1.4], amb: [0.234, 0.214, 0.203], beam: [0, 0, 0], smoke: [1, 0.99, 0.97] };
+export const set = { slab: true, lamp: [0xfff3e4, 0.78, 1.4], amb: [0.222, 0.203, 0.190], beam: [0, 0, 0], smoke: [1, 0.99, 0.97] };
 export const glare = 0.21, bright = [1, 0.88, 0.63], light = 0.82;
 export const dish = "goblet", lighter = "ronson";

@@ -182,24 +182,23 @@ export function buildCoffret(q, coat) {
   const crest = sheet(long, deep, crested(q.crest, [long, deep], lift), stock("white", [long, deep], 0.05, { color: 0xd9d6cf, roughness: 0.86 }), rim, 0.012);
   { const uv = crest.geometry.attributes.uv, n = crest.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) if (n.getY(i) > 0.5) uv.setXY(i, 0.5 + (uv.getX(i) - 0.5) * long / 12.05, 0.5 + (uv.getY(i) - 0.5) * deep / 5.75); } // 银徽照原来的大小，纸往外接着铺
   const note = sheet(10.95, 5.06, stock("note", [10.95, 5.06], 0.06, { map: q.cards[0], roughness: 0.5 }), stock("note", [10.95, 5.06], 0.06, { map: q.cards[1], roughness: 0.5 }), dusk, 0.010);
-  // 挡纸：压着靠开口那四支，是单独的一条，随时能拿走
+  // 挡纸：压着靠开口那四支，是单独的一条。点一下就抽走，不拿在手里；换新的一包才会再有
   const strip = sheet(long + 0.02, 2.5, stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), dusk, 0.006);
   crest.name = "coffret-crest"; note.name = "coffret-note"; strip.name = "coffret-strip";
   // 先放下的在底下。盒口里从下往上摞，盖子里从里往外靠
-  const NAMES = { strip, note, crest }, sheets = [strip, note, crest], LEVEL = { in: [neck - 0.075, neck - 0.040, neck - 0.006], lid: [h - wall - 0.045, h - wall - 0.088, h - wall - 0.131] };
-  const ACROSS = { in: (o) => (o === strip ? d / 2 - inset - FRAME - 1.27 : o === note ? 0.12 : 0), lid: (o) => (o === strip ? 1.62 : o === note ? 0.12 : 0) };
+  const sheets = [strip, note, crest], LEVEL = { in: [neck - 0.075, neck - 0.040, neck - 0.006], lid: [h - wall - 0.045, h - wall - 0.088, h - wall - 0.131] };
+  const ACROSS = { in: (o) => (o === strip ? d / 2 - inset - FRAME - 1.27 : o === note ? 0.12 : 0), lid: (o) => (o === note ? 0.12 : 0) };
   const spot = (o, where) => ({ parent: where === "lid" ? cover : bed, p: V(0, LEVEL[where][o.level], ACROSS[where](o)) });
   const aim = (o, where) => { o.at = null; o.from = where; o.level = sheets.filter((q) => q !== o && q.at === where).length; };
   const seat = (o, where) => { aim(o, where); const { parent, p } = spot(o, where); parent.add(o); o.position.copy(p); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.at = where; o.visible = true; };
   const take = (o) => { const was = o.at; o.at = null; o.from = was; for (const q of sheets) if (q !== o && q.at === was && q.level > o.level) { q.level--; q.position.y = LEVEL[was][q.level]; } };
-  const placed = (where, name) => (where?.[name] === "lid" ? "lid" : "in");
   // 二十支：上下两层，每层十支挨着。银嘴朝上，印字朝外，往开口那边偏一点
   const tilt = 24 * PI / 180, laid = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, Math.sin(tilt), -Math.cos(tilt)), V(1, 0, 0), V(0, -Math.cos(tilt), -Math.sin(tilt))));
   const homes = slimHomes().map(({ layer, y, z }, i) => ({ p: V(0, TOP + y, z), row: layer, col: i % SLIM.PER_ROW }));
   const film = wrapping(BOX); bed.add(film.root);
   let hinge = 0;
   const moveLid = (t) => { hinge = t; pivot.rotation.x = -t * OPEN; };
-  const show = (open) => { inner.visible = open; for (const o of sheets) if (o.at) o.visible = open; };
+  const show = (open) => { inner.visible = open; for (const o of sheets) if (o.at) o.visible = open && o.at !== "out"; };
   const out = {
     root, bed, base, top, sheets, strip, crest, note, film, homes, laid, lift, coat, moveLid, seat, spot, aim, take, show,
     get hinge() { return hinge; },
@@ -209,9 +208,11 @@ export function buildCoffret(q, coat) {
     hides(c) { return crest.at === "in" || out.under(c); }, // 整支被纸盖住的烟：不用画
     under(c) { return strip.at === "in" && c.home.z > d / 2 - inset - FRAME - 2.55; },
     reset(where) { for (const o of sheets) o.at = null; // 平时从下到上是挡纸、说明书、银徽页；靠在盖子上的反过来，先拿走的在里面
-      for (const k of ["strip", "note", "crest"]) if (placed(where, k) === "in") seat(NAMES[k], "in");
-      for (const k of ["crest", "note", "strip"]) if (placed(where, k) === "lid") seat(NAMES[k], "lid"); film.reset(); film.root.visible = false; },
-    get pages() { return Object.fromEntries(Object.entries(NAMES).map(([k, o]) => [k, o.at === "lid" ? "lid" : "in"])); },
+      const two = [[note, "note"], [crest, "crest"]];
+      if (where?.strip === "out") out.toss(); else seat(strip, "in");
+      for (const [o, k] of two) if (where?.[k] !== "lid") seat(o, "in"); for (const [o, k] of two.reverse()) if (where?.[k] === "lid") seat(o, "lid"); film.reset(); film.root.visible = false; },
+    toss() { strip.at = "out"; strip.visible = false; strip.rotation.set(0, 0, 0); }, // 挡纸扔掉了
+    get pages() { const where = (o) => (o.at === "lid" ? "lid" : "in"); return { strip: strip.at === "out" ? "out" : "in", note: where(note), crest: where(crest) }; },
     drop() {
       root.removeFromParent(); const done = new Set();
       for (const o of sheets) o.removeFromParent();

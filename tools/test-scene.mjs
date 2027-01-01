@@ -429,15 +429,12 @@ await until(() => app.mode==="pack" && !app.acting);
 assert(app.crate===box && box.base.geometry===shell,"抽完回来不能重建盒子");
 assert.deepEqual(pages(),{strip:"in",note:"lid",crest:"lid"});
 assert(box.sheets.every(o => o.visible));
-// 挡纸随时能拿走，也能放回去；没拿走之前不能从它底下抽烟
-app.pull(box.strip); await idle(); assert(app.held===box.strip,"挡纸拿得起来");
-click(boxKit.backB); await idle(); assert.equal(pages().strip,"in");
+// 挡纸：点一下就抽走，不拿在手里。没抽走之前不能从它底下拿烟
 for (const c of app.cigs) if (!box.under(c)) { c.gone = true; c.visible = false; }
 const pressed = app.cigs.filter(c => !c.gone); assert.equal(pressed.length,8,"挡纸压着两层各四支");
-await step(); assert(app.held===box.strip,"外面的抽完了，先拿开挡纸");
-click(boxKit.goB); await idle(); assert.equal(pages().strip,"lid");
-await step(); assert(pressed.includes(app.held),"拿开以后才抽得到底下的烟");
-click(boxKit.backB); await idle();
+await step(); assert(!app.held,"挡纸不拿在手里"); assert.equal(pages().strip,"out"); assert(!box.strip.visible,"抽走就没了");
+await step(); assert(pressed.includes(app.held),"挡纸走了才抽得到底下的烟");
+click(boxKit.backB); await idle(); assert.equal(pages().strip,"out","放回烟，挡纸也不会自己回来");
 for (const c of app.cigs) { c.gone = true; c.visible = false; }
 await step(); assert.equal(app.stage,0,"新的一包是封着的");
 await step(); await step(); await frame(1500); await settle();
