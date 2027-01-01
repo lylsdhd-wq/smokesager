@@ -359,7 +359,7 @@ export async function mount(kit) {
   const gaze = (open) => way.gaze[open ? "open" : "shut"];
   const stance = (open) => (way.gaze ? [gaze(open)[2], way.eye.pitch] : [-0.42, open ? 0.42 : 0.13]), face = (open) => { const [y, p] = stance(open), round = 2 * Math.PI; goal.yaw = y + Math.round((view.yaw - y) / round) * round; goal.pitch = p; if (way.gaze) { glide = true; vel.yaw = vel.pitch = 0; } }; // 盒子停下来时朝哪、镜头往下看多少
   // 慢慢起步、慢慢停，中途换目标也不会顿一下。glide：这一下是我们带着转的，手一碰就交还给手
-  let glide = false; const coast = {}, soft = (o, n, to, dt, w = 5.6) => { const d = o[n] - to, v = coast[n] || 0, c = v + w * d, e = Math.exp(-w * dt); o[n] = to + (d + c * dt) * e; coast[n] = (v - w * c * dt) * e; if (Math.abs(o[n] - to) + Math.abs(coast[n]) > 0.002) return true; o[n] = to; coast[n] = 0; return false; };
+  let glide = false, homing = false; const coast = {}, boxed = () => way.gaze && (mode === "pack" || homing), soft = (o, n, to, dt, w = 5.6) => { const d = o[n] - to, v = coast[n] || 0, c = v + w * d, e = Math.exp(-w * dt); o[n] = to + (d + c * dt) * e; coast[n] = (v - w * c * dt) * e; if (Math.abs(o[n] - to) + Math.abs(coast[n]) > 0.002) return true; o[n] = to; coast[n] = 0; return false; };
   let mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, lidAim = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
   const cg = { lit: false, stubbing: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
   const turned = { yaw: 0, pitch: 0 };
@@ -372,7 +372,7 @@ export async function mount(kit) {
   const run = (ms, fn, done, delay = 0) => new Promise((ok) => { runs.add({ t: -delay, ms: calm ? Math.min(ms, 120) : ms, fn, done: () => { done?.(); ok(); } }); wake(); }), wait = (ms) => run(ms, () => {});
   const want = () => { // 要把多大一块装进画面（厘米）、对准哪
     const c = Math.cos(view.pitch);
-    if (way.gaze && mode === "pack") { const [h, w] = gaze(lidGo > 0.5); return { h, w, x: way.eye.x, y: way.eye.y }; }
+    if (boxed()) { const [h, w] = gaze(lidGo > 0.5); return { h, w, x: way.eye.x, y: way.eye.y }; }
     if (mode === "smoke") return !cg.shown && zip?.stand ? zip.stand.frame : cg.lit || cg.shown ? way.smoke : { h: 13.4, w: 8.6, x: 0.3, y: 2.0 };
     if (mode === "lighter" && zip.frame) { const f = zip.open ? zip.frame.open : zip.frame.shut; return { h: f.h, w: f.w, x: f.x, y: (GROUND + zip.size.h / 2) * c + f.y }; }
     if (mode === "lighter") return zip.open ? { h: 11.2, w: 9, x: -0.7, y: (GROUND + LH / 2) * c + 1.1 } : { h: 8.6, w: 6.4, x: 0, y: (GROUND + LH / 2) * c };
@@ -422,7 +422,7 @@ export async function mount(kit) {
     const g = want(), q = shot.h ? 1 - Math.exp(-dt / 260) : 1;
     // 盒盖打开后重心偏向背面，环绕时横移要跟上转角，否则边缘会出画。
     if (tour && lidGo) shot.x = g.x;
-    for (const n in shot) { if (way.gaze && mode === "pack" && q < 1) { if (soft(shot, n, g[n], dt / 1000)) on = true; continue; } coast[n] = 0; const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
+    for (const n in shot) { if (boxed() && q < 1) { if (soft(shot, n, g[n], dt / 1000)) on = true; continue; } coast[n] = 0; const d = g[n] - shot[n]; if (Math.abs(d) > 0.002) { shot[n] += d * q; on = true; } else shot[n] = g[n]; }
     if (Math.abs(dimGo - dim) > 0.002) { dim += (dimGo - dim) * (1 - Math.exp(-dt / 320)); on = true; } else dim = dimGo;
     if (zip?.flow && zip.group.visible) zip.flow(calm ? 0 : now());
     if (smoulder(dt, dt / 1000)) on = true;
@@ -821,7 +821,8 @@ export async function mount(kit) {
   // 缸、烟蒂、灰一起往左滑走，烟盒滑回来
   async function leave(settle) {
     if (dead) return; mood(0); sfx.packGlide();
-    const g = live.group, go = [tray, g, soot, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; if (way.gaze) face(true); else goal.pitch = 0.42; acting = false; paint(); keep();
+    if (way.gaze) { homing = true; face(true); } // 杯子一让开镜头就跟着回到盒子跟前，一趟走完，不等盒子停了再动
+    const g = live.group, go = [tray, g, soot, ...bits.filter((b) => b.visible)].map((o) => [o, o.position.x]); await run(620, (t) => { const e = ease(t); away = 1 - e; for (const [o, x0] of go) o.position.x = x0 - 11 * e; crumbs.dx = 11 * e; crumbs.step(0, 1); settle?.(); }); g.visible = tray.visible = soot.visible = false; soot.material.opacity = 0; crumbs.clear(); for (const b of bits) b.visible = false; cg.shown = false; haze.clear(); mode = "pack"; homing = false; if (!way.gaze) goal.pitch = 0.42; acting = false; paint(); keep();
   }
   // 灭在酒里：抬到杯口上面，顺着杯壁一下按进酒里，哧一声就松手，烟靠在杯沿上。不捻，不来回晃。
   async function dunk() {
