@@ -35,6 +35,13 @@ export function planTour({ yaw, pitch, zoom }, open, calm) {
   ];
 }
 
+// 双击扁盒：镜头不动，盒子自己慢慢转一整圈，停回原来朝的那面。
+export function steadyTour({ yaw, pitch, zoom }, rest, tilt, calm) {
+  const dir = yaw > rest ? -1 : 1, end = rest + dir * (Math.floor(Math.abs(yaw - rest) / (2 * PI)) + (calm ? 0 : 1)) * 2 * PI;
+  return calm ? [[0, yaw, pitch, zoom], [600, rest + Math.round((yaw - rest) / (2 * PI)) * 2 * PI, tilt, 1]]
+    : [[0, yaw, pitch, zoom], [1800, yaw + (end - yaw) * 0.25, tilt, 1], [5400, yaw + (end - yaw) * 0.78, tilt, 1], [7000, end, tilt, 1]];
+}
+
 // 同向的相邻段共用速度（两侧斜率的调和平均），反向处才停，避免过冲。
 function slope(frames, k, axis) {
   if (k === 0 || k === frames.length - 1) return 0;
