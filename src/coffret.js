@@ -250,11 +250,11 @@ function lining(sign) {
 
 /* 烟支。银嘴、烫字、黑杆都要有一道柔光才立得起来；光收窄、两边压暗，六毫米粗也不显胖 */
 export function slender(m) {
-  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.twirl = { value: 0 }; // 烟纸那一截绕着转多少，点着的那支用
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey; m.twirl = { value: 0 }; // 烟纸那一截绕着转多少，点着的那支用。分界线上挨着两圈点，只转烟纸那一圈；滤嘴那圈也跟着转的话，银环和家徽会被扯成一团
   m.onBeforeCompile = (s, r) => {
     was.call(m, s, r); s.uniforms.uSoft = softbox; s.uniforms.uTwirl = m.twirl; const grain = "if (sv > .02) {"; if (!s.fragmentShader.includes(grain)) throw Error("细烟：银砂的写法变了");
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTwirl;").replace("#include <uv_vertex>", `#include <uv_vertex>
- if (uv.y < ${(SLIM.SEAM / SLIM.CL).toFixed(5)}) { vMapUv.x += uTwirl; vMetalnessMapUv.x += uTwirl; vRoughnessMapUv.x += uTwirl; vBumpMapUv.x += uTwirl; }`);
+ if (uv.y < ${((SLIM.SEAM - 0.0005) / SLIM.CL).toFixed(7)}) { vMapUv.x += uTwirl; vMetalnessMapUv.x += uTwirl; vRoughnessMapUv.x += uTwirl; vBumpMapUv.x += uTwirl; }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uSoft;")
       .replace(grain, `sv *= vMapUv.y < ${(1 - SLIM.TIP / SLIM.CL).toFixed(4)} ? .16 : .42; ${grain}`) // 银嘴是哑银，只留一点点砂；银字多留些
       .replace("#include <lights_fragment_maps>", `
