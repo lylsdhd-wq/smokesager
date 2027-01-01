@@ -1,4 +1,4 @@
-"""把 box/、ready/ 里定稿的大图缩成装进应用的贴图。python3 package.py 全部重做；后面加 walls、sheets、smokes 只做一样。
+"""把 box/、ready/ 里定稿的大图缩成装进应用的贴图。python3 package.py 全部重做；后面加 walls、sheets、rose、smokes 只做一样。
 
 桌子在 stone.py，大厅背景和大厅的灯在 rooms.py（hall、light）。env-m.webp 是打火机和酒杯自己的光，跟着它们保留，不在这里重做。
 """
@@ -66,6 +66,19 @@ def sheets():
         save(name, im.resize([round(d * k) for d in im.size], RESAMPLE).point(lambda v: min(255, v * gain)).convert('RGB'), q)
 
 
+def rose():  # 挡纸下角的一丛黑玫瑰：哪里上亮油、多厚。原图一边的叶子是被切断的，断口摆在纸边外面
+    w, h = 320, 1536
+    im = Image.open(HERE / 'rose-carved.webp').convert('RGBA').transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    wide = round(w * .98)
+    tall = round(wide * im.height / im.width)
+    strip = Image.new('RGBA', (w, h))
+    strip.paste(im.resize((wide, tall), RESAMPLE), (round(w * .70 - wide / 2), round(h * .90 - tall / 2)))
+    a = np.asarray(strip, np.float32) / 255
+    tone = ((a[..., :3] @ np.float32([.3, .59, .11])) / .55).clip(0, 1) ** .8
+    oil = a[..., 3] * (.10 + .90 * tone)
+    save('rose-gloss', Image.fromarray(np.uint8(oil.clip(0, 1) * 255 + .5)).rotate(-90, expand=True).convert('RGB'), 88)  # 贴图里纸是横着的
+
+
 def smokes():
     for name, size in SMOKES.items():
         save(name, Image.open(HERE / 'ready' / f'{name}.webp').convert('RGB').resize(size, RESAMPLE), 92)
@@ -73,7 +86,7 @@ def smokes():
 
 if __name__ == '__main__':
     OUT.mkdir(exist_ok=True)
-    jobs = {f.__name__: f for f in (walls, sheets, smokes)}
+    jobs = {f.__name__: f for f in (walls, sheets, rose, smokes)}
     for name in sys.argv[1:] or jobs:
         jobs[name]()
     print('village', sum(f.stat().st_size for f in OUT.iterdir()) // 1024, 'KiB')

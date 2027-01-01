@@ -21,7 +21,7 @@ export async function loadCoffret(U, th, { box, cig }) {
   const [skin, inside, crest, cards, side, stone] = await gather([
     box ? gather(SKIN.flatMap((n) => [art(n), U.planes(n + "-d").then(edgeClamp)])) : null,
     box ? data("sign") : null,
-    box ? gather([art("flap"), data("flap-p")]) : null,
+    box ? gather([art("flap"), data("flap-p"), data("rose-gloss")]) : null,
     box ? gather([art("card-jp"), art("card-en")]) : null,
     cig ? gather(["c", "f", "h"].map(slim)) : null,
     box ? color("stone", { srgb: false }) : null,
@@ -79,6 +79,19 @@ function dish(high, out, floor) {
 
 /* 纸。正反两面各印各的，边上看得见一线纸的厚度；中间微微拱着，光才会在上面慢慢过去 */
 const THICK = 0.034;
+function varnished(m, pattern) { // 黑纸上局部上亮油：正着看是黑的，侧一点才浮出来
+  const was = m.onBeforeCompile, key = m.customProgramCacheKey;
+  m.onBeforeCompile = (s, r) => {
+    was.call(m, s, r); s.uniforms.uOil = { value: pattern };
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vOil;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvOil = uv;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D uOil; varying vec2 vOil;")
+      .replace("#include <opaque_fragment>", `{ float oil = texture2D(uOil, vOil).r; vec3 E = normalize(vViewPosition), N = normalize(normal), R = reflect(-E, N); float glance = 1. - clamp(dot(N, E), 0., 1.), sheen = smoothstep(-.55, .75, R.y + .55 * R.x);
+ outgoingLight += vec3(.96, .97, 1.) * oil * oil * (.050 + .100 * sheen + .060 * glance) * uSoft; }
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => key.call(m) + "-varnish"; return m;
+}
+
 function sheet(w, d, front, back, edge, bow) {
   const g = new THREE.BoxGeometry(w, THICK, d, 28, 1, 16), { position: p, normal: n, uv } = g.attributes;
   const lift = (x, z) => bow * ((1 - (2 * x / w) ** 2) + 0.35 * (1 - (2 * z / d) ** 2) + 0.16 * Math.sin(x * 0.9 + z * 0.6));
@@ -183,7 +196,7 @@ export function buildCoffret(q) {
   { const uv = crest.geometry.attributes.uv, n = crest.geometry.attributes.normal; for (let i = 0; i < uv.count; i++) if (n.getY(i) > 0.5) uv.setXY(i, 0.5 + (uv.getX(i) - 0.5) * long / 12.05, 0.5 + (uv.getY(i) - 0.5) * deep / 5.75); } // 银徽照原来的大小，纸往外接着铺
   const note = sheet(10.95, 5.06, stock("note", [10.95, 5.06], 0.06, { map: q.cards[0], roughness: 0.5 }), stock("note", [10.95, 5.06], 0.06, { map: q.cards[1], roughness: 0.5 }), dusk, 0.010);
   // 挡纸：压着靠开口那四支，是单独的一条。点一下就抽走，不拿在手里；换新的一包才会再有
-  const strip = sheet(long + 0.02, 2.5, stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), dusk, 0.006);
+  const strip = sheet(long + 0.02, 2.5, varnished(stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), q.crest[2]), stock("strip", [long + 0.02, 2.5], 0.07, { color: 0x151517, roughness: 0.82 }), dusk, 0.006);
   crest.name = "coffret-crest"; note.name = "coffret-note"; strip.name = "coffret-strip";
   // 先放下的在底下。盒口里从下往上摞，盖子里从里往外靠
   const sheets = [strip, note, crest], LEVEL = { in: [neck - 0.075, neck - 0.040, neck - 0.006], lid: [h - wall - 0.045, h - wall - 0.088, h - wall - 0.131] };
