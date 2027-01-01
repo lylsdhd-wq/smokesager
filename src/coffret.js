@@ -84,7 +84,7 @@ function collar() {
 }
 
 /* 纸。正反两面各印各的，边上看得见一线纸的厚度；中间微微拱着，光才会在上面慢慢过去 */
-const THICK = 0.034;
+const THICK = 0.034, SLIP = 0.018; // 两张塑料页多厚；挡纸是薄纸，要在烟和说明书当中那道缝里躺得下
 // 挡纸：黑纸上局部上亮油，正着看是黑的，侧一点才浮出来。松开的那道边露着一丝纸芯，折痕上零零星星磨白。tall：平躺的一半有多宽
 function varnished(m, pattern, tall) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey;
@@ -131,9 +131,9 @@ function sheet(w, d, front, back, edge, bow) {
 /* 挡纸：一张纸折成两半。一半平躺着压住靠开口那几支烟，到盒壁前面折下去，另一半竖着插在烟和盒壁中间，照 real/strip.jpg
    原点在平躺那一半的正中。lean：折痕没压死，平躺的一半会自己弹起来多少；bend：折了多少，在盒里是直角，抽出来就松开一点 */
 function folded(w, top, tuck, front, back, edge) {
-  const L = top + tuck, R = 0.10, g = new THREE.BoxGeometry(w, THICK, L, 24, 1, 44), { position: p, normal: n, uv } = g.attributes, P0 = p.array.slice(), N0 = n.array.slice();
+  const L = top + tuck, R = 0.10, g = new THREE.BoxGeometry(w, SLIP, L, 24, 1, 44), { position: p, normal: n, uv } = g.attributes, P0 = p.array.slice(), N0 = n.array.slice();
   for (let i = 0; i < p.count; i++) { const x = P0[i * 3] / w + 0.5, ny = N0[i * 3 + 1]; if (ny) uv.setXY(i, ny > 0 ? x : 1 - x, 1 - (P0[i * 3 + 2] + L / 2) / top); }
-  const o = new THREE.Mesh(g, [edge, edge, front, back, edge, edge]), N = 90, Y = new Float32Array(N + 1), Z = new Float32Array(N + 1), A = new Float32Array(N + 1); o.paper = true; o.size = [w, top]; o.lean = 0.008; o.bend = PI / 2;
+  const o = new THREE.Mesh(g, [edge, edge, front, back, edge, edge]), N = 90, Y = new Float32Array(N + 1), Z = new Float32Array(N + 1), A = new Float32Array(N + 1); o.paper = true; o.size = [w, top]; o.lean = 0; o.bend = PI / 2;
   let was = "";
   o.flex = (a, b, c) => {
     const key = [a, b, c, o.lean, o.bend].map((v) => v.toFixed(4)).join(); if (key === was) return; was = key;
@@ -291,8 +291,8 @@ export function buildCoffret(q) {
   // 挡纸：平躺的一半压着靠开口那四支，折下去的一半插在盒壁里面。点一下就抽走，不拿在手里；换新的一包才会再有
   const STRIP = 2.5, strip = folded(long + 0.02, STRIP, 1.1, varnished(stock("strip", [long + 0.02, STRIP], 0.07, { color: 0x151517, roughness: 0.82 }), q.crest[2], STRIP), stock("strip", [long + 0.02, STRIP], 0.07, { color: 0x151517, roughness: 0.82 }), new THREE.MeshStandardMaterial({ color: 0x8e8d8a, roughness: 0.8 }));
   crest.name = "coffret-crest"; note.name = "coffret-note"; strip.name = "coffret-strip";
-  // 先放下的在底下。盒口里从下往上摞，盖子里从里往外靠
-  const sheets = [strip, note, crest], LEVEL = [neck - 0.075, neck - 0.040, neck - 0.006], across = (o) => (o === strip ? d / 2 - inset - FRAME - STRIP / 2 - 0.02 : o === note ? 0.12 : 0);
+  // 先放下的在底下，从下往上是挡纸、说明书、银徽页，说明书整张盖在挡纸上面。盖子里从里往外靠
+  const sheets = [strip, note, crest], LEVEL = [neck - 0.115, neck - 0.040, neck - 0.006], across = (o) => (o === strip ? d / 2 - inset - FRAME - STRIP / 2 - 0.02 : o === note ? 0.12 : 0);
   // 玩够了就搁在桌上靠近人的地方，画面里只露一个角。次序固定：银徽页垫在底下，说明书盖在上面，转开一个角度，两张各露各的角。desk 由场景挂到桌面上
   const desk = new THREE.Group(), FLAT = new THREE.Quaternion(), LAID = new Map([[crest, [-5.9, 14.5, 1.06, 0.08]], [note, [-6.1, 15.8, 0.80, 0.13]]]), CURL = { crest: [0.05, 0.07, 0.04], note: [0.05, 0.08, -0.04] };
   const shades = new Map([[crest, shade(long, deep)], [note, shade(10.95, 5.06)]]); desk.add(...shades.values());
@@ -325,12 +325,16 @@ export function buildCoffret(q) {
       film.reset(); film.root.visible = false; },
     // 每一帧：纸自己晃，影子跟着走，落在桌上或者叠在底下的那张纸上。返回还动没动
     breathe(dt) { let on = false;
-      { const lean = strip.at !== "in" ? strip.lean : out.covering || sheets.some((o) => o !== strip && o.near) ? 0.008 : 0.075, d = lean - strip.lean; if (Math.abs(d) > 0.0004) { strip.lean += d * (1 - Math.exp(-dt / 0.11)); on = true; } } // 上面的纸拿走了，它就自己弹起来一点
+      if (strip.at === "in") { // 上面没东西压着，挡纸自己弹起来一点；有纸要放下来，它就让着那张纸，先被压平，不从纸里穿出去
+        let room = out.covering ? 0 : 0.075; const edge = strip.position.z - STRIP / 2;
+        for (const o of sheets) if (o !== strip && !o.at && o.from === "in") { bed.worldToLocal(o.getWorldPosition(AT)); ON.set(0, 1, 0).applyQuaternion(bed.getWorldQuaternion(WAS).invert().multiply(o.getWorldQuaternion(TURN))); if (Math.abs(ON.y) > 0.3) room = Math.min(room, Math.max(0, (AT.y - ON.z / ON.y * (edge - AT.z) - neck) / 3)); }
+        const d = room - strip.lean; if (d < 0 && !out.covering) { strip.lean = room; on = true; } else if (Math.abs(d) > 0.0004) { strip.lean += d * (1 - Math.exp(-dt / 0.11)); on = true; }
+      }
       for (const o of sheets) { const loose = !o.at; o.near = loose && o.from === "in" && bed.worldToLocal(o.getWorldPosition(AT)).y < neck + (o === strip ? 0.12 : 0.35); if (o === crest) rim.color.copy(CORE[o.at === "in" || o.near ? 0 : 1]); if (o.visible && o.sway(dt, loose, o.at === "desk" ? CURL[o === crest ? "crest" : "note"] : null)) on = true;
         const s = shades.get(o); if (!s) continue; desk.worldToLocal(o.getWorldPosition(AT)); s.visible = o.at !== "in" && AT.y < 6 && AT.z > 4; if (!s.visible) continue;
         s.position.set(AT.x, Math.max(0.012, ...sheets.map((q) => (q !== o && q.at === "desk" && q.high < (o.high || 0) ? q.high + 0.035 : 0))), AT.z); s.material.uniforms.uUp.value = Math.max(0, AT.y - 0.08); ON.set(1, 0, 0).applyQuaternion(desk.getWorldQuaternion(WAS).invert().multiply(o.getWorldQuaternion(TURN))); s.rotation.y = Math.atan2(-ON.z, ON.x); }
       return on; },
-    toss() { strip.at = "out"; strip.visible = false; strip.rotation.set(0, 0, 0); strip.lean = 0.008; strip.bend = PI / 2; }, // 挡纸扔掉了
+    toss() { strip.at = "out"; strip.visible = false; strip.rotation.set(0, 0, 0); strip.lean = 0; strip.bend = PI / 2; }, // 挡纸扔掉了
     get pages() { const where = (o) => (o.at === "desk" ? "desk" : "in"); return { strip: strip.at === "out" ? "out" : "in", note: where(note), crest: where(crest) }; },
     drop() {
       root.removeFromParent(); desk.removeFromParent(); const done = new Set();
