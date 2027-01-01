@@ -1,10 +1,10 @@
 # 八尺夫人（生化危机 8）
 
-120s 那盒。盒子和细烟 2027-01-01 定稿，还没装进应用。烟灰缸和打火机没开工。元梁定了什么、怎么装，看《交接手册》里「八尺夫人」那一段；尺寸和写法看根目录的《120s规格》。
+120s 那盒。应用已接入 2027-01-01 定稿的横盒、细烟、两层纸托，以及银十字酒杯和 Ronson Crown。元梁定了什么、怎么装，看《交接手册》里「八尺夫人」那一段；尺寸和写法看根目录的《120s规格》。
 
 **形状和贴图都做好了，直接拿去用，别重画。** 烟和纸托在 `ready/`，盒子在 `box/`。元梁原话：「把现成的喂到小 GPT 嘴里，要不然他老是给我乱做」。
 
-**先看图再动手。** 元梁说过很多遍：不要把图总结成文字，再照着文字做。做哪一面，就把 `real/` 里的真盒照片和 `final/` 里的定稿图摆在一起，照着图改。定稿图里的桌子不算，桌面要重做。
+**先看图再动手。** 元梁说过很多遍：不要把图总结成文字，再照着文字做。做哪一面，就把 `real/` 里的真盒照片和 `final/` 里的定稿图摆在一起，照着图改。桌面以 `table-candle.jpg`、`table-room.jpg` 和 `table-room-2.jpg` 为准。
 
 ## final 定稿图
 
@@ -28,12 +28,12 @@
 | `side-open` | 开口那条长边。上面 0.82 是盖子，下面 0.78 是盒身 | 12.4 × 1.6 |
 | `side-hinge` | 合页那条长边，分法一样 | 12.4 × 1.6 |
 | `end-tip`、`end-logo` | 银烟嘴那头、点火那头，分法一样 | 6.6 × 1.6 |
-| `flap` | 黑纸片正面。背面是白纸，什么都不印 | 12.05 × 5.75 |
-| `card-jp`、`card-en` | 塑料说明卡两面 | 印张 11.9 × 5.5，放进盒里缩到 10.95 × 5.06 |
+| `flap` | 银徽页正面。白背留空 | 12.05 × 5.75 |
+| `card-jp`、`card-en` | 日英说明页两面 | 印张 11.9 × 5.5，放进盒里缩到 10.95 × 5.06 |
 | `cig` | 烟支摊平，左边是点火那头，印字跨在上下两条边上。应用用 `ready/` 里转好方向的那套 | 12 × 1.32（一圈） |
-| `table` | 桌面，质感没对，要重做，只当占位 | 60 × 45 |
+| `table` | 早期占位，应用不再读取 | 60 × 45 |
 
-黑纸片和说明卡没有高低图。黑纸片粗糙度 0.5 上下，银牌 0.42；说明卡是塑料，0.33，会弯、会反光。
+两张独立的薄塑料页都能弯，表面有柔和的哑光。银徽页的黑面粗糙度约 0.59，银牌保留 0.42。日英说明页两面均为 0.56。
 
 ## src 画它们的脚本
 
@@ -43,14 +43,34 @@
 - `hide.py` 皮子和银角，`press.py` 烫银和压白字，`title.py` 从字母表里取字
 - `scene.py` 盒子、细烟、纸托的结构和尺寸，`shots.py` 灯和机位，`flat.py` 展开图
 
+## 应用资源与检查
+
+- [日版开箱逐层依据和尺寸](../../120s规格.md)。`src/sleeve.js` 沿盒皮的圆角贴膜，拆封带压在正面银线上。只有已滑出盒沿的部分能自由卷曲。其他竖盒的膜仍由 `src/look.js` 处理。
+- `src/folio.js` 按开箱实拍把银徽页和日英说明页分成两张散页。点一下拿起，拖动旋转，松手停住，轻点翻面。点「放回」回盒，点「放下」才落桌。两张纸都能从桌上重新拿起。说明页的装盒尺寸取自 `src/shots.py`。
+- `stone.py` 从烛台实拍的桌芯取石花，屏蔽烛台、阴影和金边。`src/stone.js` 用同一块石面处理柔和倒影、磨损和接触阴影。远景取自城堡大厅原图 `hall.jpg`，与其他主题共用 `tools/sky.py` 的圆光圈虚化，输出 1280 × 956。金属环境光单独从原图计算。
+- 手动灭烟与自然燃尽共用触酒动作。烟斗先提过杯口再落桌。`src/holder.js` 按剩下的长度居中，用银环和银嘴根部的两道棱接触桌面，停在两张纸之间。拿起新烟又放回，桌上的烟斗仍在。点燃下一支、换盒、切换主题或重新载入后清除。
+- `src/rack.js` 直接调用 `ready/slim.js`。盒内、手中和点燃后共用定稿的烟身和棉芯。`src/cig.js` 在银嘴段限制小尺寸渲染时额外增加的粗糙度，保留拉丝反光。纸托在 `src/folio.js`，点着上层最后一支才自动换托。上层中心离底 1.09 cm，下层 0.59 cm。
+- 酒杯优先对准 `goblet-*.jpg` 中能看到的部分。手套挡住的托底、垂珠和柄上花纹按元梁补的四面图延续。银托、杯身、酒液分件。酒量按旧液面以下的内壁体积减半，含弯月面约 16.31 ml。生成器算出的高度同时供酒面、落灰和湿熄使用。
+- `goblet.py` 根据参考机位和截面标定尺寸，调用 `goblet_mesh.py` 在 Blender 中建模。银饰按 `goblet_chasing.py` 的曲线走向起伏，`goblet_capture.py` 排除手套和遮挡面并采样银面。应用读取 `goblet.bin` 和 `goblet-silver.webp`。文件解包后保留全部量化顶点和纹理通道。
+- 打火机的结构和验证见 [ronson.md](ronson.md)。日常只改应用代码时，执行下面最后两条。重做资源用 Python 3、NumPy、SciPy、Pillow、OpenCV 和 Blender 4.3，在项目根目录运行。
+
+```sh
+python3 tools/village/package.py paper setting stone
+python3 tools/village/goblet.py --blend /tmp/village-goblet.blend
+blender -b /tmp/village-goblet.blend --python-exit-code 1 --python tools/village/check_goblet.py -- --strict
+blender -b /tmp/village-goblet.blend --python-exit-code 1 --python tools/village/check_goblet.py -- --strict --quantized
+npm --prefix tools run bundle
+npm --prefix tools test
+```
+
 ## real 真盒照片
 
 日版卡比龙总裁黑盒，元梁给的。只认单盒，印着 200/20s 的是整条的外盒，别拿来量。
 
 - `front`、`back`、`open` 正面、背面、打开
 - `side-open`、`side-hinge`、`end-logo`、`end-tip` 四条侧边（`side-hinge`、`end-logo` 是银色款，位置一样）
-- `flap`、`flap-hinge` 黑纸片连在合页那边；`flap-up` 掀起来背面是白的
-- `card-jp` 说明卡压在烟上，`card-en` 英文那面，`card-plastic` 看得出是塑料
+- `flap`、`flap-hinge` 是银徽页在盒内和拿起时的照片，`flap-up` 能看到白背。
+- `card-jp` 日文面朝上放在烟支上，`card-en` 英文面，`card-plastic` 拿在手中的样子。
 
 ## 素材
 
@@ -59,9 +79,9 @@
 - 家徽：`crest-silver` 银（用在正面），`crest-bronze` 古铜，都是透明底；`crest-tile` 菱形浮雕牌，透明底（用在背面和黑纸片，调成亮银）
 - 书皮：`book` 黑皮压花，银包角。银角的形状从这里来；皮子照 `glove` 她的手套
 - 烟杆：`holder`，第一版烟支照它分的段，后来换成了细烟。银环和银嘴照的是她手里那根（`glove`）
-- 桌子：`table-candle` 烛台底下的圆桌，桌面最清楚，重做桌面先看它；`table-room`、`table-room-2` 同一种桌子在暗处；`table`、`table-2`、`table-3` 早先的几张。只要桌面，不要金边
+- 桌子：`table-candle` 烛台底下的圆桌，桌面最清楚；`table-room`、`table-room-2` 同一种桌子在暗处；`table`、`table-2`、`table-3` 早先的几张。只要桌面，不要金边
 - 房间：`room`、`room-bright` 夫人的房间，同一个角度一暗一亮
-- 烟灰缸：`goblet-*` 银十字红玻璃酒杯，元梁定了拿它做烟灰缸。`front`、`front-2` 正面，`side` 侧面，`back`、`back-2` 背面的圆章，`quarter` 斜上方，`top`、`top-2` 从上往里看
+- 酒杯 `goblet-*` 用于接灰和触酒熄灭。`front`、`front-2` 正面，`side` 侧面，`back`、`back-2` 背面的圆章，`quarter` 斜上方，`top`、`top-2` 从上往里看
 - 打火机：`lighter` Ronson 镀银桌面打火机，元梁定了照它做
 - 场景：`hall` 城堡大厅的吊灯
 - 标志：`logo` 透明底，`logo-dark` 带黑影

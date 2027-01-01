@@ -10,6 +10,7 @@ button, input { font: inherit; color: inherit; }
 [data-theme="ryu"] #stage { background-image: url("__POSTER_RYU__"); }
 [data-theme="ds"] #stage { background-image: url("__POSTER_DS__"); }
 [data-theme="va"] #stage { background-image: url("__POSTER_VA__"); }
+[data-theme="village"] #stage { background-image: url("__POSTER_VILLAGE__"); }
 [data-theme="lucy"] #stage { background-image: url("__POSTER_LUCY__"); }
 .live body:not(.loading) #stage { background-image: none !important; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s var(--ease); }

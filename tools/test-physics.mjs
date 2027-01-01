@@ -6,7 +6,7 @@ import { build } from "esbuild";
 const { outputFiles } = await build({
   stdin: { resolveDir: fileURLToPath(new URL("../src/", import.meta.url)), contents: `
     export * as THREE from "three";
-    export { stepAsh } from "./ash.js";
+    export { stepAsh, intoWine } from "./ash.js";
     export { pailPlate as plate } from "./pail.js";
     export { band } from "./geo.js";
     export { peelTape } from "./tape.js";
@@ -14,7 +14,7 @@ const { outputFiles } = await build({
   ` },
   bundle: true, format: "esm", write: false, nodePaths: [fileURLToPath(new URL("./node_modules", import.meta.url))],
 });
-const { THREE, stepAsh, plate, band, peelTape, buildLive, CL } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
+const { THREE, stepAsh, intoWine, plate, band, peelTape, buildLive, CL } = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 const V = (...args) => new THREE.Vector3(...args);
 const near = (actual, expected, eps = 1e-6) => assert.ok(Math.abs(actual - expected) < eps, `${actual} ≠ ${expected}`);
 
@@ -33,6 +33,30 @@ for (const fps of [15, 30, 60, 90, 120, 144]) {
     assert.ok(b.down);
     near(p.y - tray.position.y - r, bed);
     if (bed === plate.bottom) assert.ok(p.x - tray.position.x + r <= plate.radius(bed + r) + 1e-6);
+  }
+}
+
+// 在高脚杯内，有效落点取决于过口时的半径。跨过杯口和酒面的长帧也只能落一次。
+for (const fps of [2, 15, 30, 60, 120]) {
+  const rim = 11.57, level = 7.14324, mouth = 1.612;
+  const wine = { mouth, level, width: 2.23829, radius: y => mouth + (rim - y) * .21 };
+  const tray = { position: V(-2.15, -4.4, -1.1), userData: { reach: 2.69, wine, rim } };
+  for (const [x, z, bed] of [[-.96, .86, level], [mouth - .09, 0, level], [mouth - .02, 0, 0], [3.12, .2, 0]]) {
+    const r = .08, p = V(1.55, rim + .92, .04).add(tray.position);
+    const b = { position: p, v: V(), scale: V(2 * r, 0, 0), rotation: new THREE.Euler() };
+    intoWine(b, tray, x, z);
+    for (let frame = 0; frame < fps * 2 && !b.down; frame++) {
+      const landed = stepAsh(b, tray, 1 / fps);
+      assert.equal(landed, !!b.down);
+      if (b.bed === level) {
+        const radius = Math.hypot(p.x - tray.position.x, p.z - tray.position.z);
+        assert.ok(radius + r <= wine.radius(p.y - tray.position.y) + 1e-6, "烟灰穿过杯壁");
+      }
+    }
+    assert.ok(b.down);
+    assert.equal(b.bed, bed);
+    near(p.y - tray.position.y - r, bed);
+    near(b.v.length(), 0);
   }
 }
 
@@ -64,4 +88,4 @@ for (const axis of [V(-0.13, 0.3, -0.95).normalize(), V(1, 0, 0), V(0, -1, 0)]) 
     near(shift.dot(axis), 0);
   }
 }
-console.log("通过：落灰穿孔和收底、封条弧长、灰尾重力。");
+console.log("通过：落灰穿孔和收底、过杯口落酒面、封条弧长、灰尾重力。");

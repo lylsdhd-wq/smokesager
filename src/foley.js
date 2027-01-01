@@ -254,6 +254,30 @@ export const FOLEY = {
     ring(3,2774,.094,11);
     ring(1,4210,.067,5);
   }],
+  // Crown 的小齿扇、单向离合和压回灯芯座的金属帽。各由机芯的实际行程触发。
+  crownPress: [2, 92, .019, .098, ({layer}, i) => {
+    layer("spring",1,.17,.95+i*.05,4,78,u=>pulse(u)*(1-u));
+    layer("hinge",3,.29,.82+i*.03,19,85,pulse);
+    layer("tooth",38,.13,.79,10,26);
+  }],
+  crownStrike: [3, 113, .046, .235, ({layer,ring,random}, i) => {
+    layer(i===1?"wheel2":"wheel",0,.58,1.17+i*.025,51+i*7,62,pulse);
+    layer("scrape",0,.32,1.07,105+random()*48,56,u=>ease(8*u)*(1-u));
+    for(let j=0;j<5;j++)layer("tooth",5+j*8-j*j*.38,.075+.02*j,1.09,10,16);
+    layer("insert",34,.27,1.16,20,63,u=>ease(u*14)*(1-u)**1.7);
+    layer("knock",35,.23,.93,9,62);
+    ring(36,1682,.088,11); ring(35,3340,.058,7);
+  }],
+  crownCatch: [2, 228, .021, .102, ({air,layer}, i) => {
+    air(775,.24,u=>ease(u*11)*(1-u)**3);
+    layer("breath",0,.29,.82+i*.04,85,221,u=>pulse(u)*(1-u)**2);
+  }],
+  crownReturn: [3, 121, .036, .174, ({layer,ring}, i) => {
+    layer("clasp",0,.31,1.06+i*.021,29,48);
+    layer("knock",0,.48,.78,7,61);
+    layer("spring",3,.2,.86,10+i*2,70,u=>(1-u)**2);
+    ring(1,846,.082,13); ring(2,2316,.057,9);
+  }],
   // 先听到短短一截滚花擦过指腹。只有行程足够才触发火石和进气。
   roll: [4, 112, .033, .19, ({layer,random}, i) => {
     layer(i%2 ? "wheel" : "wheel2",0,.74,1.02,8+i*3,96,pulse);
@@ -311,6 +335,12 @@ export const FOLEY = {
     for (let i=0; i<7; i++) layer("dust", i*24+random()*14, .32*(1-i/7), .8+random()*.28);
   }],
   stub_glass: stub("glass", "stone"),
+  // 烟头触酒，只留短促的吸水声。没有干摩擦、玻璃敲击或二次尾响。
+  stub_wine: [2, 188, .017, .085, ({air,ring,random}) => {
+    air(2350+random()*190,.22,u=>ease(u*16)*Math.exp(-4.3*u)*(1-u));
+    air(840,.18,u=>pulse(u)*(1-u)**3);
+    ring(6,580+random()*80,.024,8);
+  }],
   stub_brass: stub("brass", "patina"),
   stub_china: stub("china", "ceramic"),
   // 烟头压在铁皮上，只有很轻的一声闷响，剩下是灰和纸在铁面上蹭。

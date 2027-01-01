@@ -1,4 +1,4 @@
-// 槽号按盒中 7、6、7 的固定顺序从 0 开始。gone 数量留给旧版读取。
+// 槽号按每款各自的固定顺序（普通盒 7、6、7，横盒从上层到下层各 10 支）从 0 开始。gone 数量留给旧版读取。
 export function progress(cigs, stage) {
   const goneSlots = [], poppedSlots = [];
   if (stage === 3) cigs.forEach((c, i) => {

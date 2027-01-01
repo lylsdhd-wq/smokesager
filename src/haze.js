@@ -27,6 +27,13 @@ void main(){ vec2 p = v - .5; float r = length(p) * 2.; if (r >= 1. || q.x < .00
   // 烟头每一刻在哪、多浓
   trail(t, v, s) { const p = this.path; if (!p.length) this.born = t; s *= Math.min(1, (t - this.born) / 1.1); if (!p.length || t - p[0].t > 0.05) p.unshift({ t, x: v.x, y: v.y, z: v.z, s }); else Object.assign(p[0], { x: v.x, y: v.y, z: v.z, s }); while (p.length > 2 && t - p[p.length - 1].t > LIFE + 0.2) p.pop(); }
   puff(x, y, z, vx, vy, vz, size, grow, life, dens) { if (this.p.length >= PUFFS) this.p.shift(); this.p.push({ x, y, z, vx, vy, vz, size, grow, life, dens, age: 0, r: Math.random() * 6.3, w: (Math.random() - 0.5) * 0.35, k: Math.random() }); }
+  disperse(seconds, t) {
+    // 只稀释离开烟头的部分。刚冒出来的一缕仍连着烟头。
+    for (const q of this.path) {
+      const age = THREE.MathUtils.smoothstep(t - q.t, .035, .28);
+      q.s *= Math.exp(-seconds * 3.4 * age);
+    }
+  }
   step(dt, t) {
     const s = dt / 1000, P = this.path; let on = false; this.u.uT.value = t;
     if (P.length > 1 && P.some((q) => q.s > 0.01)) { on = true;

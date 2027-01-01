@@ -77,3 +77,30 @@ void main(){
  float spec = key * (.085 + F * 1.9) * two + sky * (F * .30 + .0008) * two + fo.g * (.022 + key * .22) + uCr * key * .30;
  float veil = .0012 * two + uCr * .03 + fo.g * .008; spec = min(spec, 1.7); gl_FragColor = vec4((vec3(.95, .975, 1.) * spec + vec3(.82, .88, .96) * veil) * uFade, clamp(veil * 2. + spec * .55, 0., .92) * uFade); }` });
 }
+
+// 120s 的六面各有独立的压纹。R 为高低（满幅 0.32 mm），G 为粗糙度，B 为烫银。
+// 皮纹和镶件在同一张 UV 上，转动盒子时高光能穿过同一行字。
+export function leather(map, detail, bumpScale, coat) {
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 1, metalness: 1,
+    roughnessMap: detail, metalnessMap: detail, bumpMap: detail, bumpScale });
+  if (!coat) return m;
+  m.onBeforeCompile = s => {
+    s.uniforms.uFilm = coat.uFilm; s.uniforms.uAmt = coat.uAmt;
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uFilm, uAmt;")
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * (uFilm < .5 ? 1.12 : .68), .16, .82);`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+        if (uFilm > 1.5) {
+          vec3 r = reflect(-normalize(vViewPosition), normal);
+          float a = 9. * r.y + 4. * r.x;
+          vec3 hue = .5 + .5 * cos(a + vec3(0., 2.1, 4.2));
+          float dust = fract(sin(dot(floor(vMapUv * vec2(820.,438.)), vec2(24.4, 78.56))) * 1531.34);
+          float glint = uFilm > 3.5 ? smoothstep(.96,1.,dust) : 1.;
+          reflectedLight.indirectSpecular += mix(vec3(.84), hue, uFilm < 2.5 ? .28 : .92)
+            * uAmt * glint * (uFilm > 3.5 ? .31 : .024) * (1. - metalnessFactor);
+        }`);
+  };
+  m.customProgramCacheKey = () => "leather";
+  return m;
+}

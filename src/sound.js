@@ -86,7 +86,7 @@ function buffer(ctx, key, land = false) {
   return buffers.get(id);
 }
 
-const metalSounds = new Set(["zipLift", "zipStop", "zipShut", "flint", "clingLift", "cling", "clingShut", "roll", "stone"]);
+const metalSounds = new Set(["zipLift", "zipStop", "zipShut", "flint", "clingLift", "cling", "clingShut", "roll", "stone", "crownPress", "crownStrike", "crownReturn"]);
 const vary = amount => 1+(Math.random()*2-1)*amount;
 // 减少动态效果时从动作主体截取约 110ms，加淡入淡出，不改变音高。落稳和撞停保留原尾音。
 const shortAt = {
@@ -194,6 +194,11 @@ export function loop(kind) {
 const impact = (v, full) => Math.min(1,Math.max(0,v/full))**.8;
 export const sfx = {
   tape: () => play("tape"),
+  leafOpen: () => play("film",.47,-.08),
+  cardLift: () => play("slideIn",.68,.08),
+  cardTurn: () => play("slide",.56,.12),
+  cardSet: () => play("put",.22,.19),
+  holderSet: () => play("put",.24,-.03),
   film: () => play("film",1,Math.random()*.32-.16),
   foil: () => play("foil"),
   lidLift: () => play("lidLift"),
@@ -215,6 +220,10 @@ export const sfx = {
   damp,
   roll: () => play("roll"),
   stone: () => play("stone"),
+  crownPress: () => play("crownPress",.85,-.06),
+  crownStrike: () => play("crownStrike",.90,.06),
+  crownCatch: () => play("crownCatch",.83,.12),
+  crownReturn: v => play("crownReturn",.9*impact(v,1),.08),
   gas: () => play("gas"),
   whoomp: () => play("whoomp"),
   snuff: () => play("snuff"),

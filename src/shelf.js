@@ -59,7 +59,12 @@ export async function openShelf(scene, trigger) {
       const { s, p, n, own } = slots[id], k = own ? [1, 1] : PAD;
       const w = W * BOX.w * k[0], h = cell * BOX.h * k[1], cx = (i % 2 ? 0.2478 : 0.2522) * W, cy = (BOX.y + BOX.h / 2) * cell;
       Object.assign(s.style, { top: pad + (i >> 1) * cell + "px", height: cell + "px" });
-      Object.assign(p.style, { width: w + "px", height: h + "px", left: cx - w / 2 + "px", top: cy - h / 2 + "px" });
+      const f=THEMES[id].format;
+      if(f?.flat){
+        const wide=W*.432, tall=wide*f.depth/f.width, bottom=(BOX.y+BOX.h)*cell;
+        Object.assign(p.style,{ width:wide+"px", height:tall+"px",left:cx-wide/2+"px",top:bottom-tall+"px" });
+        Object.assign(slots[id].sh.style,{height:cell*.51+"px",top:bottom*.49+"px",width:"116%",left:"-8%"});
+      }else Object.assign(p.style, { width: w + "px", height: h + "px", left: cx - w / 2 + "px", top: cy - h / 2 + "px" });
       n.style.fontSize = W * BOX.w * 0.3 + "px";
     }
     wall.scrollTop = pad + (row + 0.5) * cell - H / 2;

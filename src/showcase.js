@@ -1,7 +1,13 @@
 // 展示从最近的一面开始。背面起步就先读背面，再越过侧面看正面。
 const PI = Math.PI;
-export function planTour({ yaw, pitch, zoom }, open, calm) {
+export function planTour({ yaw, pitch, zoom }, open, calm, flat=false) {
   const start = [0, yaw, pitch, zoom], rest = open ? 0.42 : 0.13;
+  if(flat){
+    const face=Math.round(yaw/(2*PI))*2*PI, home=face-(open ? .36:.17), tilt=open ? .79:1.09;
+    if(calm)return [start,[600,home,tilt,1]];
+    return open ? [start,[1550,face+.4,.67,1.03],[3300,face,1.38,.95],[5200,face-.67,.66,.95],[6600,home,tilt,1]] :
+      [start,[1350,face,1.39,1.04],[2700,face+.23,.22,.92],[4300,face+.13,-1.23,1],[4950,face-.14,-1.2,1.07],[6350,face-.46,.2,.92],[7400,home,tilt,1]];
+  }
   if (calm) {
     const home = Math.round((yaw + 0.42) / (2 * PI)) * 2 * PI - 0.42;
     return [start, [600, home, rest, 1]];
