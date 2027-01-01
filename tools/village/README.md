@@ -11,3 +11,4 @@
 - 场景：`hall` 城堡大厅的吊灯
 - 标志：`logo` 透明底，`logo-dark` 带黑影
 - 字体：`font-alphabet` 字母表，生化危机电影标题那套字，盒上的英文用它
+- 签名：`signature` 她的手写签名 Alcina Dimitrescu，透明底
