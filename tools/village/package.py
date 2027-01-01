@@ -69,17 +69,17 @@ def backdrop(room):
         sys.path.pop(0)
     x, y, unit = sky.X, sky.Y, sky.U
     src = (np.asarray(room,dtype=np.float32)/255)**2.2
-    # 大厅地面在桌面以下。上方延续拱顶的暗色，不把吊灯镜像到天花板。
+    # 桌子短，桌沿后面就看得见大厅的地砖和楼梯，吊灯正好从盒子上头露出来。两边照着镜子接，上面暗下去。
     w,h = room.size
-    k = w/34
-    scene = cv2.remap(src, w*.5+x*k, h*.775-y*k, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-    scene *= (1-.90*sky.ss(11,16,y))[...,None]
+    k = w/40
+    scene = cv2.remap(src, w*.5+x*k, np.clip(h*.945-y*k,0,h-1), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT_101)
+    scene *= (1-.96*sky.ss(15.5,21.5,y))[...,None]
+    # 原片很暗，把暗处提起来，护墙板和楼梯才认得出；灯和烛火再亮一截，虚化以后是一颗颗光斑。
     luma = scene @ sky.col(.30,.59,.11)
-    scene *= (.60+3.1*sky.ss(.21,.90,luma))[...,None]
-    far = sky.ss(3.5,12,np.hypot(x*.75,y-4))[...,None]
-    soft = sky.lens(scene,unit*.56)*(1-far)+sky.lens(scene,unit*.78)*far
-    soft *= (1-.38*np.exp(-(x/4.6)**2-((y-3.5)/5.2)**2))[...,None]
-    sky.save(str(OUT/'cave.webp'),soft*.80)
+    scene *= (1.75*(luma+.004)**-.20+3.4*sky.ss(.20,.85,luma))[...,None]
+    far = sky.ss(5,16,np.hypot(x*.7,y-6))[...,None]
+    soft = sky.lens(scene,unit*.26)*(1-far)+sky.lens(scene,unit*.44)*far
+    sky.save(str(OUT/'cave.webp'),soft*.92)
 
 
 def setting():

@@ -45,9 +45,9 @@ export const stoneTop = `
  float defocus = smoothstep(4.,22.,far);
  vec3 slab=texture2D(tSlab,uv,defocus*2.58-.31).rgb;
  float wear = slab.b;
- float mineral = mix(slab.r,slab.g,.32)-.5;
- // 浅色晶脉透暖白光，深色缓慢过渡到烟灰色，暗处留出卧室环境的反光。
- vec3 stoneColor = vec3(.506,.365,.274)*exp(mineral*vec3(1.45,1.58,1.76)) * mix(vec3(1.,.98,.93),vec3(.964,1.,1.074),wear);
+ // 浅桃色的底，成片的橄榄褐石花，中间穿着浅纹。
+ vec3 stoneColor = mix(vec3(.575,.412,.305)*exp((slab.r-.5)*vec3(1.9,2.1,2.4)),
+                       vec3(.265,.174,.106)*exp((slab.r-.5)*1.2),.74*slab.g);
  vec3 L = uKey-vec3(q.x,0.,q.y);
  float d2 = dot(L,L);
  vec2 center = q-vec2(-.64,1.52);
@@ -66,7 +66,7 @@ export const stoneTop = `
  // 倒影跟物体的底面相接，离开接触面后逐渐模糊；掠射时反射更强。
  float F = .047+.89*pow(1.-nv,5.);
  vec4 R = blurred(gl_FragCoord.xy/uRes,(.00097+.00135*min(near,6.))*uRes.y*(.91+.88*wear));
- float polish=mix(.98,.43,wear);
+ float polish=mix(.80,.36,wear);
  float gloss=mix(.178,.355,smoothstep(.05,.84,1.-nv))*polish;
  c = c*(1.-gloss*R.a) + R.rgb*min(.58,F+.11)*polish*mix(.64,1.,ao);
  // 由桌面在视图中的正交基还原反射方向，在灯面求交。俯仰变化时高光沿桌面移动。
@@ -90,5 +90,7 @@ export const stoneTop = `
      c+=tint*l.w*(stoneColor*2.31*max(d.y,0.)/max(length(d),.01)/(dot(d,d)+2.)+F*.46*flash*polish)*ao;
    }
  }
- gl_FragColor=vec4(c,uA*(1.-smoothstep(11.,31.,far)));
+ // 桌子只在远处收短，靠近镜头的这边一直铺到画面底下。
+ float edge=far*mix(.36,1.,smoothstep(7.,-3.,q.y));
+ gl_FragColor=vec4(c,uA*(1.-smoothstep(8.,19.,edge)));
 `;
