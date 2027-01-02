@@ -196,7 +196,7 @@ export async function mount(kit) {
   // 换回标准盒。
   function unfit() {
     if (!crate) return;
-    for (const c of cigs) { delete c.skin; guts.add(c); c.home = c.std.p; c.row = c.std.row; c.col = c.std.col; }
+    for (const c of cigs) { delete c.skin; guts.add(c); c.home = c.std.p; c.row = c.std.row; c.col = c.std.col; show_(c, true); } // 被纸盖住时藏起来的烟，要在这里放出来。别的盒不走 veil，不放的话换过去开盖就是空的
     nest = { parent: guts, geo: cigIn, out: cigG, fine: cigFine, coat: COAT }; world.remove(live.group); live = stick; live.group.visible = false; world.add(live.group);
     roll?.drop(); crate.drop(); crate = null; set.U.tSlab.value = null; set.U.uLid.value.set(0, 0, 0, 0); pack.visible = true; way = WAYS.box; TRAY.copy(way.tray);
   }
@@ -477,7 +477,8 @@ export async function mount(kit) {
     return a * go; };
   // 下面那层只从缝里露一丝，一丝里全是银环的亮点。头顶和左右三支都在，它就不画
   const above = new Set(), settled = (c) => !c.gone && c.visible && c.parent === nest.parent && c.position.distanceToSquared(c.home) < 0.01;
-  const veil = (c) => { const on = crate.hides(c) || (c.row === 1 && settled(c) && above.has(c.col - 1) && above.has(c.col) && above.has(c.col + 1)); if (!!c.veiled !== on) { c.veiled = on; c.traverse((o) => { o.layers.mask = on ? 0 : 1; }); } }; // 整支被纸盖住就不画，不然银嘴的亮点会从纸上漏出来
+  const show_ = (c, on) => { c.veiled = !on; c.traverse((o) => { o.layers.mask = on ? 1 : 0; }); };
+  const veil = (c) => { const on = crate.hides(c) || (c.row === 1 && settled(c) && above.has(c.col - 1) && above.has(c.col) && above.has(c.col + 1)); if (!!c.veiled !== on) show_(c, !on); }; // 整支被纸盖住就不画，不然银嘴的亮点会从纸上漏出来
   // 细烟的棉芯陷在银嘴的管口里 0.5 毫米，要从上面斜过 0.17 才看得进去，平时一点都露不出来，那一片就不画。盒子竖着、world 只绕 x 转，所以比镜头和管口的高低就够了
   const headless = () => crate && cam.position.y * Math.cos(view.pitch) + cam.position.z * Math.sin(view.pitch) - GROUND - (BOX.width + way.CL) / 2 < cam.position.z * 0.14;
   // 倒影里的盒子倒着往下伸，开口通常早就伸出画面了。开口以下有外壳挡着，看得到里面的视线一定从朝镜头的那几面墙的开口上边穿过去。所以只看这几面墙、开口以上那一截：都在画面同一边的外头，里面的东西就不进倒影
