@@ -404,10 +404,14 @@ export async function mount(kit) {
     return { h: H * (1.24 + lidAt * 0.2), w: 7.2, x: -lidAt * Math.sin(view.yaw), y: lidAt * 0.55 + up * 0.5 };
   };
   const qa = new THREE.Quaternion(), XX = V(1, 0, 0), spot = V(), tail_ = () => -way.CL / 2 + live.S.burnt - live.S.ash;
-  const afloat = (g) => { // 整根烟都不能插进桌子和烟灰缸：离缸越近，要抬得越高，到缸沿正上方时刚好过得去
+  const afloat = (g, soft = 0) => { // 整根烟都不能插进桌子和烟灰缸：离缸越近，要抬得越高，到缸沿正上方时刚好过得去
     live.gravity();
-    const { reach = 0, rim = 0 } = tray.visible ? tray.userData : {}, a = tail_() - 0.2, b = way.CL / 2; let up = 0;
-    for (let i = 0; i <= 28; i++) { live.middle(a + ((b - a) * i) / 28, spot).applyQuaternion(g.quaternion).add(g.position); const d = Math.sqrt((spot.x - tray.position.x) ** 2 + (spot.z - tray.position.z) ** 2), t = clamp((reach + way.CR + 1.5 - d) / 1.5, 0, 1); up = Math.max(up, GROUND + 0.06 + way.CR + (rim ? (rim + 0.06) * t * t * (3 - 2 * t) : 0) - spot.y); }
+    const { reach = 0, rim = 0 } = tray.visible ? tray.userData : {}, a = tail_() - 0.2, b = way.CL / 2, N = 28;
+    const short = (i) => { live.middle(a + ((b - a) * i) / N, spot).applyQuaternion(g.quaternion).add(g.position); const d = Math.sqrt((spot.x - tray.position.x) ** 2 + (spot.z - tray.position.z) ** 2), t = clamp((reach + way.CR + 1.5 - d) / 1.5, 0, 1); return GROUND + 0.06 + way.CR + (rim ? (rim + 0.06) * t * t * (3 - 2 * t) : 0) - spot.y; }; // 这一点还差多少才让得开
+    let up = -Infinity, at = 0; for (let i = 0; i <= N; i++) { const k = short(i); if (k > up) { up = k; at = i; } }
+    // 差得最多的那一点常常落在两个取样点当中，烟一动就在几个点之间跳，整支跟着一抖一抖（高罐子最明显）。在它左右再细找，找到真正的最高处
+    let lo = Math.max(0, at - 1), hi = Math.min(N, at + 1); for (let n = 0; n < 12; n++) { const d = (hi - lo) / 3, l = short(lo + d), r = short(hi - d); up = Math.max(up, l, r); if (l < r) lo += d; else hi -= d; }
+    up = Math.abs(up) < soft ? (up + soft) ** 2 / (4 * soft) : Math.max(0, up); // soft：快碰到时先慢慢抬起来，不是碰到了才猛地一抬
     g.position.y += up; };
   const spin = (dx, dy) => { held.quaternion.premultiply(qa.setFromAxisAngle(UP, dx)).premultiply(qa.setFromAxisAngle(XX, dy)); };
   function tick(t, dt) {
@@ -600,7 +604,7 @@ export async function mount(kit) {
       }
       cg.d *= Math.exp(-remaining / 0.52);
       if (cg.lit && !acting) { const p = live.group; if (way.sip) { const want = cg.hold && cg.breath < 1 ? 1 : 0; pull_("p", want, want ? 5.6 : 4.2, Math.min(s, 0.2)); pull_("q", cg.p, 8, Math.min(s, 0.2)); led(p, way.RESTING, way.DRAWING, cg.p, cg.q, SIP); } else p.position.lerpVectors(way.RESTING.p, way.DRAWING.p, cg.d); p.position.y += Math.sin(t * 0.9) * 0.05; p.position.x += Math.sin(t * 0.53) * 0.04; if (!way.sip) p.quaternion.slerpQuaternions(way.RESTING.q, way.DRAWING.q, cg.d);
-        const k = 1 - Math.exp(-dt / (dragging ? 70 : 380)), x0 = cg.off.x; cg.off.lerp(cg.offGo, k); p.position.add(cg.off); cg.tilt += (clamp((cg.off.x - x0) / Math.max(s, 0.004) * -0.028, -0.5, 0.5) - cg.tilt) * (1 - Math.exp(-dt / 140)); p.quaternion.premultiply(qa.setFromAxisAngle(ZZ, cg.tilt)); afloat(p); }
+        const k = 1 - Math.exp(-dt / (dragging ? 70 : 380)), x0 = cg.off.x; cg.off.lerp(cg.offGo, k); p.position.add(cg.off); cg.tilt += (clamp((cg.off.x - x0) / Math.max(s, 0.004) * -0.028, -0.5, 0.5) - cg.tilt) * (1 - Math.exp(-dt / 140)); p.quaternion.premultiply(qa.setFromAxisAngle(ZZ, cg.tilt)); afloat(p, way.sip ? 0 : 0.25); }
       live.update(t); live.group.updateMatrixWorld(true); local(live.coal(tip)); ember.position.set(tip.x, tip.y + 0.2, tip.z + 0.6); ember.intensity = cg.lit || cg.stubbing ? S.heat * 3.4 : 0; if (roll?.chip.group.visible) { const { chip } = roll; chip.update(t); chip.group.updateMatrixWorld(true); local(chip.coal(ember.position)); ember.position.z += 0.5; ember.intensity = chip.S.heat * 3.4; } if (tray.userData.dust) { const k = tray.userData.dust, g = cg.dust || 0; k.opacity += (g - k.opacity) * Math.min(1, s * 4); }
       if (cg.shown) { local(live.end(tmp)); tmp.lerp(tip, 0.55); haze.trail(t, tmp, cg.lit ? (1 - cg.d * 0.7) * (0.86 + 0.14 * Math.sin(t * 2.3)) * (1 - (cg.still || 0)) * (1 - clamp(-cg.vp * 0.9, 0, 0.95)) : cg.last); if (way.sip) for (const q of haze.path) { q.cut ||= cg.still > 0 || cg.vp < -0.55; if (q.cut) q.s *= Math.exp(-dt / 620); } } // 手带着烟走开、或者松手抬起来，留在半空的那一缕没有烟头接着了，自己淡掉，不留一个收口的形状
     } else ember.intensity = 0;
