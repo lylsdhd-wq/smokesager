@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { finish } from "./metal.js";
 import { add, joint } from "./silversmith.js";
+import { pick } from "./goblet-thin.js";
 
 export function sampler(part) {
   const map=new THREE.DataTexture(part.data,part.w,part.h,part.channels===4?THREE.RGBAFormat:THREE.RedFormat);
@@ -172,8 +173,7 @@ function pedestalShade(key) {
     vec2 local=normalize(vPos.xz+vec2(.00001));
     float facing=dot(direction,local);
     float angle=dot(vec2(direction.y,-direction.x),local);
-    vec3 nearest=normalize(vec3(uLens[0][0].z,uLens[0][1].z,uLens[0][2].z));
-    float aligned=1.-smoothstep(.015,.221,distance(nearest,uStandEye));
+    float aligned=1.-smoothstep(.015,.221,distance(uAxis[0].xyz,uStandEye));
     float above=smoothstep(.55,.86,uStandEye.y);
     float floorLight=smoothstep(-.4,.36,facing)*(1.-above);
     // 两张正片虽机位相近，手持的实物仍有轻微转动。保留较近的反光，避免双边。
@@ -238,6 +238,7 @@ function photographicFinish(records, atlas, colorTransform) {
     uStandEye: { value: eye },
     uSilver: { value: atlas },
     uLens: { value: [0,1,2].map(i => lenses[i].lens) },
+    uAxis: { value: [0,1,2].map(() => new THREE.Vector4()) }, // 每个机位的朝向，第四个数是侧壁要让掉几成。整帧只有一个值，不用每个像素算
     uCrop: { value: [0,1,2].map(i => lenses[i].frame) },
     uWeight: { value: new THREE.Vector3() },
     uWindowLight: { value: new THREE.Vector2() },
@@ -271,15 +272,18 @@ function photographicFinish(records, atlas, colorTransform) {
     }
     uniforms.uWeight.value.set(lenses[0].w, lenses[1].w, lenses[2].w)
       .multiplyScalar(1 / Math.max(total, 1e-9));
+    const { x, y, z } = uniforms.uWeight.value, lean = 1 - THREE.MathUtils.smoothstep(x + y + z, .76, 1);
+    uniforms.uAxis.value.forEach((v, i) => { const m = lenses[i].lens.elements, l = Math.hypot(m[2], m[6], m[10]); v.set(m[2] / l, m[6] / l, m[10] / l, (1 - THREE.MathUtils.smoothstep(m[6] / l, .52, .88)) * lean); });
   }
   const reflection = colorTransform + `
     uniform vec3 uStandEye;
     uniform sampler2D uSilver;
     uniform mat4 uLens[3];
+    uniform vec4 uAxis[3];
     uniform vec4 uCrop[3];
     uniform vec3 uWeight;
     uniform vec2 uWindowLight;
-    vec4 exposureAt(vec3 pt,mat4 lens,vec4 crop) {
+    vec4 exposureAt(vec3 pt,mat4 lens,vec4 crop,vec4 sourceAxis) {
       vec4 q=lens*vec4(pt,1.);
       vec2 uv=q.xy/q.w;
       vec4 light=texture2D(uSilver,clamp(uv,crop.xy,crop.zw));
@@ -287,11 +291,9 @@ function photographicFinish(records, atlas, colorTransform) {
       vec2 inBounds=step(crop.xy,uv)*step(uv,crop.zw);
       float valid=(1.-smoothstep(.0047,.0179,abs(q.z-light.a)))*inBounds.x*inBounds.y;
       // 投影掠过弯曲银片时不能把剪影外的一行颜色沿侧壁拉长。
-      vec3 sourceAxis=normalize(vec3(lens[0].z,lens[1].z,lens[2].z));
       float depth=dot(pt.xz,sourceAxis.xz);
       float angle=depth/max(.00001,length(pt.xz));
-      float fall=smoothstep(4.98,5.97,pt.y)*(1.-smoothstep(.52,.88,sourceAxis.y));
-      fall*=1.-smoothstep(.76,1.,dot(uWeight,vec3(1.)));
+      float fall=smoothstep(4.98,5.97,pt.y)*sourceAxis.w;
       valid*=mix(1.,smoothstep(-.04,.31,angle),fall);
       return vec4(light.rgb,1.)*valid;
     }
@@ -328,9 +330,9 @@ function photographicFinish(records, atlas, colorTransform) {
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\n" + reflection)
         .replace("#include <opaque_fragment>", `
           ${relief ? carving : ""}
-          vec4 finishA=exposureAt(vPos,uLens[0],uCrop[0])*uWeight.x;
-          vec4 finishB=exposureAt(vPos,uLens[1],uCrop[1])*uWeight.y;
-          vec4 finishC=exposureAt(vPos,uLens[2],uCrop[2])*uWeight.z;
+          vec4 finishA=exposureAt(vPos,uLens[0],uCrop[0],uAxis[0])*uWeight.x;
+          vec4 finishB=exposureAt(vPos,uLens[1],uCrop[1],uAxis[1])*uWeight.y;
+          vec4 finishC=exposureAt(vPos,uLens[2],uCrop[2],uAxis[2])*uWeight.z;
           vec4 exposed=finishA+finishB+finishC;
           vec3 reflected=lightSpace(exposed.rgb/max(.0001,exposed.a));
           float confidence=smoothstep(.012,.933,exposed.a);
@@ -341,8 +343,8 @@ function photographicFinish(records, atlas, colorTransform) {
             float matched=row*smoothstep(.19,.30,vPos.x)*(1.-smoothstep(7.06,7.26,vPos.y));
             vec3 paired=vec3(-vPos.x,vPos.yz)+mix(vec3(-.123,.045,.015),vec3(-.133,.055,.015),
               smoothstep(6.78,6.98,vPos.y));
-            vec4 peer=exposureAt(paired,uLens[0],uCrop[0])*uWeight.x
-                +exposureAt(paired,uLens[1],uCrop[1])*uWeight.y;
+            vec4 peer=exposureAt(paired,uLens[0],uCrop[0],uAxis[0])*uWeight.x
+                +exposureAt(paired,uLens[1],uCrop[1],uAxis[1])*uWeight.y;
             float pairedLight=smoothstep(.045,.85,peer.a)*smoothstep(.83,.974,uStandEye.z);
             outgoingLight=mix(outgoingLight,lightSpace(peer.rgb/max(.0001,peer.a)),.89*pairedLight*matched);
             confidence*=1.-middle*(1.-smoothstep(6.928,7.007,vPos.y));`:""}
@@ -358,13 +360,14 @@ function photographicFinish(records, atlas, colorTransform) {
           `:""}
           ${pedestalShade(key)}
           outgoingLight=mix(outgoingLight,reflected,.945*confidence);
+          if(uWindowLight.x>0.) { // 只有转到窗前那个角度才有
           vec3 windowRay=reflect(-normalize(vViewPosition),normal);
           float narrow=pow(max(.0,dot(windowRay,normalize(vec3(-.42,.88,-.42)))),22.);
           float amber=pow(max(.0,dot(windowRay,normalize(vec3(.876,.22,-.18)))),28.);
           vec3 bronze=vec3(.0175,.0158,.0167)+outgoingLight*vec3(.134,.105,.093);
           bronze+=vec3(.91,.772,.58)*narrow*(.18+outgoingLight.r*.52);
           bronze+=vec3(.49,.21,.063)*amber*(.27+outgoingLight.r*.33);
-          outgoingLight=mix(outgoingLight,bronze,uWindowLight.x);
+          outgoingLight=mix(outgoingLight,bronze,uWindowLight.x); }
           outgoingLight+=vec3(.042,.055,.077)*uWindowLight.y;
           #include <opaque_fragment>`);
     };
@@ -379,6 +382,7 @@ export function mountings(parent,env,{parts,meshes,atlas,captures},colorTransfor
     const mat=key==="drops"?beads(env):chased(env,parts[key],key,baseMap);
     if(key==="plinth")baseMap=mat.map;
     enamel(mat,key);
-    add(g,meshes[key],mat,0,0,0,"village-cup-"+(key==="apron"?"socket":key));
+    const mesh=add(g,meshes[key],mat,0,0,0,"village-cup-"+(key==="apron"?"socket":key));
+    if(meshes[key].userData.thin) mesh.onBeforeRender=pick;
   }
 }

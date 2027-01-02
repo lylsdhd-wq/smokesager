@@ -9,6 +9,7 @@ import { printMaterial, FILMS, filmMaterials, glare, gild } from "./look.js";
 import { painter, noises, light, buildSet, KEY } from "./stage.js";
 import { color, fromCanvas, unpacker, free, discard, gather } from "./tex.js";
 import { Haze } from "./haze.js";
+import { warmer } from "./warm.js";
 import { stepAsh, soakAsh } from "./ash.js";
 import { peelTape, sealOf } from "./tape.js";
 import { originals } from "./art.js";
@@ -94,7 +95,8 @@ export async function mount(kit) {
   let cfg = wear(th), book = originals(th);
 
   /* 场景：world 跟着镜头俯仰（桌子、背景、桌上的东西、主灯都在里面），root 是盒子自己转 */
-  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
+  // three 不管你写没写 alpha: false，自己要来的画布都是半透明的，系统每帧要把整屏跟后面的底混一遍。自己要一张真不透明的交给它
+  const sheer = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }, blank = document.createElement("canvas"), renderer = new THREE.WebGLRenderer({ ...sheer, canvas: blank, context: blank.getContext("webgl2", sheer) }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140);
   const fonts = (t) => Promise.all([codeFonts(), t.titleFile && titleFont(t)]);
   let [env, set, slopes, first] = await Promise.all([
@@ -104,7 +106,7 @@ export async function mount(kit) {
   kit.step?.(90);
   host.append(canvas); const world = set.world, root = new THREE.Group(), pack = new THREE.Group(), guts = new THREE.Group(), hand = new THREE.Group(), GY = KEY.y - GROUND;
   scene.environment = env.texture; set.dress(th.set); scene.add(hand); world.add(root); root.add(pack); pack.add(guts); pack.position.y = -H / 2; set.U.uKey.value.y = GY;
-  const sun = new THREE.PointLight(0xfff3e4, 0, 0, 2), fire = new THREE.PointLight(0xff9a42, 0, 0, 1.6), ember = new THREE.PointLight(0xff5a20, 0, 2.6, 1.8); sun.position.copy(KEY); world.add(sun, fire, ember);
+  const sun = new THREE.PointLight(0xfff3e4, 0, 0, 2), fire = new THREE.PointLight(0xff9a42, 0, 0, 1.6), ember = new THREE.PointLight(0xff5a20, 0, 2.6, 1.8); sun.position.copy(KEY); world.add(sun, fire, ember); const stove = warmer(renderer, scene, [sun, fire, ember]);
   const mesh = (g, m, p = pack) => { const o = new THREE.Mesh(g, m); p.add(o); return o; }, paper = (c, extra = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82, vertexColors: true, ...extra });
 
   /* 烟盒 */
@@ -178,7 +180,7 @@ export async function mount(kit) {
     PU.uFilm.value = FILMS.findIndex((f) => f[0] === cfg.film); PU.uAmt.value = cfg.amt * 1.5; holo.fits = false;
     if (q.side) {
       roll?.drop(); const [map, orm, high] = q.side, std = { roughness: 1, metalness: 1, map, metalnessMap: orm, roughnessMap: orm, bumpMap: high, bumpScale: 1.1 };
-      const sideM = slender(foiled(new THREE.MeshStandardMaterial(std))), plugM = new THREE.MeshStandardMaterial({ color: 0xd8d4cb, roughness: 0.95 }), leafM = new THREE.MeshStandardMaterial({ roughness: 0.72, vertexColors: true, map: q.leaf });
+      const sideM = slender(foiled(new THREE.MeshStandardMaterial(std)), false), plugM = new THREE.MeshStandardMaterial({ color: 0xd8d4cb, roughness: 0.95 }), leafM = new THREE.MeshStandardMaterial({ roughness: 0.72, vertexColors: true, map: q.leaf });
       const leaf = leafEnd(way.CR, -way.CL / 2), geo = capped(way.body, way.plug, leaf), skins = creased(geo, way.body), own = buildLive(sideM, plugM, way.plug, leaf, way); slender(own.rodM); own.dress(leafM);
       // 灭烟时切下来飞走的那一小截：自己带着火、灰和一点黑纸，切口朝上。爪子和烟放下以后的影子也在这里
       const SNIP = 3.2, scrap = new THREE.CylinderGeometry(way.CR, way.CR, SNIP, 40, 50, true), face = leafEnd(way.CR, -SNIP / 2).rotateX(Math.PI), none = new THREE.BufferGeometry(), dusk = Object.assign(leafM.clone(), { color: new THREE.Color(0.22, 0.2, 0.18) }), chip = buildLive(sideM, dusk, face, none, { CL: SNIP, CR: way.CR, MAX: SNIP - 0.4, body: scrap }), claws = buildClaws(), under = shade(way.CL, way.CR * 2);
@@ -302,14 +304,30 @@ export async function mount(kit) {
     try {
       renderer.setRenderTarget(set.full);
       let done;
+      if (crate) pack.removeFromParent(); // 扁盒用不上标准盒那十几份着色器，别拖着开场（它们的图也已经还掉了，编出来是坏的）
       try {
         if (renderer.extensions.has("KHR_parallel_shader_compile")) done = renderer.compileAsync(scene, cam);
         else renderer.compile(scene, cam);
       }
-      finally { renderer.setRenderTarget(null); }
+      finally { renderer.setRenderTarget(null); if (crate) root.add(pack); }
       await done;
     } catch (e) { if (!dead) console.warn("着色器预编译未完成", e); }
   }
+  // 编好了还不算完，藏着的东西得真画过一遍，头一回露面才不顿（warm.js）。趁画面停着的时候一样一样来，手一动就先让开。
+  const warmUp = () => {
+    let seen = -1;
+    const idle = async () => {
+      for (;;) {
+        if (dead) return false;
+        if (!acting && !pending && !down && !document.hidden && seen === tickN) return true; // pending：正等第二击，这时候占着手机会错过双击
+        seen = tickN; await new Promise((ok) => setTimeout(ok, 300)); // 停稳了再开始
+      }
+    };
+    stove.run({ samples: set.full.samples, idle, skip: [...(crate ? [pack] : []), ...(holo.fits ? [] : [holo.o])],
+      first: [root, ...(crate ? [crate.desk] : []), ...(zip ? [zip.group] : []), tray, live.group], front: [haze.line, crumbs.o, sparks.o, ...live.fluff],
+      apart: [[haze.cloud, {}], ...(haze.shades ? [[haze.shades.ink, { type: THREE.UnsignedByteType, depthBuffer: true }]] : [])], // 吐的烟和墨不直接画进画面，各有各的小图（stage.js 的 mist、wet）
+      extra: [[nest.out, nest.coat], ...(th.capsule ? [[nest.fine, [heldSide, endA, endB]]] : [])], last: () => renderer.initRenderTarget?.(set.mist) }).catch((e) => { if (!dead) console.warn("暖机未完成", e); });
+  };
   // 第二批：盒内、打火机、烟灰缸。先编好着色器，第一次开盖和点烟才不会卡。
   const inside = { cig: true, foil: true, neck: true };
   const rest = once(async () => {
@@ -324,7 +342,7 @@ export async function mount(kit) {
     for (const x of new Set([cigSide.map, cigSide.roughnessMap, cigSide.bumpMap])) if (x) renderer.initTexture(x); // 烟一开始压在纸底下没画过，先把贴图送进去，掀开时才不会卡
     kit.step?.(98); await compile(); ready = true;
     if (stage >= 2 && !lidGo && !acting) { pop(true); way.gaze ? face(true) : (goal.pitch = 0.42); }
-    paint(); wake();
+    paint(); wake(); warmUp();
   });
 
   async function change(id, signal) {
@@ -357,6 +375,7 @@ export async function mount(kit) {
       edge.color.setScalar(0.03 + 0.93 * lidAt); guts.visible = lidGuts.visible = lidAt > 0;
       Object.assign(shot, want()); keep();
       await cancellable(compile(), signal);
+      if (!dead) warmUp();
     } finally {
       acting = false; paint(); wake();
     }
@@ -388,7 +407,7 @@ export async function mount(kit) {
   const afloat = (g) => { // 整根烟都不能插进桌子和烟灰缸：离缸越近，要抬得越高，到缸沿正上方时刚好过得去
     live.gravity();
     const { reach = 0, rim = 0 } = tray.visible ? tray.userData : {}, a = tail_() - 0.2, b = way.CL / 2; let up = 0;
-    for (let i = 0; i <= 28; i++) { live.middle(a + ((b - a) * i) / 28, spot).applyQuaternion(g.quaternion).add(g.position); const d = Math.hypot(spot.x - tray.position.x, spot.z - tray.position.z), t = clamp((reach + way.CR + 1.5 - d) / 1.5, 0, 1); up = Math.max(up, GROUND + 0.06 + way.CR + (rim ? (rim + 0.06) * t * t * (3 - 2 * t) : 0) - spot.y); }
+    for (let i = 0; i <= 28; i++) { live.middle(a + ((b - a) * i) / 28, spot).applyQuaternion(g.quaternion).add(g.position); const d = Math.sqrt((spot.x - tray.position.x) ** 2 + (spot.z - tray.position.z) ** 2), t = clamp((reach + way.CR + 1.5 - d) / 1.5, 0, 1); up = Math.max(up, GROUND + 0.06 + way.CR + (rim ? (rim + 0.06) * t * t * (3 - 2 * t) : 0) - spot.y); }
     g.position.y += up; };
   const spin = (dx, dy) => { held.quaternion.premultiply(qa.setFromAxisAngle(UP, dx)).premultiply(qa.setFromAxisAngle(XX, dy)); };
   function tick(t, dt) {
@@ -447,15 +466,20 @@ export async function mount(kit) {
     const hx = root.position.x + x * c + z * s, hz = root.position.z - x * s + z * c; // 合页在桌面上的位置；盖子沿 (u, v) 伸出去
     set.U.uLid.value.set(hx + u * L - v * k, hz + v * L + u * k, root.visible ? L : 0, k); set.U.uLidTurn.value.set(Math.cos(a), Math.sin(a), 0.04, up);
   }
-  const aside = () => { // 盖子往左翻出去，盒子往右让，照镜头里看到的大小算，两边留一样宽
+  const AT = new Float64Array(24), aside = () => { // 盖子往左翻出去，盒子往右让，照镜头里看到的大小算，两边留一样宽
     const a = Math.min(1, lidAt), y = view.yaw, x = BOX.depth / 2, z = BOX.height / 2, r = a * 114 * DEG, cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), far = cam.position.z || 50; let go = 0;
-    const at = [[-x, -z], [x, -z], [x, z], [-x, z], ...[0, BOX.lid].map((t) => [-x + BOX.depth * Math.cos(r) - t * Math.sin(r), z - BOX.lid + BOX.depth * Math.sin(r) + t * Math.cos(r)])]
-      .flatMap(([u, v]) => [GROUND, GROUND + BOX.width].map((h) => [u * Math.cos(y) + v * Math.sin(y), far - ((v * Math.cos(y) - u * Math.sin(y)) * cp + h * sp)]));
-    for (let n = 0; n < 3; n++) { const seen = at.map(([u, d]) => (u + go) / d); go -= ((Math.min(...seen) + Math.max(...seen)) / 2) * far; }
+    for (let i = 0; i < 6; i++) { const t = i > 4 ? BOX.lid : 0, u = i > 3 ? -x + BOX.depth * Math.cos(r) - t * Math.sin(r) : i === 1 || i === 2 ? x : -x, v = i > 3 ? z - BOX.lid + BOX.depth * Math.sin(r) + t * Math.cos(r) : i < 2 ? -z : z; for (let n = 0; n < 2; n++) { AT[i * 4 + n * 2] = u * Math.cos(y) + v * Math.sin(y); AT[i * 4 + n * 2 + 1] = far - ((v * Math.cos(y) - u * Math.sin(y)) * cp + (n ? GROUND + BOX.width : GROUND) * sp); } } // 盒子四角、盖子外沿两角，上下各一
+    for (let n = 0; n < 3; n++) { let lo = Infinity, hi = -Infinity; for (let i = 0; i < 24; i += 2) { const e = (AT[i] + go) / AT[i + 1]; if (e < lo) lo = e; if (e > hi) hi = e; } go -= ((lo + hi) / 2) * far; }
     return a * go; };
   // 下面那层只从缝里露一丝，一丝里全是银环的亮点。头顶和左右三支都在，它就不画
   const above = new Set(), settled = (c) => !c.gone && c.visible && c.parent === nest.parent && c.position.distanceToSquared(c.home) < 0.01;
   const veil = (c) => { const on = crate.hides(c) || (c.row === 1 && settled(c) && above.has(c.col - 1) && above.has(c.col) && above.has(c.col + 1)); if (!!c.veiled !== on) { c.veiled = on; c.traverse((o) => { o.layers.mask = on ? 0 : 1; }); } }; // 整支被纸盖住就不画，不然银嘴的亮点会从纸上漏出来
+  // 细烟的棉芯陷在银嘴的管口里 0.5 毫米，要从上面斜过 0.17 才看得进去，平时一点都露不出来，那一片就不画。盒子竖着、world 只绕 x 转，所以比镜头和管口的高低就够了
+  const headless = () => crate && cam.position.y * Math.cos(view.pitch) + cam.position.z * Math.sin(view.pitch) - GROUND - (BOX.width + way.CL) / 2 < cam.position.z * 0.14;
+  // 倒影里的盒子倒着往下伸，开口通常早就伸出画面了。开口以下有外壳挡着，看得到里面的视线一定从朝镜头的那几面墙的开口上边穿过去。所以只看这几面墙、开口以上那一截：都在画面同一边的外头，里面的东西就不进倒影
+  const sunk = () => { if (crate) return false; const a = view.yaw, p = view.pitch, k = Math.tan((cam.fov * Math.PI) / 360) / cam.zoom, out = [0, 0, 0]; let n = 0; const ex = cam.position.x - root.position.x, ez = cam.position.z * Math.cos(p) - cam.position.y * Math.sin(p) - root.position.z, lx = ex * Math.cos(a) - ez * Math.sin(a), lz = ex * Math.sin(a) + ez * Math.cos(a); for (const x of [-W / 2, W / 2]) for (const z of [-D / 2, D / 2]) for (const h of [cut(D / 2) - 0.1, H + 12]) { if (Math.sign(x) * lx < W / 2 && Math.sign(z) * lz < D / 2) continue;
+    const X = root.position.x + x * Math.cos(a) + z * Math.sin(a), Y = 2 * GROUND - (root.position.y - H / 2 + h), Z = root.position.z + z * Math.cos(a) - x * Math.sin(a), far = cam.position.z - (Y * Math.sin(p) + Z * Math.cos(p)), up_ = Y * Math.cos(p) - Z * Math.sin(p) - cam.position.y, lim = far * k * 1.02; if (far < 4) return false; n++; if (up_ < -lim) out[0]++; if (X - cam.position.x < -lim * cam.aspect) out[1]++; if (X - cam.position.x > lim * cam.aspect) out[2]++; }
+    return out.includes(n); };
   function draw(mirror = true) {
     if (crate) { above.clear(); above.add(-1).add(crate.homes.length / 2); for (const c of cigs) if (c.row === 0 && settled(c)) above.add(c.col); cigs.forEach(veil); }
     scene.environmentIntensity = 0.92 - dim * 0.52; if (zip) zip.lit(1 - dim * 0.30); holo.lit(1 - dim * 0.32); if (th.bright) (roll?.sideM || cigSide).envMapIntensity = live.rod.material.envMapIntensity = th.bright[1] * (1 - dim * 0.3); const far = th.set.lamp?.[2] || 1; sun.position.copy(KEY).multiplyScalar(far); set.U.uKey.value.set(sun.position.x, sun.position.y - GROUND, sun.position.z); sun.intensity = 232 * far * far * (1 - dim * 0.72) * (th.set.lamp?.[1] || 1); sun.color.setHex(th.set.lamp?.[0] || 0xfff3e4); set.U.uDim.value = 1 - dim * 0.62; set.back.material.uniforms.uDim.value = 1 - dim * 0.5; root.visible = away < 0.995; root.position.set(-15 * (crate ? 1.4 : 1) * away + way.back.x * back + (way.gaze && lidAt > 0 ? aside() : 0), up, -2 * away + way.back.z * back); root.rotation.y = view.yaw; if (mode === "lighter") zip.group.rotation.set(0, view.yaw, 0);
@@ -487,7 +511,7 @@ export async function mount(kit) {
       }
     }
     if (haze.shades?.on) haze.shades.behind(live, cam, world, set.low.h); set.last.uniforms.uT.value = now(); haze.u.uGlow.value = cg.lit || cg.stubbing ? live.S.heat : cg.flame * 0.5;
-    set.U.uFire.value.set(fire.position.x, fire.position.y - GROUND, fire.position.z, cg.flame * 5); set.U.uEmber.value.set(ember.position.x, ember.position.y - GROUND, ember.position.z, cg.lit || cg.stubbing ? (roll?.chip.group.visible ? roll.chip : live).S.heat * 0.5 : 0); set.render(cam, view.pitch, GROUND, { mirror, hide: [hand, ...(haze.shades ? [haze.shades.ink] : []), haze.line, haze.cloud, crumbs.o, sparks.o, ...live.fluff], fog: haze.cloud, ink: haze.shades });
+    set.U.uFire.value.set(fire.position.x, fire.position.y - GROUND, fire.position.z, cg.flame * 5); set.U.uEmber.value.set(ember.position.x, ember.position.y - GROUND, ember.position.z, cg.lit || cg.stubbing ? (roll?.chip.group.visible ? roll.chip : live).S.heat * 0.5 : 0); const coat = nest.coat; if (crate) { const bare = (nest.bare ||= [[coat[0], coat[1], null], [coat[0], null, null]])[+headless()]; for (const c of cigs) if (c.material === coat && settled(c)) c.material = bare; } /* 烟丝那头贴着盒底，从哪都看不见，插在盒里时也不画 */ set.render(cam, view.pitch, GROUND, { mirror, hide: [hand, ...(sunk() ? [guts] : []), ...(haze.shades ? [haze.shades.ink] : []), haze.line, haze.cloud, crumbs.o, sparks.o, ...live.fluff], fog: haze.cloud, ink: haze.shades }); if (nest.bare) for (const c of cigs) if (nest.bare.includes(c.material)) c.material = coat;
   }
   // 面板开着时，镜头按可见的剩余空间取景。旋转和地址栏伸缩都要先更新留白再绘制。
   let panel = null, padId = 0;
@@ -1074,7 +1098,7 @@ export async function mount(kit) {
   }
 
   /* 单指转动；第二根手指落下就取消本次操作。 */
-  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(); let down = null; const off = (e, o, y = 0) => { const r = canvas.getBoundingClientRect(), v = o.localToWorld(V(0, y, 0)).project(cam); return [e.clientX - r.left - ((v.x + 1) / 2) * r.width, e.clientY - r.top - ((1 - v.y) / 2) * r.height]; }, hit = (e, list) => { const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
+  const ZZ = V(0, 0, 1), ray = new THREE.Raycaster(); let down = null; const off = (e, o, y = 0) => { const r = canvas.getBoundingClientRect(), v = o.localToWorld(V(0, y, 0)).project(cam); return [e.clientX - r.left - ((v.x + 1) / 2) * r.width, e.clientY - r.top - ((1 - v.y) / 2) * r.height]; }, hit = (e, list) => { for (const o of list) o.updateWorldMatrix(true, false); /* 画面只算看得见的，这里自己补上 */ const r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), cam); return ray.intersectObjects(list, false)[0]; };
   const still = () => { vel.yaw = vel.pitch = cg.spin.x = cg.spin.y = 0; };
   function drop0() {
     if (down) {

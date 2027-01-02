@@ -4,6 +4,7 @@ import { gunzipSync } from "three/addons/libs/fflate.module.js";
 import { finish } from "./metal.js";
 import { add } from "./silversmith.js";
 import { mountings, sampler } from "./goblet-silver.js";
+import { thin } from "./goblet-thin.js";
 import { decoded, own } from "./store.js";
 import { color, gather } from "./tex.js";
 
@@ -46,6 +47,8 @@ async function read(bytes) {
   const complete=["outer","inner","wine","stem","foot","plinth","apron","cross","drops"].every(k=>meshes[k]);
   if(cursor!==bytes.byteLength || !complete || !(line>412 && line<lip) || !profile?.length || captures?.length !== 8 || !parts.glass ||
       !["stem","foot","apron","cross","plinth","inner","window","claret","shoulder","low"].every(k=>parts[k])) throw Error("酒杯模型数据不全");
+  const inner=profile.filter((_,i)=>i%2===1), wall=y=>y<inner[0][1]*unit?0:radiusAt(inner,y/unit)*unit;
+  for(const k of ["stem","apron","cross","drops"]) thin(meshes[k],wall);
   return {parts,meshes,profile,captures,line};
 }
 export async function loadGoblet() {
@@ -99,6 +102,36 @@ function glass(env,inside,line,width,swatch,lighting,shoulder) {
       float v=(4.5+(rows-9.)*clamp(t,0.,1.)+rows*sector)/size.y;
       return texture2D(uGlass,vec2(u,v));
     }
+${inside?`    // 内壁在斜俯和俯视下透出不同的窗光和酒色。先算好放着，两条路都用它。
+    vec3 within;
+    void innerLight(float az,float high,float side,float elev,float tilt) {
+      vec2 wallUV=vec2(.5+.5*az,clamp((886.-photoHeight(vPos.y/.013))/261.,0.,1.));
+      vec2 size=vec2(textureSize(uGlass,0));
+      vec4 values=texture2D(uGlass,(.5+wallUV*(size-1.))/size);
+      float second=smoothstep(.055,.451,side);
+      vec2 glow=mix(values.rg,values.ba,second);
+      vec4 low=texture2D(uLight,wallUV);
+      vec2 warm=mix(low.rg,low.ba,smoothstep(.405,.652,elev));
+      float lipGlow=1.-smoothstep(.075,.74,high);
+      vec3 amber=vec3(glow,glow.y*(.884+.177*lipGlow));
+      amber+=vec3(-.017,.018,.029)*lipGlow;
+      amber.x*=1.-.135*second;
+      within=mix(vec3(warm,.554*warm.y),amber,tilt);
+    }
+    // 隔着外壁看内壁，只透过来不到百分之二，颗粒和反光都看不出来，给个底色就够。从杯口直接看到的照旧全算。
+    bool behindWall() {
+      const float top=${(lip*unit-.12).toFixed(5)};
+      vec2 facing=normalize(vEye.xz+vec2(.00001)),axis=normalize(vPos.xz+vec2(.00001));
+      float elev=atan(vEye.y-5.785,length(vEye.xz));
+      innerLight(dot(axis,vec2(facing.y,-facing.x)),(${(lip*unit).toFixed(5)}-vPos.y)/(${(lip*unit).toFixed(5)}-fill*.013),facing.x,elev,smoothstep(.63,1.073,elev));
+      vec3 I=normalize(vPos-vEye);
+      vec2 h=-I.xz; float l=max(length(h),.00001),q=dot(vPos.xz,h)/l;
+      float leave=sqrt(max(0.,q*q+5.9-dot(vPos.xz,vPos.xz)))-q; // 视线水平走多远才出杯子
+      float c=clamp(dot(-I,normalize(vN)),0.,1.);
+      if(vPos.y>top || vPos.y-leave*I.y/l>top || c<.3) return false; // 轮廓边上外壁未必盖得严，也照旧
+      gl_FragColor=vec4(lightSpace(within)*mix(.67,1.,smoothstep(.02,.159,c)),clamp(.982+.345*pow(1.-c,5.)+.0148,.0,.999));
+      return true;
+    }`:""}
     // 两张补拍中，低机位的窗光透过杯壁，在背光面留下窄的金红反射。
     vec3 windowThrough(float az,float high,float side,float grain) {
       float broad=smoothstep(.56,.847,side);
@@ -147,34 +180,22 @@ function glass(env,inside,line,width,swatch,lighting,shoulder) {
     float fine=mn3(vPos*153.)-.5;
     float edge=smoothstep(.36,.97,abs(az));
     vec3 pigment;
-    if(${inside?"true":"false"}) {
-      // 内壁在斜俯和俯视下透出不同的窗光和酒色。
-      vec2 wallUV=vec2(.5+.5*az,clamp((886.-photoHeight(vPos.y/.013))/261.,0.,1.));
-      vec2 size=vec2(textureSize(uGlass,0));
-      vec4 values=texture2D(uGlass,(.5+wallUV*(size-1.))/size);
-      float second=smoothstep(.055,.451,facing.x);
-      vec2 glow=mix(values.rg,values.ba,second);
-      vec4 low=texture2D(uLight,wallUV);
-      vec2 warm=mix(low.rg,low.ba,smoothstep(.405,.652,elev));
-      float lipGlow=1.-smoothstep(.075,.74,high);
-      vec3 amber=vec3(glow,glow.y*(.884+.177*lipGlow));
-      amber+=vec3(-.017,.018,.029)*lipGlow;
-      amber.x*=1.-.135*second;
-      pigment=mix(vec3(warm,.554*warm.y),amber,tilt);
-    } else {
+    ${inside?"pigment=within;":`{
       float h=vPos.y/.013;
       // 正面两组窗光略有错位。先把高光的中心配准，再在两个角度之间平滑移动。
       float second=smoothstep(.038,.066,-facing.x)*(.46+.54*(1.-smoothstep(.19,.35,elev)));
       float shift=.078*exp(-pow(abs(az-.328)/.245,2.))-.011*exp(-pow(abs(az+.78)/.165,2.));
       shift+=.033*(1.-smoothstep(.31,.84,high))*exp(-pow(abs(az-.82)/.136,2.));
       vec4 a=wallLight(0.,az+shift*second,h);
-      vec4 b=wallLight(1.,az-shift*(1.-second),h);
+      vec4 b=second>0. ? wallLight(1.,az-shift*(1.-second),h) : a; // 占比是零的反光不去取，下面也一样
       // 高度决定了通过酒液的光程，窗光还和绕杯角有关。正对银花时红玻璃
       // 保留正面那一束暖光，至侧面再逐渐换入暗光。
       float central=1.-smoothstep(.19,.695,abs(facing.x));
       float angle=elev-.083*central;
       vec2 mixAt=vec2(smoothstep(.17,.405,angle),smoothstep(.406,.653,elev));
-      vec4 forward=mix(mix(mix(a,b,second),wallLight(2.,az,h),mixAt.x),wallLight(3.,az,h),mixAt.y);
+      vec4 forward=mix(a,b,second);
+      if(mixAt.x>0.) forward=mix(forward,wallLight(2.,az,h),mixAt.x);
+      if(mixAt.y>0.) forward=mix(forward,wallLight(3.,az,h),mixAt.y);
       float viewAz=atan(facing.x,facing.y);
       float narrowLight=1.-smoothstep(.218,.735,abs(viewAz-.81));
       float reverse=smoothstep(.857,.939,facing.x)*(1.-smoothstep(.15,.378,elev))
@@ -198,11 +219,14 @@ function glass(env,inside,line,width,swatch,lighting,shoulder) {
       raw+=vec3(.067,.093,.102)*smoothstep(.39,.78,raw.g);
       if (lower>0.) raw=mix(raw,windowThrough(az,high,facing.x,grain),lower);
       float azimuth=atan(az,dot(axis,facing));
-      vec2 shoulderUV=vec2(.5+azimuth/4.92,(887.-h)/363.);
-      vec4 swatch=texture2D(uShoulder,clamp(shoulderUV,.002,.998));
-      vec2 rg=mix(swatch.rg,swatch.ba,smoothstep(.055,.451,facing.x));
-      vec3 rich=vec3(rg,rg.g*.915);
-      raw=mix(raw,rich,tilt);
+      vec3 rich=vec3(0.);
+      if(tilt>0.) {
+        vec2 shoulderUV=vec2(.5+azimuth/4.92,(887.-h)/363.);
+        vec4 swatch=texture2D(uShoulder,clamp(shoulderUV,.002,.998));
+        vec2 rg=mix(swatch.rg,swatch.ba,smoothstep(.055,.451,facing.x));
+        rich=vec3(rg,rg.g*.915);
+        raw=mix(raw,rich,tilt);
+      }
       // 只有相机高于液面，才能隔着前壁看到酒面远侧的一圈亮边。
       vec2 hit=(p+d*I).xz/${width.toFixed(5)};
       vec2 xy=vec2(dot(hit,vec2(facing.y,-facing.x)),dot(hit,facing));
@@ -227,12 +251,12 @@ function glass(env,inside,line,width,swatch,lighting,shoulder) {
       float glow=smoothstep(.127,.518,claret.r);
       claret+=mix(vec3(-.017,-.017,-.013),vec3(.027,.133,.084),glow)
         *(1.-mixAt.x)*(1.-reverse)*(1.-.84*lateral*(1.-film));
-      claret=mix(claret,vec3(.126,.053,.073)+vec3(.036,.021,.017)*edge+vec3(.021,.016,.012)*(mn3(vPos*2.9)-.5),lower);
+      if(lower>0.) claret=mix(claret,vec3(.126,.053,.073)+vec3(.036,.021,.017)*edge+vec3(.021,.016,.012)*(mn3(vPos*2.9)-.5),lower);
       pigment=mix(raw,mix(claret,rich,tilt),wet);
       pigment+=vec3(.021,.003,.002)*meniscus*wet*(1.-tilt)*(1.-lower);
       pigment*=1.-.25*(1.-smoothstep(.008,.19,pigment.r))*mixAt.x*(1.-tilt);
       pigment*=1.-.038*tilt*(1.-smoothstep(1.,1.45,abs(azimuth)));
-    }
+    }`}
     float micro=grain*(.061+.105*smoothstep(.15,.64,pigment.r))+.071*fine;
     micro*=mix(.37,1.,smoothstep(.0,.146,elev));
     pigment*=1.+micro;
@@ -262,6 +286,8 @@ function glass(env,inside,line,width,swatch,lighting,shoulder) {
   const base=material.onBeforeCompile;
   material.onBeforeCompile=shader=>{
     base(shader);
+    // 内壁隔着外壁只透过来不到百分之二，细颗粒和反光看不出来，只算底色。从杯口直接看到的那一块照旧全算。
+    if(inside) shader.fragmentShader=shader.fragmentShader.replace("#include <clipping_planes_fragment>","#include <clipping_planes_fragment>\n if(behindWall()) return;");
     shader.uniforms.uGlass={value:swatch};
     shader.uniforms.uLight={value:lighting||swatch};
     shader.uniforms.uShoulder={value:shoulder||swatch};

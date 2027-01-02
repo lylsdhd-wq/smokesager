@@ -2,14 +2,29 @@ import * as THREE from "three";
 
 // 棉芯只有一股较宽的火。双黄焰的两股蓝根从同一喷头的两孔起焰。
 // 网格只界定采样范围，深度取实际火舌，俯看时保留火口、压杆和烟头的遮挡。
+// 火舌在每个高度上的中心、粗细、卷动，整张画面都一样，所以每帧在这里算一列，着色器按高度查，不用每个像素每一步重算。
+const {sin} = Math, ramp = THREE.MathUtils.smoothstep;
+function trace(u, sides, ROWS, list) {
+  const T=u.uT.value, {x:a,y:b,z:lean,w:fork}=u.uProfile.value, {x:bx}=u.uBreath.value, gap0=u.uHalfGap.value, pull=u.uPull.value, wick=sides[0]===0;
+  let n=0;
+  for (const side of sides) for (let i=0;i<=ROWS;i++) {
+    const q=i/ROWS, y=q*(side>0 ? b : a), tilt=q*q, curl=sin(7.1*q-T*5.4+side*1.4);
+    const gap=gap0+(.16-gap0)*ramp(y,0,.47)-.072*ramp(q,.09,.67)+fork*tilt;
+    const w=(wick ? .113+.258*ramp(q,0,.31) : .042+.189*ramp(q,.01,.342))*Math.pow(Math.max(.0001,1-q),wick ? .71 : .66);
+    list[n++]=side*gap+tilt*(lean+.037*curl)+(.091*sin(y*2.6-T*9)+.058*sin(y*4.9-T*15.7+1))*q;
+    list[n++]=tilt*(.053*curl+.11*pull)+.036*sin(y*3.2-T*7.3+bx)*q;
+    list[n++]=Math.max(.018,w*(1+(.103*sin(y*4.2-T*19+bx)+.051*curl)*ramp(q,.02,.51)));
+    list[n++]=curl;
+  }
+}
 export function softFlame(halfGap=0) {
-  const wick=halfGap===0;
+  const wick=halfGap===0, sides=wick ? [0] : [-1,1], ROWS=wick ? 160 : 96, rows=new Float32Array(sides.length*(ROWS+1)*4);
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false, premultipliedAlpha: true,
     uniforms: {
       uT: { value: 0 }, uOn: { value: 0 }, uPull: { value: 0 }, uLean: { value: 0 },
       uProfile: { value: new THREE.Vector4() }, uBreath: { value: new THREE.Vector3() },
-      uHalfGap: { value: halfGap },
+      uHalfGap: { value: halfGap }, uRows: { value: rows },
     },
     vertexShader: `
       varying vec3 entry, ray;
@@ -22,31 +37,27 @@ export function softFlame(halfGap=0) {
     fragmentShader: `
       varying vec3 entry, ray;
       uniform mat4 modelViewMatrix, projectionMatrix;
-      uniform float uT, uOn, uPull, uHalfGap;
-      uniform vec4 uProfile;
+      uniform float uOn;
+      uniform vec4 uProfile, uRows[${sides.length*(ROWS+1)}];
       uniform vec3 uBreath;
 
       // 气流扰动在两股火中一起往上走，底部各自从喷孔出来。以发光气体的密度
       // 累积颜色，不向轮廓描线，隔着蓝根和薄焰仍然能看清后面的机芯。
-      vec4 tongue(vec3 p, float side, float height, vec3 current) {
-        float q = p.y / height;
+      vec4 tongue(vec3 p, int first, float perHeight, float grown) {
+        float q = p.y * perHeight;
         if (q > 1.) return vec4(0.);
-        float tilt = q*q;
-        float spread = mix(uHalfGap,.16,smoothstep(0.,.47,p.y));
-        float gap = spread - .072*smoothstep(.09,.67,q) + uProfile.w*tilt;
-        float curl = sin(7.1*q-uT*5.4+side*1.4);
-        vec2 c = vec2(side*gap + tilt*(uProfile.z+.037*curl) + current.x*q,
-                      tilt*(.053*curl + .11*uPull) + current.y*q);
-        float w = ${wick ? "(.113+.258*smoothstep(0.,.31,q))*pow(max(.0001,1.-q),.71)" : "(.042 + .189*smoothstep(.01,.342,q)) * pow(max(.0001,1.-q),.66)"};
-        w *= 1. + (current.z + .051*curl)*smoothstep(.02,.51,q);
-        vec2 d = (p.xz-c) * vec2(1.,.93) / max(.018,w);
+        float at = max(q,0.)*${ROWS}., k = min(floor(at),${ROWS-1}.);
+        int row = first+int(k);
+        vec4 s = mix(uRows[row],uRows[row+1],at-k);
+        float curl = s.w;
+        vec2 d = (p.xz-s.xy) * vec2(1.,.93) / s.z;
         float r2 = dot(d,d);
         if (r2 > 6.) return vec4(0.);
         float rim = 1.-exp(-r2);
         float cap = 1.-smoothstep(.86,1.,q);
         float base = smoothstep(.0,.048,p.y);
         // 低位喷嘴的蓝焰从滑盖旁升起。刚擦亮和熄火时，过渡区随焰高缩短。
-        float arch = (${wick ? ".388 + .279" : ".726 + .237"}*exp(-r2*1.9) + uBreath.y + .059*curl)*smoothstep(0.,1.84,height);
+        float arch = (${wick ? ".388 + .279" : ".726 + .237"}*exp(-r2*1.9) + uBreath.y + .059*curl)*grown;
         float soot = (p.y-arch) / .54;
         float burn = smoothstep(-.26,.44,soot);
         float blue = base*(1.-smoothstep(-.36,.31,soot))*exp(-9.5*(r2-.72)*(r2-.72));
@@ -68,21 +79,18 @@ export function softFlame(halfGap=0) {
         float depth = 0.;
         const int taps = 20;
         float stride = span/float(taps);
+        float top = max(a,b);
+        if (min(entry.y,entry.y+dir.y*span) > top || on < .002) discard; // 整条视线都在火尖上头
+        float ka = 1./a, ${wick ? "ga = smoothstep(0.,1.84,a);" : "kb = 1./b, ga = smoothstep(0.,1.84,a), gb = smoothstep(0.,1.84,b);"}
         for (int i=0;i<taps;i++) {
           float d = (float(i)+.5)*stride;
           vec3 p = entry + d*dir;
-          if (p.y>max(a,b)) continue;
-          float y = p.y;
-          vec3 current = vec3(
-            .091*sin(y*2.6-uT*9.) + .058*sin(y*4.9-uT*15.7+1.),
-            .036*sin(y*3.2-uT*7.3+uBreath.x),
-            .103*sin(y*4.2-uT*19.+uBreath.x)
-          );
-          vec4 sampleLight = ${wick ? "tongue(p,0.,a,current)" : "tongue(p,-1.,a,current) + tongue(p,1.,b,current)"};
+          if (p.y>top) continue;
+          vec4 sampleLight = ${wick ? "tongue(p,0,ka,ga)" : "tongue(p,0,ka,ga) + tongue(p,"+(ROWS+1)+",kb,gb)"};
           depth += sampleLight.a*d;
           light += sampleLight;
         }
-        if (light.a < .0001 || on < .002) discard;
+        if (light.a < .0001) discard;
         vec4 clip = projectionMatrix*modelViewMatrix*vec4(entry+dir*(depth/light.a),1.);
         gl_FragDepth = .5*(clip.z/clip.w+1.);
         float energy = light.a*stride*on;
@@ -94,5 +102,6 @@ export function softFlame(halfGap=0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.70,3.28,1.04).translate(0,1.64,0),material);
   mesh.renderOrder = 8;
   mesh.visible = false;
+  mesh.onBeforeRender = () => trace(material.uniforms,sides,ROWS,rows);
   return mesh;
 }

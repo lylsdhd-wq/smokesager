@@ -64,5 +64,5 @@ export function buildInsert(parent, y0, { steel, env }) { // steel：外壳那�
   put(at(EX(shape((s) => { s.moveTo(-1.36, 0.075); s.quadraticCurveTo(-1.2, 0.06, X0 + 0.03, 0.05); s.lineTo(X0 + 0.03, 0.068); s.quadraticCurveTo(-1.2, 0.08, -1.36, 0.095); s.closePath(); }), 0.26), 0, 0, -0.13), bare); // 顶着弹片的簧片
   /* 棉芯 */
   const wick = lathe([[0.118, 0.04], [0.122, 0.45], [0.13, 0.72], [0.125, 0.86], [0.1, 0.94], [0.05, 0.97], [0, 0.975]], 36); { const p = wick.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setX(i, p.getX(i) - 0.15 + 0.05 * Math.max(0, y - 0.5) ** 2 * 3); } wick.computeVertexNormals(); } put(wick, new THREE.MeshStandardMaterial({ map: fromCanvas(cotton(), { up: false }), roughness: 1, metalness: 0 }));
-  return { wheel, cam: (k) => (cam.rotation.z = (1 - k) * -1.35) };
+  return { group: G, wheel, cam: (k) => (cam.rotation.z = (1 - k) * -1.35) };
 }

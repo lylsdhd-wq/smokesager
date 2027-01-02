@@ -19,7 +19,6 @@ ${GRIT}
 centroid varying vec3 vT; centroid varying float vE; centroid varying vec2 vTrim; uniform float uTrim; uniform sampler2D uPlate; /* 红：烫银，绿：镭射，蓝：压凸的字，透明：警示文占的地方 */ uniform float uFilm, uAmt, uGild;
 vec3 rainbow(float t){ return .5 + .5 * cos(6.28318 * (t + vec3(0., .33, .67))); }
 vec2 h22(vec2 p){ return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
-vec3 plate(vec2 uv){ return vec3(0., texture2D(uPlate, uv).rg); }
 float lift(vec2 uv){ vec4 f = texture2D(uPlate, uv); return f.b + .22 * clamp(f.r + f.g, 0., 1.); }
 vec4 laminate(vec2 q, float a, float b){ // colour, strength
   if (uFilm < 1.5) return vec4(0.);
@@ -29,15 +28,14 @@ vec4 laminate(vec2 q, float a, float b){ // colour, strength
   for (int k = 0; k < 2; k++) { float z = k == 0 ? 2.6 : 7.; vec2 g = q * z, c = floor(g), r = h22(c + float(k) * 19.); vec2 f = fract(g) - .2 - .6 * r; float rad = k == 0 ? .1 + .13 * r.y : .16; float tw = pow(.5 + .5 * cos((a * cos(r.x * 6.28) + b * sin(r.y * 6.28)) * 16. + r.x * 40.), 4.); col += (1. - smoothstep(rad * .7, rad, length(f))) * tw * mix(rainbow(r.x + a * 2.), vec3(1.), .3) * 2.; }
   return vec4(col, 1.);
 }`)
-      .replace("#include <map_fragment>", `${THREE.ShaderChunk.map_fragment.replace("texture2D( map, vMapUv )", "uTrim > .5 ? textureGrad(map, vTrim, clamp(dFdx(vMapUv), -.004, .004), clamp(dFdy(vMapUv), -.004, .004)) : texture2D( map, vMapUv )")}
- vec3 fk = plate(vMapUv); float inkL = dot(sampledDiffuseColor.rgb, vec3(.3, .59, .11)); float metalK = clamp(fk.r + fk.g, 0., 1.);
- vec3 goldC = mix(vec3(.42, .23, .05), vec3(1., .76, .32), smoothstep(.0, .55, inkL)), silvC = mix(vec3(.36, .41, .50), vec3(.97, .98, 1.), smoothstep(.04, .5, inkL)); float paleK = 1.; { float hi = max(sampledDiffuseColor.r, max(sampledDiffuseColor.g, sampledDiffuseColor.b)), sat = (hi - min(sampledDiffuseColor.r, min(sampledDiffuseColor.g, sampledDiffuseColor.b))) / max(hi, .001); silvC = mix(silvC, sampledDiffuseColor.rgb * 1.55 + .035, smoothstep(.12, .5, sat) * .85); paleK = metalK * (1. - smoothstep(.12, .42, sat)) * smoothstep(.42, .78, inkL); /* 只有纯银的箔；画里的王冠颜色深，不撒 */ paleK = max(paleK, uGild * metalK * smoothstep(.05, .30, inkL)); }
- diffuseColor.rgb = mix(diffuseColor.rgb, goldC, fk.r); diffuseColor.rgb = mix(diffuseColor.rgb, silvC, fk.g); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + .03, fk.b);
- vec4 pk = texture2D(uPlate, vMapUv); float up = pk.b;`)
+      .replace("#include <map_fragment>", `${THREE.ShaderChunk.map_fragment.replace("vec4 sampledDiffuseColor = texture2D( map, vMapUv );", "vec4 sampledDiffuseColor; if (uTrim > .5) sampledDiffuseColor = textureGrad(map, vTrim, clamp(dFdx(vMapUv), -.004, .004), clamp(dFdy(vMapUv), -.004, .004)); else sampledDiffuseColor = texture2D( map, vMapUv ); /* 写成 if，只采其中一张 */")}
+ vec4 pk = texture2D(uPlate, vMapUv); float up = pk.b; vec3 fk = vec3(0., pk.rg); float inkL = dot(sampledDiffuseColor.rgb, vec3(.3, .59, .11)); float metalK = clamp(fk.r + fk.g, 0., 1.), paleK = 0.;
+ if (metalK > 0.) { /* 没有箔的地方下面全是乘 0 */ vec3 goldC = mix(vec3(.42, .23, .05), vec3(1., .76, .32), smoothstep(.0, .55, inkL)), silvC = mix(vec3(.36, .41, .50), vec3(.97, .98, 1.), smoothstep(.04, .5, inkL)); { float hi = max(sampledDiffuseColor.r, max(sampledDiffuseColor.g, sampledDiffuseColor.b)), sat = (hi - min(sampledDiffuseColor.r, min(sampledDiffuseColor.g, sampledDiffuseColor.b))) / max(hi, .001); silvC = mix(silvC, sampledDiffuseColor.rgb * 1.55 + .035, smoothstep(.12, .5, sat) * .85); paleK = metalK * (1. - smoothstep(.12, .42, sat)) * smoothstep(.42, .78, inkL); /* 只有纯银的箔；画里的王冠颜色深，不撒 */ paleK = max(paleK, uGild * metalK * smoothstep(.05, .30, inkL)); }
+ diffuseColor.rgb = mix(diffuseColor.rgb, goldC, fk.r); diffuseColor.rgb = mix(diffuseColor.rgb, silvC, fk.g); } diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + .03, fk.b);`)
       .replace("#include <roughnessmap_fragment>", `float roughnessFactor = uFilm < .5 ? .62 : .46; roughnessFactor = mix(roughnessFactor, .2, metalK); roughnessFactor = mix(roughnessFactor, .28, fk.b * .8);`)
       .replace("#include <metalnessmap_fragment>", `float metalnessFactor = clamp(metalK * .6 + fk.b * .42, 0., 1.);`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
- { vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv); float h0 = lift(vMapUv); vec2 dh = vec2(lift(vMapUv + dx) - h0, lift(vMapUv + dy) - h0) * .016;
+ { vec2 dx = dFdx(vMapUv), dy = dFdy(vMapUv); float h0 = pk.b + .22 * clamp(pk.r + pk.g, 0., 1.); vec2 dh = vec2(lift(vMapUv + dx) - h0, lift(vMapUv + dy) - h0) * .016;
    vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); vec3 g = sign(det) * (dh.x * r1 + dh.y * r2); normal = normalize(abs(det) * normal - g); }${SAND("vMapUv * vec2(15.6, 11.1)", "paleK")}`)
       .replace("#include <clearcoat_normal_fragment_maps>", "clearcoatNormal = mix(clearcoatNormal, normal, step(.001, up)); clearcoatNormal = normalize(clearcoatNormal);")
       .replace("#include <lights_physical_fragment>", `#include <lights_physical_fragment>
@@ -46,7 +44,7 @@ vec4 laminate(vec2 q, float a, float b){ // colour, strength
    vec3 nx = dFdx(normal), ny = dFdy(normal); float vary = min(.5 * (dot(nx, nx) + dot(ny, ny)), .18); /* 一个像素里法线转了多少，就糊多少，反光不会碎成一节一节 */
    float a = material.clearcoatRoughness * material.clearcoatRoughness; material.clearcoatRoughness = min(1., pow(a * a + vary + (1. - uCalm) * .016, .25)); material.clearcoat *= mix(.45, 1., uCalm); a = material.roughness * material.roughness; material.roughness = min(1., pow(a * a + vary, .25)); }`)
       .replace("#include <opaque_fragment>", `
- { vec3 V = normalize(vViewPosition), T = normalize(vT), B = normalize(cross(normal, T)); vec3 Hv = normalize(V + normalize(vec3(-.35, .55, .8)));
+ if (uFilm > 1.5 || metalK + fk.b > 0.) { /* 哑光、亮膜又没有箔的地方，下面加的都是 0 */ vec3 V = normalize(vViewPosition), T = normalize(vT), B = normalize(cross(normal, T)); vec3 Hv = normalize(V + normalize(vec3(-.35, .55, .8)));
    float a = dot(Hv, T), b = dot(Hv, B), lit = pow(max(dot(normal, Hv), 0.), 3.); vec2 q = vMapUv * vec2(15.6, 11.1);
    vec4 lam = laminate(q, a, b); lam.a *= 1. - .72 * pk.a; float plain = 1. - clamp(metalK + fk.b, 0., 1.);
    outgoingLight += lam.rgb * lam.a * uAmt * (.1 + .9 * lit) * (.42 * plain + .3 * metalK) * (.45 + .55 * smoothstep(.0, .35, inkL));
@@ -68,7 +66,11 @@ void main(){ vUv = uv; vec3 p = position; p += n3(p) * .17 * uCr; p.xz *= 1. - .
     fragmentShader: `varying vec2 vUv; centroid varying vec3 vN, vT; varying vec3 vP; uniform sampler2D uS; uniform float uCr, uFade, uCalm, uGlare; float aa = 0.; // 一个像素里反光方向转了多少：转得多的地方（棱上）灯管自己糊开，不碎成一节一节
 float band(float x, float c, float w, float soft){ soft += aa; return smoothstep(w + soft, w - soft, abs(x - c)) * min(1., (w + .02) / (w + .02 + aa * .5)); }
 float lamps(vec3 R){ float az = atan(R.x, R.z), el = asin(clamp(R.y, -1., 1.)), s = az + el * .55; float up = smoothstep(-.75, .15, el) * smoothstep(1.35, .8, el);
- float v = band(s, -1.13, .062, .012) + band(s, -.985, .012, .006) * .7 + band(s, -.30, .05, .012) * .85 + band(s, -.20, .010, .005) * .5 + band(s, .36, .035, .01) * .7 + band(s, .92, .07, .014) + band(s, 1.09, .012, .006) * .6 + band(s, 1.9, .10, .02) * .9 + band(s, 2.16, .02, .01) * .6 + band(s, -1.95, .09, .02) * .8 + band(s, -2.7, .06, .02) * .7 + band(s, 2.85, .05, .02) * .6;
+ float v = 0.; /* 灯管按位置分四堆，离得远的一堆一定是 0，不算 */ if (up > 0.) {
+ if (s > -1.21 - aa && s < -.18 + aa) v += band(s, -1.13, .062, .012) + band(s, -.985, .012, .006) * .7 + band(s, -.30, .05, .012) * .85 + band(s, -.20, .010, .005) * .5;
+ if (s > .31 - aa && s < 1.12 + aa) v += band(s, .36, .035, .01) * .7 + band(s, .92, .07, .014) + band(s, 1.09, .012, .006) * .6;
+ if (s > 1.77 - aa && s < 2.93 + aa) v += band(s, 1.9, .10, .02) * .9 + band(s, 2.16, .02, .01) * .6 + band(s, 2.85, .05, .02) * .6;
+ if (s > -2.79 - aa && s < -1.83 + aa) v += band(s, -1.95, .09, .02) * .8 + band(s, -2.7, .06, .02) * .7; }
  return v * up + smoothstep(.98, 1.12, el) * smoothstep(1.45, 1.3, el) * 1.1 + band(el, .66, .05, .02) * smoothstep(.6, 0., abs(R.x)) * .5; }
 void main(){
  vec3 N = normalize(vN), T = normalize(vT), V = normalize(-vP); float flipN = dot(N, V) < 0. ? -1. : 1.; vec4 pl = texture2D(uS, vec2(vUv.x, 1. - vUv.y)); vec2 g = pl.rg * vec2(1., -1.) * (1. + uCr * 1.5); vec3 B = cross(N, T); N = normalize(N - T * g.x - B * g.y) * flipN;

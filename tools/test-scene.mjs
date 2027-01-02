@@ -35,7 +35,7 @@ class Renderer {
   extensions = { has: () => true };
   calls = 0;
   presents = 0;
-  getContext() { return { getInternalformatParameter: () => [4] }; }
+  getContext() { return { getInternalformatParameter: () => [4], invalidateFramebuffer() {} }; }
   setRenderTarget(target) { this.target = target; }
   render(scene, camera) {
     scene.updateMatrixWorld(); camera.updateMatrixWorld();

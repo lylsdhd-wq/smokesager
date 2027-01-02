@@ -18,9 +18,9 @@ const kit = { calm, host: $("#stage"), bar, top, backB, goB, lighterB, setB, pac
   load: () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, save: (v) => { document.documentElement.dataset.theme = v.theme; try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} },
   lost: () => { if (document.hidden) document.addEventListener("visibilitychange", () => location.reload(), { once: true }); else location.reload(); } }; // 切到后台太久，系统会把画面收走：回来时重开，进度从存档接着
 if (/[?&]fps/.test(location.search)) {
-  const f = document.createElement("div"), count = fpsCounter();
+  const f = document.createElement("div"), count = fpsCounter(); let was;
   f.id = "fps"; document.body.append(f);
-  kit.beat = (t) => { const fps = count(t); if (fps) f.textContent = fps + " fps"; };
+  kit.beat = (t) => { const fps = count(t); if (fps && fps !== was) f.textContent = (was = fps) + " fps"; }; // 数字变了才改字，不然每帧都重排一次
 }
 navigator.serviceWorker?.register("sw.js").catch(() => {});
 // 先下本款。读条尾段按真实准备步骤推进，预存网页和其余离线资源不占用操作时间。

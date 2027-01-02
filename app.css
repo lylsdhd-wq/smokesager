@@ -44,10 +44,11 @@ button, input { font: inherit; color: inherit; }
 .big .ic { width: 26px; height: 26px; }
 .key.big::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* 看着 48，按得到的范围 66 */
 .big.is-pressed { transform: scale(0.88); background: rgba(255, 255, 255, 0.3); transition-duration: 0.09s; }
-.big.off { opacity: 0; transform: scale(0.7); pointer-events: none; transition-timing-function: var(--ease); }
-#top, #bar, .big.l, .big.r { transition-property: transform, opacity, background-color; }
+.big.off { opacity: 0; transform: scale(0.7); pointer-events: none; transition-timing-function: var(--ease); visibility: hidden; } /* 淡完就真的藏掉，不然看不见的毛玻璃还每帧跟着画面糊一遍 */
+#top, #bar, .big.l, .big.r { transition-property: transform, opacity, background-color, visibility; }
 #top, #bar { transition: opacity 0.35s var(--ease); }
 #top.off { opacity: 0; }
+#top.off, .sheeted #top, .sheeted #bar { visibility: hidden; transition: opacity 0.35s var(--ease), visibility 0s 0.35s; } /* 亮出来时立刻可见，关面板那一刻焦点才还得回去 */
 #top.off .key, .sheeted #ui .key, .loading #top .key, .loading #bar .key { pointer-events: none; }
 .loading #top, .loading #bar, .sheeted #top, .sheeted #bar, .loading #stage canvas { opacity: 0; }
 /* 读条保持一条横线和百分比，准备画面时标出阶段。 */

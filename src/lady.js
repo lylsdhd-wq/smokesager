@@ -6,7 +6,7 @@ const F = (v) => v.toFixed(4);
 export function lacquer(m, T, { w, h, gloss = 0.07, pearl = 0.42, grain = 1 } = {}) {
   finish(m, { key: "lacquer" + gloss + pearl + grain, from: 0.86, to: 1.55, vpars: "\nattribute vec3 aT; centroid varying vec3 vTg;", vertex: "\n vTg = normalMatrix * aT;", pars: `
 centroid varying vec3 vTg;`, shade: `
- float mat4th = texture2D(roughnessMap, vRoughnessMapUv).r, shell = smoothstep(.60, .92, mat4th), bare = smoothstep(.16, .40, mat4th) * (1. - smoothstep(.55, .75, mat4th));
+ float mat4th = texelRoughness.r, shell = smoothstep(.60, .92, mat4th), bare = smoothstep(.16, .40, mat4th) * (1. - smoothstep(.55, .75, mat4th));
  { vec3 V = normalize(vViewPosition), N = normalize(vNormal), Tg = normalize(vTg), Bt = cross(N, Tg); float nv = clamp(dot(N, V), 0., 1.); vec2 q = vNormalMapUv.y < .06 ? vPos.xz : vNormalMapUv * vec2(${F(w)}, ${F(h)}); // 盖顶和底面的贴图坐标是压成一条线的，珠光粉照实际位置撒
  vec3 s = sand(q * 1.7); float lac = 1. - max(shell, bare);
  diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * vec3(.34, .22, .62), diffuseColor.rgb * vec3(1.02, 1., 1.03), smoothstep(.10, .95, nv)) * (1. + .11 * s.y * ${F(grain)}), lac);
@@ -21,7 +21,7 @@ centroid varying vec3 vTg;`, shade: `
 // 徽章面：银底上刻了发丝和毛领，填一层透明珐琅，颜色就是原图；亮的地方珐琅薄，银透出来，转着看一根一根闪。第四格：1 珐琅，0 银
 function cloison(m) {
   return finish(m, { key: "cloison", from: 0.86, to: 1.55, shade: `
- float ena = texture2D(roughnessMap, vRoughnessMapUv).r; { float l = dot(diffuseColor.rgb, vec3(.3, .59, .11)), thin = smoothstep(.10, .42, l); metalnessFactor = mix(1., mix(.08, .46, thin), ena); roughnessFactor = mix(roughnessFactor, mix(.42, .22, thin), ena); }`, light: "\n material.clearcoat = ena * .7;" });
+ float ena = texelRoughness.r; { float l = dot(diffuseColor.rgb, vec3(.3, .59, .11)), thin = smoothstep(.10, .42, l); metalnessFactor = mix(1., mix(.08, .46, thin), ena); roughnessFactor = mix(roughnessFactor, mix(.42, .22, thin), ena); }`, light: "\n material.clearcoat = ena * .7;" });
 }
 // 照外形切出来的一块板：正面平的，边上倒一点圆角，侧壁是银的
 function plaque({ at: [X, Y, WW, HH], loops }, LW, LH, z0, t) {

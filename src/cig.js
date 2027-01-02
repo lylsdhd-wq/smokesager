@@ -34,7 +34,7 @@ export function ashLump() {
 const COAL = `uniform float uB, uE, uG, uL, uT, uK;
 vec3 coal(float d, float gap){ float pull = smoothstep(.35, 1.05, uG), live = smoothstep(.03, .19, uG); float h = exp(-max(d, 0.) * mix(7.5, 3.4, pull)) * live; float t = clamp(h * (.42 + .85 * pull) * mix(.55, 1.15, gap), 0., 1.3);
  return mix(vec3(.85, .045, .004), mix(vec3(1., .20, .018), vec3(1., .50, .13), smoothstep(.55, 1.15, t)), smoothstep(.08, .55, t)) * t * (.62 + 3.3 * pull * t); }`;
-const NOEMBER = THREE.ShaderChunk.lights_fragment_begin.replace("getPointLightInfo( pointLight, geometryPosition, directLight );", "getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tif ( UNROLLED_LOOP_INDEX == 2 ) directLight.color = vec3( 0. ); // 烟头那盏灯只照别的东西：离烟身太近，会照出一个圆斑");
+const NOEMBER = THREE.ShaderChunk.lights_fragment_begin.replace("RE_Direct( directLight", "if ( UNROLLED_LOOP_INDEX != 2 ) RE_Direct( directLight"); // 烟头那盏灯（第三盏）只照别的东西：离烟身太近，会照出一个圆斑
 // 掐灭时的变形。uW：弯的方向（烟身自己的横截面里）、弯多少、压短多少；uF：朝上的方向和缸底多高。
 //   烧线往上 1 厘米以内先一节节压短，再折弯，最后碰到缸底的那点摊平，不会插进去
 const BEND = 1.0, ARC = 0.62;
@@ -57,7 +57,9 @@ const PEARL = `
   float k = uPearl * white * mix(.22, .62, pow(1. - nv, 1.4)), sl = (R.x * .55 + R.y * .83 - .30) / .30, band = exp(-sl * sl); vec3 L = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float y = dot(L, vec3(.3, .5, .2)), g = dot(hue, vec3(.3, .5, .2));
   vec3 tint = mix(vec3(1.), hue / g, k) * (1. - .09 * uPearl * white); reflectedLight.directDiffuse *= tint; reflectedLight.indirectDiffuse *= tint; reflectedLight.indirectSpecular += mix(hue / g, vec3(1.), .55) * y * uPearl * white * (.11 * band + .04 * pow(1. - nv, 2.)); }`;
 const PAPER = "#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix(uPaper, 1., metalnessFactor);" + PEARL;
-export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.uniforms.uPaper = onPaper; s.uniforms.uPearl = pearl; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper, uPearl;\n" + GRIT).replace("#include <aomap_fragment>", PAPER).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
+// 粗糙和金属是同一张图、同一个坐标，读一次就够
+const ORM = "#if defined(USE_ROUGHNESSMAP) && defined(USE_METALNESSMAP)\n float metalnessFactor = metalness * texelRoughness.b;\n#else\n#include <metalnessmap_fragment>\n#endif";
+export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.uniforms.uPaper = onPaper; s.uniforms.uPearl = pearl; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper, uPearl;\n" + GRIT).replace("#include <metalnessmap_fragment>", ORM).replace("#include <aomap_fragment>", PAPER).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
 
 // 一支烟多长、多粗、能烧多少。身子不是直筒的那款自己带形状（body）
 export const standard = { CL, CR, MAX };
@@ -70,11 +72,13 @@ export function buildLive(side, filterEnd, TOP, LEAF, size = standard) {
  vY = position.y; vA = atan(position.z, position.x); vec2 dir = vec2(cos(vA), sin(vA)); float past = smoothstep(uB + .02, uB - .07, position.y) * uL; transformed.xz *= 1. - past * (.17 + .05 * sn(dir * 2.4 + position.y * 4.));
  vC = uK * mix(smoothstep(uB + 1.7, uB + .7, position.y) * .34, 1., smoothstep(uB + 1.0, uB + .05, position.y)); float fold = sn(dir * 1.6 + vec2(4., position.y * 5.)) - .5, ridge = abs(sn(vec2(vA * 1.9, position.y * 7.)) - .5); transformed.xz *= 1. + vC * (.16 + .55 * fold - .5 * ridge); ${SAG.replace("AT", "position.y")} vec3 wn = objectNormal; transformed = warp(transformed, wn, position.y); vNormal = normalize(normalMatrix * wn);`); }, (s) => {
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n#include <common_>\nvarying float vY, vA, vC; uniform float uPaper, uPearl;").replace("#include <aomap_fragment>", PAPER).replace("#include <map_fragment>", `#include <map_fragment>
- vec2 ap = vec2(cos(vA), sin(vA)) * 1.7; float line = uB + .075 * (sf(ap * 1.6 + 4.) - .5) + .018 * (sn(ap * 9.) - .5); if (uL > .5 && vY < uE + .05) discard; float d = line - vY, ash = uL * step(0., d), rim = -d;
- float brown = uL * smoothstep(.30, .02, rim + .10 * (sn(ap * 2.6 + vY * 2.) - .5)), black = uL * smoothstep(.085, .012, rim + .035 * (sn(ap * 6.) - .5)); // 往外：一圈黑边，再是一点焦黄
+ if (uL > .5 && vY < uE + .05) discard; float ash = 0., brown = 0., black = 0.; vec3 fireK = vec3(0.);
+ if (vY < uB + 1.1 && uL + uK > 0.) { // 离烧线一厘米多往上，下面这些全是 0，只在火头附近算
+ vec2 ap = vec2(cos(vA), sin(vA)) * 1.7; float line = uB + .075 * (sf(ap * 1.6 + 4.) - .5) + .018 * (sn(ap * 9.) - .5), d = line - vY, rim = -d; ash = uL * step(0., d);
+ brown = uL * smoothstep(.30, .02, rim + .10 * (sn(ap * 2.6 + vY * 2.) - .5)); black = uL * smoothstep(.085, .012, rim + .035 * (sn(ap * 6.) - .5)); // 往外：一圈黑边，再是一点焦黄
  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.40, .23, .12) + vec3(.012, .005, .001), brown * .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .010, .009), black);
  float crumb = sf(vec2(vA * 5., vY * 16.)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.030, .028, .028), vec3(.27, .265, .255), smoothstep(.05, .5, d) * (.30 + .70 * crumb)), ash); diffuseColor.rgb *= 1. - .55 * vC * smoothstep(.75, 0., rim);
- vec3 fireK = ash * coal(d, .55 + .75 * crumb) + (1. - ash) * uL * vec3(1., .19, .02) * exp(-max(rim, 0.) * 13.) * smoothstep(.45, 1.1, uG) * .30; // 吸的时候，热从纸里透出来一点`)
+ fireK = ash * coal(d, .55 + .75 * crumb) + (1. - ash) * uL * vec3(1., .19, .02) * exp(-max(rim, 0.) * 13.) * smoothstep(.45, 1.1, uG) * .30; } // 吸的时候，热从纸里透出来一点`)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n if (vC > .01) { vec3 crease = normalize(cross(dFdx(-vViewPosition), dFdy(-vViewPosition))); normal = normalize(mix(normal, crease, min(vC * 1.3, .9))); }\n#ifdef USE_MAP\n" + CIGSAND + "\n#endif").replace("#include <common_>", GRIT)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 1., max(ash, brown));").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor *= 1. - max(ash, max(brown, black));").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += fireK;"); }));
   // 盖在外面的烟丝，和最前头那一簇

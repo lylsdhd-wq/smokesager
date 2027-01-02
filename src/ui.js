@@ -66,8 +66,8 @@ export function sheet(build, onClose, trigger) {
   observer.observe(body); body.addEventListener("scroll", edge, { passive: true });
   document.body.classList.add("sheeted");
   open = () => {
-    open = null; closing = true; observer.disconnect(); release();
-    document.body.classList.remove("sheeted"); o.classList.remove("on"); o.style.pointerEvents = "none";
+    open = null; closing = true; observer.disconnect();
+    document.body.classList.remove("sheeted"); release(); /* 先亮出按键，焦点才还得回去 */ o.classList.remove("on"); o.style.pointerEvents = "none";
     onClose?.(); setTimeout(() => o.remove(), 440);
   };
   o.addEventListener("click", (e) => { if (e.target === o) shut(); });

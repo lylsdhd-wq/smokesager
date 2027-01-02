@@ -3,7 +3,7 @@
 // 驱动参照 US RE19023 的图 3、5、6 和 US 2481195 的单向离合。
 import * as THREE from "three";
 import { crown } from "./crown.js";
-import { tau, pi, V, turned, sheet, surface, silver, add, joint } from "./silversmith.js";
+import { tau, pi, V, turned, sheet, surface, silver, add, joint, weld } from "./silversmith.js";
 import { softFlame } from "./softflame.js";
 
 const H=6.2, PIVOT=V(-1.836,5.655,0), AXLE=V(.824,5.675,0), WICK=V(1.902,5.524,0);
@@ -177,6 +177,8 @@ function linkage(base,m) {
     spring.scale.y=(PIVOT.y-.112+sin(lever.rotation.z)*1.375-5.15)/.604;
     spring.position.x=PIVOT.x+1.375*cos(lever.rotation.z);
   };
+  for(const o of [key,spring])o.geometry.setAttribute("aAt",o.geometry.attributes.position);
+  weld(lever,[key]); weld(cap); weld(wheel); weld(base,[lever,cap,wheel,spring]);
   return {apply,key,lever,cap,wheel};
 }
 

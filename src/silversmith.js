@@ -5,7 +5,8 @@ export const pi=Math.PI, tau=pi*2, V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 
 export function silver(env, key, rough=.22, brightness=.88, color=0xe6e4e1, painted=true) {
   const m=new THREE.MeshStandardMaterial({color, roughness:rough,metalness:1,envMap:env,envMapIntensity:brightness,vertexColors:painted});
-  return finish(m,{key:"patina-"+key,from:.525,to:1.123,shade:`
+  // aAt：零件拼到一起以前自己的坐标。旧银的斑、划痕按它撒，拼不拼都长在同一处。六种银的着色器是同一段，只编译一次
+  return finish(m,{key:"patina",from:.525,to:1.123,vpars:"\nattribute vec3 aAt;",vertex:"\n vPos = aAt;",shade:`
     vec3 q=vPos;
     float mottling=mn3(q*vec3(3.4,7.3,4.7))+mn3(q*21.)*.4;
     float scratch=mn3(q*vec3(15.,304.,16.));
@@ -21,6 +22,39 @@ export function add(parent,geo,material,x=0,y=0,z=0,name=""){
 }
 export function joint(parent,x,y,z,name="") {
   const g=new THREE.Group();g.position.set(x,y,z);g.name=name;parent.add(g);return g;
+}
+
+// 一个活动部件里同一种材质的零件拼成一件，几十次绘制变成几次。keep 里的零件单独留着
+export function weld(group,keep=[]) {
+  const sets=new Map(), gone=[];
+  const walk=(o,at)=>{ for(const c of o.children) {
+    c.updateMatrix();
+    const m=at.clone().multiply(c.matrix);
+    if(c.isMesh && !keep.includes(c)) { gone.push(c); sets.has(c.material) || sets.set(c.material,[]); sets.get(c.material).push([c.geometry,m]); }
+    else if(c.isGroup && !keep.includes(c)) walk(c,m);
+  } };
+  walk(group,new THREE.Matrix4());
+  for(const o of gone)o.removeFromParent();
+  for(const [material,list] of sets) {
+    const g=new THREE.BufferGeometry(),count=list.reduce((n,[q])=>n+q.attributes.position.count,0),v=V(),idx=[];
+    const pos=new Float32Array(count*3),nor=new Float32Array(count*3),at=new Float32Array(count*3),col=material.vertexColors && new Float32Array(count*3).fill(1);
+    let base=0;
+    for(const [q,m] of list) {
+      const {position:p,normal:n,color:c}=q.attributes,turn=new THREE.Matrix3().getNormalMatrix(m);
+      for(let i=0;i<p.count;i++) {
+        const k=(base+i)*3;
+        v.fromBufferAttribute(p,i).toArray(at,k);v.applyMatrix4(m).toArray(pos,k);
+        v.fromBufferAttribute(n,i).applyMatrix3(turn).toArray(nor,k);
+        if(col && c)v.fromBufferAttribute(c,i).toArray(col,k);
+      }
+      if(q.index)for(const i of q.index.array)idx.push(base+i);
+      else for(let i=0;i<p.count;i++)idx.push(base+i);
+      base+=p.count;q.dispose();
+    }
+    g.setAttribute("position",new THREE.BufferAttribute(pos,3));g.setAttribute("normal",new THREE.BufferAttribute(nor,3));g.setAttribute("aAt",new THREE.BufferAttribute(at,3));
+    if(col)g.setAttribute("color",new THREE.BufferAttribute(col,3));
+    g.setIndex(idx);add(group,g,material);
+  }
 }
 
 // 每个截面重复首个点。手工平均接缝法线，使镜面转到背面时没有一根深线。

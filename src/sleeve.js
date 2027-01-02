@@ -79,7 +79,7 @@ function filmMaterial(f,band) {
       void main(){
         vec3 V=normalize(-vP), N=normalize(vN);
         #ifndef BAND
-        N=normalize(N+crush(vLocal)*min(.55,vFree*.8));
+        if(vFree>1e-4) N=normalize(N+crush(vLocal)*min(.55,vFree*.8)); // 还绷在盒上的没有皱，不算
         #endif
         N*=sign(dot(N,V));
         float nv=clamp(dot(N,V),0.,1.), F=.045+.955*pow(1.-nv,5.);
