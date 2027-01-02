@@ -2,7 +2,7 @@
 //   平时不画：有东西在动才画（wake → tick），停了就不占电。
 //   载入分两批：先把没拆的盒子画出来（印张、塑封、环境光、桌子），其余（烟支、锡纸、打火机、烟）在后台补，补好之前盖子里的东西看不到也不画。
 import * as THREE from "three";
-import { frameLoop, physicsTime, motionQuality, ignitionPuffs } from "./timing.js";
+import { frameLoop, physicsTime, ignitionPuffs } from "./timing.js";
 import { W, H, D, SHEET_W, SHEET_H, cut, wall, shell, rim, band, onBack, frameTop, tear } from "./geo.js";
 import { hole, setLogo, clearDyes } from "./print.js"; import { filterCap, leafEnd, towTexture, capped } from "./ends.js";
 import { printMaterial, FILMS, filmMaterials, glare, gild } from "./look.js";
@@ -368,13 +368,10 @@ export async function mount(kit) {
   const stance = (open) => (way.gaze ? [gaze(open)[2], way.eye.pitch] : [-0.42, open ? 0.42 : 0.13]), face = (open) => { const [y, p] = stance(open), round = 2 * Math.PI; goal.yaw = y + Math.round((view.yaw - y) / round) * round; goal.pitch = p; if (way.gaze) { glide = true; vel.yaw = vel.pitch = 0; } }; // 盒子停下来时朝哪、镜头往下看多少
   // 慢慢起步、慢慢停，中途换目标也不会顿一下。glide：这一下是我们带着转的，手一碰就交还给手
   let glide = false, homing = false; const coast = {}, boxed = () => way.gaze && (mode === "pack" || homing), soft = (o, n, to, dt, w = 5.6) => { const d = o[n] - to, v = coast[n] || 0, c = v + w * d, e = Math.exp(-w * dt); o[n] = to + (d + c * dt) * e; coast[n] = (v - w * c * dt) * e; if (Math.abs(o[n] - to) + Math.abs(coast[n]) > 0.002) return true; o[n] = to; coast[n] = 0; return false; };
-  let tour = null, reel = null, mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, lidAim = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(2, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
+  let tour = null, reel = null, mode = "pack", stage = mine().stage || 0, lidAt = 0, lidGo = 0, lidV = 0, lidAim = 0, held = null, acting = false, dragging = false, dead = false, dim = 0, dimGo = 0, away = 0, up = 0, room = { w: 1, h: 1 }, top = Math.min(3, devicePixelRatio || 1), spun = 0, tickN = 0, back = 0, ready = false; const runs = new Set();
   const cg = { lit: false, stubbing: false, hold: false, breath: 0, out: 0, wait: 0, d: 0, p: 0, q: 0, vp: 0, vq: 0, puff: 0, last: 0, inS: null, outS: null, flameS: null, flame: 0, flameGo: 0, shown: false, mouth: 0, spit: 0, off: V(), offGo: V(), tilt: 0, spin: { x: 0, y: 0 } };
   const turned = { yaw: 0, pitch: 0 };
-  const quality = motionQuality();
-  const clock = frameLoop(tick, () => {
-    if (!dead && set.scale(1)) { draw(); return true; } // 静止后只补一帧全清晰度
-  }, () => { if (!dead) P.run(set.last, null); });
+  const clock = frameLoop(tick, () => { if (!dead) P.run(set.last, null); });
   let sheenTimer;
   const now = clock.seconds, wake = () => { if (!dead) clock.wake(); };
   const run = (ms, fn, done, delay = 0) => new Promise((ok) => { runs.add({ t: -delay, ms: calm ? Math.min(ms, 120) : ms, fn, done: () => { done?.(); ok(); } }); wake(); }), wait = (ms) => run(ms, () => {});
@@ -394,7 +391,7 @@ export async function mount(kit) {
     for (let i = 0; i <= 28; i++) { live.middle(a + ((b - a) * i) / 28, spot).applyQuaternion(g.quaternion).add(g.position); const d = Math.hypot(spot.x - tray.position.x, spot.z - tray.position.z), t = clamp((reach + way.CR + 1.5 - d) / 1.5, 0, 1); up = Math.max(up, GROUND + 0.06 + way.CR + (rim ? (rim + 0.06) * t * t * (3 - 2 * t) : 0) - spot.y); }
     g.position.y += up; };
   const spin = (dx, dy) => { held.quaternion.premultiply(qa.setFromAxisAngle(UP, dx)).premultiply(qa.setFromAxisAngle(XX, dy)); };
-  function tick(t, dt, interval) {
+  function tick(t, dt) {
     if (dead) return false;
     const physical = physicsTime(dt);
     let on = false;
@@ -439,8 +436,6 @@ export async function mount(kit) {
     // 只有端详这只打火机时才低频更新清漆。火焰和手势沿用正常帧率。
     if (sheenTimer != null) { clearTimeout(sheenTimer); sheenTimer = null; }
     if (!more && mode === "lighter" && zip.flow && !calm) sheenTimer = setTimeout(wake,100);
-    const subject = held ? "held" : cg.lit ? "lit" : mode === "pack" && lidGo ? (stage >= 3 ? "open" : "foil") : mode;
-    set.scale(sheenTimer != null ? 1 : quality(interval, `${th.id}/${subject}/${room.w}/${room.h}`));
     tickN++; draw(!more || tickN % (mode === "smoke" && !acting ? 3 : 2) === 0); // 停下那帧一定画倒影
     kit.beat?.(t);
     return more;
@@ -491,7 +486,7 @@ export async function mount(kit) {
         fire.position.set(flame.position.x,flame.position.y+1.92,flame.position.z+.12);
       }
     }
-    if (haze.shades?.on) haze.shades.behind(live, cam, world, set.res.h); set.last.uniforms.uT.value = now(); haze.u.uGlow.value = cg.lit || cg.stubbing ? live.S.heat : cg.flame * 0.5;
+    if (haze.shades?.on) haze.shades.behind(live, cam, world, set.low.h); set.last.uniforms.uT.value = now(); haze.u.uGlow.value = cg.lit || cg.stubbing ? live.S.heat : cg.flame * 0.5;
     set.U.uFire.value.set(fire.position.x, fire.position.y - GROUND, fire.position.z, cg.flame * 5); set.U.uEmber.value.set(ember.position.x, ember.position.y - GROUND, ember.position.z, cg.lit || cg.stubbing ? (roll?.chip.group.visible ? roll.chip : live).S.heat * 0.5 : 0); set.render(cam, view.pitch, GROUND, { mirror, hide: [hand, ...(haze.shades ? [haze.shades.ink] : []), haze.line, haze.cloud, crumbs.o, sparks.o, ...live.fluff], fog: haze.cloud, ink: haze.shades });
   }
   // 面板开着时，镜头按可见的剩余空间取景。旋转和地址栏伸缩都要先更新留白再绘制。
