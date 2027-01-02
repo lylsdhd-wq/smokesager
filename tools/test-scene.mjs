@@ -75,16 +75,16 @@ const { outputFiles } = await build({
   },
   write: false, bundle: true, format: "esm", external: ["file:*"],
   plugins: [{ name: "headless", setup(b) {
-    b.onResolve({ filter: /^(three|worker:.*)$/ }, ({ path }) => ({ path, namespace: "stub" }));
+    b.onResolve({ filter: /^three$/ }, ({ path }) => ({ path, namespace: "stub" }));
     b.onResolve({ filter: /^three\/addons\// }, ({ path }) => ({ path: fileURLToPath(import.meta.resolve(path)) })); // 酒杯解压要用
-    b.onLoad({ filter: /.*/, namespace: "stub" }, ({ path }) => ({
-      contents: path === "three" ? `
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+      contents: `
         export * from "${import.meta.resolve("three")}";
         export const WebGLRenderer = globalThis.Renderer;
         export class PMREMGenerator {
           fromEquirectangular(texture) { return { texture, dispose() {} }; }
           dispose() {}
-        }` : 'export default "";',
+        }`,
     }));
   } }],
 });

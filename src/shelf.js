@@ -137,7 +137,7 @@ export async function openShelf(scene, trigger) {
       }
       if (signal.aborted) return;
       await scene.change(id, signal);
-      if (!closing) { sfx.put(); close(); }
+      if (!closing) { sfx.packDown(); close(); }
     } catch (err) {
       if (signal.aborted) return;
       console.warn("换款未完成", err);

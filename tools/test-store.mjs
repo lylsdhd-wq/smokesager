@@ -34,7 +34,7 @@ test("默认只等本款和共用文件，延后女王的 19 项，声音独立�
   const spec = {};
   for (const folder of ["assets", "fonts"]) {
     for (const name of readdirSync(new URL(folder, root), { recursive: true })) {
-      if (!/\.(webp|woff2|bin|wav)$/.test(name)) continue;
+      if (!/\.(webp|woff2|bin)$/.test(name)) continue;
       const n = folder + "/" + name;
       spec[n] = fingerprint(readFileSync(new URL(n, root)));
     }
@@ -45,7 +45,7 @@ test("默认只等本款和共用文件，延后女王的 19 项，声音独立�
   assert.ok(first.includes("assets/ds/void.webp"));
   assert.ok(first.includes("assets/ds/bt.bin"));
   assert.ok(!first.some((n) => /(?:shelf|shade|pack-queen)\.webp|\.woff2/.test(n)));
-  assert.ok(!first.includes("assets/foley.wav"));
+  assert.ok(!first.includes("assets/foley.bin"));
   assert.ok(!first.some((n) => n.startsWith("assets/ds/ash-")));
   assert.ok(first.reduce((sum, n) => sum + spec[n][1], 0) < 2900000);
   for (const n of first) await cache.put(new URL(url(n), location.href).href, new Response());
