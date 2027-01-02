@@ -71,7 +71,7 @@ def lockup(p,x,y,cell=3): # 酒杯和两行字：字的顶跟杯口齐，字的�
     w,h=glass(p,'fairy',x,y+32*cell/S,cell,align='l'); gap=.135; lead=.115; cap=(h-.02-lead)/2; t,_=words('BLUE FAIRY',x+w+gap,y+.01,cap,**NAME); p.over(INK,t); t,_=words('MENTHOL 8',x+w+gap,y+h-.01-cap,cap,**NAME); p.over(INK,t); return w,h
 def front(bare=False,k=215,cx=3.55,cy=3.38,ly=1.135,top=.37,cup=(.05,.36),y0=4.55,y1=5.78): # bare：不要标志和字，内衬用
     p=Pack(BLUE); im=rd('jill'); c,a=paste(im,cx-1050/k,cy-625/k,im.shape[1]/k); a=a*FRONT; melt(p,c,a,4,y0,y1,.40,('#1c5f96','#b4e0f7'),('#3390ca','#74c3ed'))
-    q=rd('cup'); c2,a2=paste(q,cx+(425-1050)/k+cup[0],cy+(285-625)/k+cup[1],q.shape[1]/k); a2=a2*FRONT; fizz(p,np.maximum(a,a2),4,y0,y1); p.over(c2,a2); wine=((c2[...,2]>.7)&(c2[...,1]<.35)&(c2[...,0]<.45)).astype(np.float32)*a2; p.foil(G(wine,.5))
+    q=rd('cup'); c2,a2=paste(q,cx+(425-1050)/k+cup[0],cy+(285-625)/k+cup[1],q.shape[1]/k); a2=a2*FRONT; e=paste(np.dstack([rd('jill-edge')[...,:1]]*4),cx-1050/k,cy-625/k,im.shape[1]/k)[1]*FRONT; fizz(p,np.maximum(e,a2),4,y0,y1); p.over(c2,a2); wine=((c2[...,2]>.7)&(c2[...,1]<.35)&(c2[...,0]<.45)).astype(np.float32)*a2; p.foil(G(wine,.5))
     if not bare: flat(p,RED,.42,ly,4.66,foil=True); lockup(p,.42,top)
     return p
 def back(p,k=212,x0=172):
